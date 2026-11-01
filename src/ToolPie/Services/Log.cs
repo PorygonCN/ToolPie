@@ -12,13 +12,23 @@ public static class Log
 
     public static bool Enabled { get; set; } = true;
 
+    // 多个线程（UI / 消息线程 / FileSystemWatcher）会并发写日志，
+    // 不加锁会出现行撕裂（半行交错），排错和自动化取证都会失真。
+    private static readonly object Sync = new();
+
     public static void Write(string message)
     {
         if (!Enabled) return;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.AppendAllText(FilePath, $"[{DateTime.Now:HH:mm:ss.fff}] {message}\n");
+            var line = $"[{DateTime.Now:HH:mm:ss.fff}] {message}\n";
+            lock (Sync)
+            {
+                using var fs = new FileStream(FilePath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+                using var sw = new StreamWriter(fs);
+                sw.Write(line);
+            }
         }
         catch { /* 日志失败不影响主流程 */ }
     }

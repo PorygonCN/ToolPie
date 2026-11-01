@@ -31,6 +31,10 @@ public sealed class NativeMessageWindow : IDisposable
     /// <summary>请求在消息线程内重注册热键。</summary>
     public void RequestHotkeyReload() => PostMessage(_hwnd, WM_RELOAD_HOTKEY, IntPtr.Zero, IntPtr.Zero);
 
+    /// <summary>自测用：把 WM_HOTKEY 直接投进消息窗口，走与真实热键完全相同的处理路径。
+    /// 合成按键（keybd_event）在锁屏/RDP/某些驱动下投递不到，这条用来稳定验证链路。</summary>
+    public void SimulateHotkey() => PostMessage(_hwnd, WM_HOTKEY, (IntPtr)1, IntPtr.Zero);
+
     public NativeMessageWindow()
     {
         var wc = new WNDCLASS
