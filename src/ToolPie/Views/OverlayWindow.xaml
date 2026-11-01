@@ -6,12 +6,6 @@
     <Grid x:Name="Root"
           Background="Transparent"
           KeyDown="Root_KeyDown"
-          PointerPressed="Root_PointerPressed">
-        <TextBlock x:Name="Hint"
-                   HorizontalAlignment="Center"
-                   VerticalAlignment="Center"
-                   FontSize="32"
-                   Foreground="#E6E6E6"
-                   Text="ToolPie" />
-    </Grid>
+          PointerPressed="Root_PointerPressed" />
+
 </Window>

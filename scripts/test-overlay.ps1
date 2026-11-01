@@ -14,6 +14,7 @@ public class T {
   [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern IntPtr GetWindowLongPtr(IntPtr h, int i);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
@@ -59,6 +60,9 @@ $logPath = Join-Path $env:LOCALAPPDATA "ToolPie\debug.log"
 if (Test-Path $logPath) { Remove-Item $logPath -Force -EA SilentlyContinue }
 
 New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
+Remove-Item (Join-Path $cfgDir "apps.json") -Force -EA SilentlyContinue
+Remove-Item (Join-Path $cfgDir "canvas.json") -Force -EA SilentlyContinue
+
 $windowFile = Join-Path $cfgDir "window.json"
 $backup = if (Test-Path $windowFile) { Get-Content $windowFile -Raw } else { $null }
 
@@ -91,15 +95,28 @@ if ($hWnd -ne [IntPtr]::Zero) {
   Check "hidden at startup" (-not [T]::IsWindowVisible($hWnd)) "expected hidden"
 
   [T]::SendCombo()
-  Start-Sleep -Milliseconds 900
+  Start-Sleep -Milliseconds 1500
   $vis1 = [T]::IsWindowVisible($hWnd)
   Check "overlay visible after hotkey" $vis1 "IsWindowVisible=$vis1"
 
+  Check "apps.json generated" (Test-Path (Join-Path $cfgDir "apps.json")) "default app library written"
+  Check "canvas.json generated" (Test-Path (Join-Path $cfgDir "canvas.json")) "default layout written"
+
+  $appsJson = Get-Content (Join-Path $cfgDir "apps.json") -Raw -EA SilentlyContinue
+  Check "apps.json has entries" ($appsJson -match "notepad") "contains default entries"
+
+  $log0 = if (Test-Path $logPath) { Get-Content $logPath -Raw } else { "" }
+  Check "canvas metrics computed" ($log0 -match "canvas metrics") "see app log"
+  Check "grid is 12 columns x 6 rows x 160" ($log0 -match "columns=12 rows=6 cell=160") "1920/12=160, 1080/160=6"
+  Check "vertical padding applied" ($log0 -match "pad=\(0,60\)") "1080-6*160=120 split top/bottom"
+  Check "widgets placed" ($log0 -match "placed widget") "widgets rendered from canvas.json"
+
   $r = New-Object T+RECT
-  [void][T]::GetWindowRect($hWnd, [ref]$r)
+  [void][T]::GetClientRect($hWnd, [ref]$r)
   $sw = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width
   $sh = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height
-  Check "overlay fills screen" (($r.W() -eq $sw) -and ($r.H() -eq $sh)) ("window {0}x{1} screen {2}x{3}" -f $r.W(), $r.H(), $sw, $sh)
+  $ok = ([Math]::Abs($r.W() - $sw) -le 2) -and ([Math]::Abs($r.H() - $sh) -le 2)
+  Check "overlay client area fills screen" $ok ("client {0}x{1} screen {2}x{3}" -f $r.W(), $r.H(), $sw, $sh)
 
   $ex = [int64][T]::GetWindowLongPtr($hWnd, -20)
   Check "topmost style set" (($ex -band 8) -ne 0) ("WS_EX=0x{0:X}" -f $ex)

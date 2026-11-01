@@ -1,0 +1,109 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using ToolPie.Config;
+using ToolPie.Core.Layout;
+using ToolPie.Services;
+
+namespace ToolPie.Views;
+
+/// <summary>方格画布：计算格子度量后把组件按格数摆放到位。</summary>
+public sealed class CanvasHost : UserControl
+{
+    private readonly WindowConfig _cfg;
+    private readonly AppsConfig _apps;
+    private readonly IReadOnlyList<WidgetInstance> _widgets;
+    private readonly Canvas _stage = new();
+    private GridMetrics? _metrics;
+
+    public GridMetrics? Metrics => _metrics;
+
+    public event Action? CloseRequested;
+    public event Action? WidgetClicked;
+
+    public CanvasHost(WindowConfig cfg, AppsConfig apps, IReadOnlyList<WidgetInstance> widgets)
+    {
+        _cfg = cfg;
+        _apps = apps;
+        _widgets = widgets;
+
+        Content = _stage;
+        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
+        SizeChanged += (_, _) => Render();
+        Loaded += (_, _) => Render();
+    }
+
+    public void Render()
+    {
+        if (ActualWidth <= 0 || ActualHeight <= 0) return;
+
+        var m = GridMetrics.Compute(
+            ActualWidth, ActualHeight,
+            _cfg.Canvas.Columns, _cfg.Canvas.CellMinSize, _cfg.Canvas.PaddingMode);
+
+        _metrics = m;
+        Log.Write($"canvas metrics: avail={ActualWidth:0.}x{ActualHeight:0.} columns={m.Columns} rows={m.Rows} cell={m.CellSize:0.} pad=({m.PadLeft:0.},{m.PadTop:0.})");
+
+        _stage.Children.Clear();
+
+        if (_cfg.Overlay.ShowGridLines) DrawGridLines(m);
+
+        foreach (var w in _widgets)
+        {
+            if (!m.Fits(w.Col, w.Row, w.ColSpan, w.RowSpan))
+            {
+                Log.Write($"widget '{w.Id}' out of grid: col={w.Col} row={w.Row} span={w.ColSpan}x{w.RowSpan}, grid={m.Columns}x{m.Rows}");
+                continue;
+            }
+
+            var apps = ResolveApps(w);
+            var widget = new LauncherWidget(w, apps, m.CellSize, _cfg.Behavior, () => CloseRequested?.Invoke());
+
+            Canvas.SetLeft(widget, m.Left(w.Col));
+            Canvas.SetTop(widget, m.Top(w.Row));
+            widget.Width = m.Width(w.ColSpan);
+            widget.Height = m.Height(w.RowSpan);
+            _stage.Children.Add(widget);
+
+            Log.Write($"placed widget '{w.Id}' {w.ColSpan}x{w.RowSpan} at ({m.Left(w.Col):0.},{m.Top(w.Row):0.}) apps={apps.Count}");
+        }
+    }
+
+    private List<AppEntry> ResolveApps(WidgetInstance w)
+        => w.Apps
+            .Select(id => _apps.Apps.FirstOrDefault(a => a.Id == id))
+            .Where(a => a != null)
+            .Cast<AppEntry>()
+            .ToList();
+
+    private void DrawGridLines(GridMetrics m)
+    {
+        var count = Math.Max(1, m.Columns);
+        for (var i = 0; i <= count; i++)
+        {
+            var line = new Line
+            {
+                X1 = m.Left(i), Y1 = m.Top(0), X2 = m.Left(i), Y2 = m.Top(m.Rows),
+                Stroke = new SolidColorBrush(Windows.UI.Color.FromArgb(20, 255, 255, 255)),
+                StrokeThickness = 1,
+            };
+            _stage.Children.Add(line);
+        }
+
+        for (var j = 0; j <= m.Rows; j++)
+        {
+            var line = new Line
+            {
+                X1 = m.Left(0), Y1 = m.Top(j), X2 = m.Left(m.Columns), Y2 = m.Top(j),
+                Stroke = new SolidColorBrush(Windows.UI.Color.FromArgb(20, 255, 255, 255)),
+                StrokeThickness = 1,
+            };
+            _stage.Children.Add(line);
+        }
+    }
+}

@@ -53,7 +53,7 @@ public partial class App : Application
         });
         _msgWindow.TrayMouseEvent += msg => Log.Write($"tray mouse msg=0x{msg:X}");
 
-        _overlay = new OverlayWindow(_config.Window);
+        _overlay = new OverlayWindow(_config.Window, _config.Apps, _config.Canvas);
         Log.Write("overlay window created");
     }
 

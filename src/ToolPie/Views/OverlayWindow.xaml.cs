@@ -20,13 +20,14 @@ public sealed partial class OverlayWindow : Window
     private readonly IntPtr _hwnd;
     private readonly AppWindow _appWindow;
     private readonly OverlappedPresenter _presenter;
+    private readonly CanvasHost _canvas;
     private IntPtr _prevFocus = IntPtr.Zero;
 
     public bool IsOverlayVisible => _appWindow != null && _appWindow.IsVisible;
 
     public event Action? RequestClose;
 
-    public OverlayWindow(WindowConfig config)
+    public OverlayWindow(WindowConfig config, AppsConfig apps, CanvasFile canvas)
     {
         InitializeComponent();
 
@@ -48,6 +49,10 @@ public sealed partial class OverlayWindow : Window
 
         if (_config.Overlay.Acrylic)
             SystemBackdrop = new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop();
+
+        _canvas = new CanvasHost(config, apps, canvas.Widgets);
+        _canvas.CloseRequested += () => Hide();
+        Root.Children.Add(_canvas);
     }
 
     public void Show()
@@ -91,6 +96,20 @@ public sealed partial class OverlayWindow : Window
 
         SetWindowPos(_hwnd, HWND_TOPMOST, rect.Left, rect.Top, rect.Width, rect.Height,
             SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+
+        // 补偿窗口边框，让「客户区」真正等于整个可用区域（否则会被几像素边框吃掉）
+        for (var i = 0; i < 3; i++)
+        {
+            GetClientRect(_hwnd, out var client);
+            var frameX = rect.Width - client.Width;
+            var frameY = rect.Height - client.Height;
+            if (frameX == 0 && frameY == 0) break;
+
+            SetWindowPos(_hwnd, HWND_TOPMOST,
+                rect.Left - frameX / 2, rect.Top - frameY / 2,
+                rect.Width + frameX, rect.Height + frameY,
+                SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+        }
     }
 
     /// <summary>部分全屏应用会每帧把自己抬到前台，间隔重复施加几次抵抗被顶掉。</summary>
