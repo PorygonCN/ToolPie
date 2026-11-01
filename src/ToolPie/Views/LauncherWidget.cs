@@ -1,51 +1,82 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using ToolPie.Config;
 using ToolPie.Services;
+using Windows.Foundation;
 
 namespace ToolPie.Views;
 
 /// <summary>程序框组件：内部按占格数排布图标（colSpan × rowSpan 个格子）。</summary>
 public sealed class LauncherWidget : UserControl
 {
+    private readonly WidgetStyleConfig _s;
+    private readonly int _animMs;
+
     public LauncherWidget(
         WidgetInstance widget,
         IReadOnlyList<AppEntry> apps,
         double cellSize,
-        BehaviorConfig behavior,
+        WindowConfig cfg,
         Action closeOverlay)
     {
+        _s = cfg.Widget;
+        _animMs = Math.Clamp(cfg.Overlay.AnimationMs, 0, 1000);
+
         var cols = Math.Max(1, widget.ColSpan);
         var rows = Math.Max(1, widget.RowSpan);
 
-        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
+        Background = UiColor.Brush("#000000", 0);
 
         var grid = new Grid();
-        for (var c = 0; c < cols; c++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(cellSize) });
-        for (var r = 0; r < rows; r++) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(cellSize) });
+        // 用星号均分：外框的边框厚度就不会把格子挤到框外
+        for (var c = 0; c < cols; c++)
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (var r = 0; r < rows; r++)
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         var placed = 0;
         foreach (var app in apps.Take(cols * rows))
         {
-            var col = placed % cols;
-            var row = placed / cols;
-            var cell = CreateCell(app, cellSize, behavior, closeOverlay);
-            Grid.SetColumn(cell, col);
-            Grid.SetRow(cell, row);
+            var cell = CreateCell(app, cellSize, cfg.Behavior, closeOverlay);
+            Grid.SetColumn(cell, placed % cols);
+            Grid.SetRow(cell, placed / cols);
             grid.Children.Add(cell);
             placed++;
         }
 
-        Content = grid;
+        var frame = new Border
+        {
+            Child = grid,
+            CornerRadius = new CornerRadius(_s.CornerRadius),
+            BorderBrush = UiColor.Brush(_s.BorderColor, _s.BorderOpacity),
+            BorderThickness = new Thickness(_s.ShowBorder ? _s.BorderThickness : 0),
+            Background = UiColor.Brush(_s.Background, _s.BackgroundOpacity),
+        };
+
+        // 程序框整体悬停：幅度取一半，避免和内部格的放大叠加过头
+        frame.PointerEntered += (_, _) =>
+        {
+            AnimateScale(frame, 1 + (_s.HoverScale - 1) * 0.5);
+            frame.BorderBrush = UiColor.Brush(_s.HoverBorderColor, _s.HoverBorderOpacity * 0.6);
+            frame.Background = UiColor.Brush(_s.HoverBackground, _s.HoverBackgroundOpacity * 0.5);
+        };
+        frame.PointerExited += (_, _) =>
+        {
+            AnimateScale(frame, 1);
+            frame.BorderBrush = UiColor.Brush(_s.BorderColor, _s.BorderOpacity);
+            frame.Background = UiColor.Brush(_s.Background, _s.BackgroundOpacity);
+        };
+
+        Content = frame;
     }
 
-    private static FrameworkElement CreateCell(AppEntry app, double cellSize, BehaviorConfig behavior, Action closeOverlay)
+    private FrameworkElement CreateCell(AppEntry app, double cellSize, BehaviorConfig behavior, Action closeOverlay)
     {
         var iconSize = cellSize * 0.5;
         var fontSize = Math.Clamp(cellSize * 0.12, 10, 15);
@@ -67,16 +98,22 @@ public sealed class LauncherWidget : UserControl
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextAlignment = TextAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center,
-            Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(230, 255, 255, 255)),
+            Foreground = UiColor.Brush("#FFFFFF", 0.9),
         };
 
         var stack = new StackPanel
         {
-            Orientation = Orientation.Vertical, VerticalAlignment = VerticalAlignment.Center,
+            Orientation = Orientation.Vertical,
+            VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center,
         };
         stack.Children.Add(image);
         stack.Children.Add(name);
+
+        var flat = UiColor.Brush(_s.CellBackground, _s.CellBackgroundOpacity);
+        var flatBorder = UiColor.Brush(_s.CellBorderColor, _s.CellBorderOpacity);
+        var hover = UiColor.Brush(_s.HoverBackground, _s.HoverBackgroundOpacity);
+        var hoverBorder = UiColor.Brush(_s.HoverBorderColor, _s.HoverBorderOpacity);
 
         var button = new Button
         {
@@ -84,8 +121,30 @@ public sealed class LauncherWidget : UserControl
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
             Padding = new Thickness(4),
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(28, 255, 255, 255)),
-            CornerRadius = new CornerRadius(8),
+            Background = flat,
+            BorderBrush = flatBorder,
+            BorderThickness = new Thickness(_s.CellShowBorder ? _s.BorderThickness : 0),
+            CornerRadius = new CornerRadius(_s.CornerRadius),
+        };
+
+        // 同时改主题资源键：让系统自带的 hover 过渡也用我们的颜色，
+        // 否则控件模板的视觉状态动画会盖掉直接赋值。
+        button.Resources["ButtonBackground"] = flat;
+        button.Resources["ButtonBackgroundPointerOver"] = hover;
+        button.Resources["ButtonBorderBrush"] = flatBorder;
+        button.Resources["ButtonBorderBrushPointerOver"] = hoverBorder;
+
+        button.PointerEntered += (_, _) =>
+        {
+            AnimateScale(button, _s.HoverScale);
+            button.Background = hover;
+            button.BorderBrush = hoverBorder;
+        };
+        button.PointerExited += (_, _) =>
+        {
+            AnimateScale(button, 1);
+            button.Background = flat;
+            button.BorderBrush = flatBorder;
         };
 
         button.Click += (_, _) =>
@@ -94,5 +153,39 @@ public sealed class LauncherWidget : UserControl
         };
 
         return button;
+    }
+
+    /// <summary>缩放过渡；关闭动画时直接跳到目标值。</summary>
+    private void AnimateScale(FrameworkElement el, double to)
+    {
+        if (!_s.HoverAnimation || _animMs <= 0)
+        {
+            var now = el.RenderTransform as ScaleTransform;
+            if (now != null) { now.ScaleX = to; now.ScaleY = to; }
+            return;
+        }
+
+        var st = el.RenderTransform as ScaleTransform;
+        if (st == null)
+        {
+            st = new ScaleTransform { ScaleX = 1, ScaleY = 1 };
+            el.RenderTransformOrigin = new Point(0.5, 0.5);
+            el.RenderTransform = st;
+        }
+
+        var sb = new Storyboard();
+        var dur = new Duration(TimeSpan.FromMilliseconds(_animMs));
+
+        var ax = new DoubleAnimation { To = to, Duration = dur };
+        Storyboard.SetTarget(ax, st);
+        Storyboard.SetTargetProperty(ax, "ScaleX");
+
+        var ay = new DoubleAnimation { To = to, Duration = dur };
+        Storyboard.SetTarget(ay, st);
+        Storyboard.SetTargetProperty(ay, "ScaleY");
+
+        sb.Children.Add(ax);
+        sb.Children.Add(ay);
+        sb.Begin();
     }
 }

@@ -28,9 +28,51 @@ public sealed class OverlayConfig
     public bool Acrylic { get; set; } = true;
     public string AcrylicTint { get; set; } = "#1E1E1E";
     public double AcrylicOpacity { get; set; } = 0.85;
+
+    /// <summary>毛玻璃之上的面板底色（十六进制 #RRGGBB）。</summary>
+    public string Background { get; set; } = "#000000";
+
+    /// <summary>底色不透明度：0=完全透明（只剩毛玻璃），1=纯色不透明。</summary>
+    public double BackgroundOpacity { get; set; } = 0.30;
+
+    public string GridLineColor { get; set; } = "#FFFFFF";
+
+    /// <summary>网格线不透明度（仅 ShowGridLines 打开时可见）。</summary>
+    public double GridLineOpacity { get; set; } = 0.08;
+
     public int CornerRadius { get; set; } = 8;
     public bool ShowGridLines { get; set; }
     public int AnimationMs { get; set; } = 150;
+}
+
+/// <summary>程序框与内部程序的外观：边框、底色、悬停反馈。</summary>
+public sealed class WidgetStyleConfig
+{
+    // ---- 程序框（整个框）----
+    public bool ShowBorder { get; set; } = true;
+    public string BorderColor { get; set; } = "#FFFFFF";
+    public double BorderOpacity { get; set; } = 0.18;
+    public double BorderThickness { get; set; } = 1;
+    public string Background { get; set; } = "#FFFFFF";
+    public double BackgroundOpacity { get; set; } = 0.04;
+
+    // ---- 内部程序（框里每一个应用格）----
+    public bool CellShowBorder { get; set; } = true;
+    public string CellBorderColor { get; set; } = "#FFFFFF";
+    public double CellBorderOpacity { get; set; } = 0.12;
+    public string CellBackground { get; set; } = "#FFFFFF";
+    public double CellBackgroundOpacity { get; set; } = 0.11;
+
+    // ---- 悬停（hover）----
+    public bool HoverAnimation { get; set; } = true;
+    public double HoverScale { get; set; } = 1.04;
+    public string HoverBorderColor { get; set; } = "#FFFFFF";
+    public double HoverBorderOpacity { get; set; } = 0.55;
+    public string HoverBackground { get; set; } = "#FFFFFF";
+    public double HoverBackgroundOpacity { get; set; } = 0.20;
+
+    /// <summary>内部程序格圆角。</summary>
+    public int CornerRadius { get; set; } = 8;
 }
 
 public sealed class BehaviorConfig
@@ -71,6 +113,7 @@ public sealed class WindowConfig
     public HotkeyConfig Hotkey { get; set; } = new();
     public CanvasConfig Canvas { get; set; } = new();
     public OverlayConfig Overlay { get; set; } = new();
+    public WidgetStyleConfig Widget { get; set; } = new();
     public BehaviorConfig Behavior { get; set; } = new();
     public ConfigSection Config { get; set; } = new();
     public bool StartWithWindows { get; set; } = true;

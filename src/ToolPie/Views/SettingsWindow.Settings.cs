@@ -15,6 +15,10 @@ public sealed partial class SettingsWindow
     private TextBox _hotkeyBox = null!;
     private NumberBox _columnsBox = null!;
     private NumberBox _cellMinBox = null!;
+    private NumberBox _borderThicknessBox = null!;
+    private NumberBox _cornerRadiusBox = null!;
+    private NumberBox _hoverScaleBox = null!;
+    private NumberBox _animMsBox = null!;
     private readonly List<(CheckBox Box, Action<bool> Setter)> _toggles = new();
 
     private UIElement BuildSettingsTab()
@@ -38,9 +42,48 @@ public sealed partial class SettingsWindow
         stack.Children.Add(Row("格子最小边长", _cellMinBox));
 
         // --- 外观 ---
-        stack.Children.Add(Section("外观"));
-        var acrylic = Check("启用毛玻璃（Acrylic）", _cfg.Window.Overlay.Acrylic, v => _cfg.Window.Overlay.Acrylic = v);
-        stack.Children.Add(acrylic);
+        var o = _cfg.Window.Overlay;
+        var w = _cfg.Window.Widget;
+
+        stack.Children.Add(Section("外观：面板"));
+        stack.Children.Add(Check("启用毛玻璃（Acrylic）", o.Acrylic, v => o.Acrylic = v));
+        stack.Children.Add(ColorRow("面板底色 / 浓度", () => o.Background, v => o.Background = v,
+            () => o.BackgroundOpacity, v => o.BackgroundOpacity = v));
+        stack.Children.Add(ColorRow("毛玻璃色调 / 浓度", () => o.AcrylicTint, v => o.AcrylicTint = v,
+            () => o.AcrylicOpacity, v => o.AcrylicOpacity = v));
+        stack.Children.Add(ColorRow("网格线颜色 / 浓度", () => o.GridLineColor, v => o.GridLineColor = v,
+            () => o.GridLineOpacity, v => o.GridLineOpacity = v));
+        stack.Children.Add(Check("显示网格线", o.ShowGridLines, v => o.ShowGridLines = v));
+
+        stack.Children.Add(Section("外观：程序框"));
+        stack.Children.Add(Check("程序框显示边框", w.ShowBorder, v => w.ShowBorder = v));
+        stack.Children.Add(ColorRow("程序框边框 / 浓度", () => w.BorderColor, v => w.BorderColor = v,
+            () => w.BorderOpacity, v => w.BorderOpacity = v));
+        stack.Children.Add(ColorRow("程序框底色 / 浓度", () => w.Background, v => w.Background = v,
+            () => w.BackgroundOpacity, v => w.BackgroundOpacity = v));
+
+        _borderThicknessBox = new NumberBox { Value = w.BorderThickness, Minimum = 0, Maximum = 8, SmallChange = 1 };
+        _cornerRadiusBox = new NumberBox { Value = w.CornerRadius, Minimum = 0, Maximum = 32, SmallChange = 1 };
+        stack.Children.Add(Row("边框粗细 / 圆角（程序框与内部格共用）", Two(_borderThicknessBox, _cornerRadiusBox)));
+
+        stack.Children.Add(Section("外观：内部程序"));
+        stack.Children.Add(Check("内部程序显示边框", w.CellShowBorder, v => w.CellShowBorder = v));
+        stack.Children.Add(ColorRow("内部程序边框 / 浓度", () => w.CellBorderColor, v => w.CellBorderColor = v,
+            () => w.CellBorderOpacity, v => w.CellBorderOpacity = v));
+        stack.Children.Add(ColorRow("内部程序底色 / 浓度", () => w.CellBackground, v => w.CellBackground = v,
+            () => w.CellBackgroundOpacity, v => w.CellBackgroundOpacity = v));
+
+        stack.Children.Add(Section("外观：悬停（hover）"));
+        stack.Children.Add(Check("悬停动画", w.HoverAnimation, v => w.HoverAnimation = v));
+        stack.Children.Add(ColorRow("悬停边框 / 浓度", () => w.HoverBorderColor, v => w.HoverBorderColor = v,
+            () => w.HoverBorderOpacity, v => w.HoverBorderOpacity = v));
+        stack.Children.Add(ColorRow("悬停底色 / 浓度", () => w.HoverBackground, v => w.HoverBackground = v,
+            () => w.HoverBackgroundOpacity, v => w.HoverBackgroundOpacity = v));
+
+        _hoverScaleBox = new NumberBox { Value = w.HoverScale, Minimum = 1, Maximum = 1.3, SmallChange = 0.01 };
+        _animMsBox = new NumberBox { Value = o.AnimationMs, Minimum = 0, Maximum = 1000, SmallChange = 50 };
+        stack.Children.Add(Row("悬停放大倍数", _hoverScaleBox));
+        stack.Children.Add(Row("动画时长（毫秒）", _animMsBox));
 
         // --- 交互开关 ---
         stack.Children.Add(Section("交互（全部可配置）"));
@@ -82,6 +125,50 @@ public sealed partial class SettingsWindow
         return box;
     }
 
+    /// <summary>颜色 + 浓度一行：文本框写十六进制色，滑块调不透明度，右侧实时预览。</summary>
+    private static UIElement ColorRow(
+        string label,
+        Func<string> getColor, Action<string> setColor,
+        Func<double> getOpacity, Action<double> setOpacity)
+    {
+        var preview = new Microsoft.UI.Xaml.Shapes.Rectangle
+        {
+            Width = 28, Height = 18, RadiusX = 3, RadiusY = 3,
+            Margin = new Thickness(8, 0, 0, 0),
+            Stroke = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(90, 255, 255, 255)),
+            StrokeThickness = 1,
+        };
+
+        void Refresh() => preview.Fill = UiColor.Brush(getColor(), getOpacity());
+
+        var box = new TextBox { Text = getColor(), Width = 110 };
+        box.TextChanged += (_, _) => { setColor(box.Text); Refresh(); };
+
+        var slider = new Slider
+        {
+            Minimum = 0, Maximum = 1, StepFrequency = 0.01,
+            Value = getOpacity(), Width = 170, Margin = new Thickness(8, 0, 0, 0),
+        };
+        slider.ValueChanged += (_, e) => { setOpacity(e.NewValue); Refresh(); };
+
+        Refresh();
+
+        var host = new StackPanel { Orientation = Orientation.Horizontal };
+        host.Children.Add(box);
+        host.Children.Add(slider);
+        host.Children.Add(preview);
+
+        return Row(label, host);
+    }
+
+    private static StackPanel Two(FrameworkElement a, FrameworkElement b)
+    {
+        var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        sp.Children.Add(a);
+        sp.Children.Add(b);
+        return sp;
+    }
+
     private void OnHotkeyKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
         var key = e.Key;
@@ -107,6 +194,11 @@ public sealed partial class SettingsWindow
         _cfg.Window.Hotkey.Primary = _HotkeyText();
         _cfg.Window.Canvas.Columns = (int)_columnsBox.Value;
         _cfg.Window.Canvas.CellMinSize = (int)_cellMinBox.Value;
+
+        _cfg.Window.Widget.BorderThickness = _borderThicknessBox.Value;
+        _cfg.Window.Widget.CornerRadius = (int)_cornerRadiusBox.Value;
+        _cfg.Window.Widget.HoverScale = _hoverScaleBox.Value;
+        _cfg.Window.Overlay.AnimationMs = (int)_animMsBox.Value;
 
         foreach (var (box, setter) in _toggles)
             setter(box.IsChecked ?? false);

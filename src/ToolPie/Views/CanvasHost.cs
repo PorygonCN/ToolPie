@@ -33,7 +33,8 @@ public sealed class CanvasHost : UserControl
         _widgets = widgets;
 
         Content = _stage;
-        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
+        // 面板底色：盖在毛玻璃之上，颜色与浓度都来自配置（0 = 只剩毛玻璃）
+        Background = UiColor.Brush(_cfg.Overlay.Background, _cfg.Overlay.BackgroundOpacity);
         SizeChanged += (_, _) => Render();
         Loaded += (_, _) => Render();
     }
@@ -62,7 +63,7 @@ public sealed class CanvasHost : UserControl
             }
 
             var apps = ResolveApps(w);
-            var widget = new LauncherWidget(w, apps, m.CellSize, _cfg.Behavior, () => CloseRequested?.Invoke());
+            var widget = new LauncherWidget(w, apps, m.CellSize, _cfg, () => CloseRequested?.Invoke());
 
             Canvas.SetLeft(widget, m.Left(w.Col));
             Canvas.SetTop(widget, m.Top(w.Row));
@@ -88,8 +89,8 @@ public sealed class CanvasHost : UserControl
         {
             var line = new Line
             {
-                X1 = m.Left(i), Y1 = m.Top(0), X2 = m.Left(i), Y2 = m.Top(m.Rows),
-                Stroke = new SolidColorBrush(Windows.UI.Color.FromArgb(20, 255, 255, 255)),
+                X1 = m.Left(i),                 Y1 = m.Top(0), X2 = m.Left(i), Y2 = m.Top(m.Rows),
+                Stroke = UiColor.Brush(_cfg.Overlay.GridLineColor, _cfg.Overlay.GridLineOpacity),
                 StrokeThickness = 1,
             };
             _stage.Children.Add(line);
@@ -100,7 +101,7 @@ public sealed class CanvasHost : UserControl
             var line = new Line
             {
                 X1 = m.Left(0), Y1 = m.Top(j), X2 = m.Left(m.Columns), Y2 = m.Top(j),
-                Stroke = new SolidColorBrush(Windows.UI.Color.FromArgb(20, 255, 255, 255)),
+                Stroke = UiColor.Brush(_cfg.Overlay.GridLineColor, _cfg.Overlay.GridLineOpacity),
                 StrokeThickness = 1,
             };
             _stage.Children.Add(line);
