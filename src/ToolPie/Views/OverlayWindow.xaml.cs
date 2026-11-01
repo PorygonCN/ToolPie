@@ -22,6 +22,7 @@ public sealed partial class OverlayWindow : Window
     private readonly OverlappedPresenter _presenter;
     private CanvasHost _canvas;
     private IntPtr _prevFocus = IntPtr.Zero;
+    private bool _backdropApplied;
 
     public bool IsOverlayVisible => _appWindow != null && _appWindow.IsVisible;
 
@@ -47,8 +48,8 @@ public sealed partial class OverlayWindow : Window
         _presenter.SetBorderAndTitleBar(false, false);
         _appWindow.SetPresenter(_presenter);
 
-        if (_config.Overlay.Acrylic)
-            SystemBackdrop = new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop();
+        // 毛玻璃不在构造期挂：DesktopAcrylicBackdrop 首次生效时 DWM 才建合成资源，
+        // 会把首次唤出拖到秒级。改为窗口先显示、随后再挂（见 EnsureBackdrop）。
 
         _canvas = new CanvasHost(config, apps, canvas.Widgets);
         _canvas.CloseRequested += () => Hide();
@@ -63,8 +64,20 @@ public sealed partial class OverlayWindow : Window
         _canvas = new CanvasHost(config, apps, canvas.Widgets);
         _canvas.CloseRequested += () => Hide();
         Root.Children.Add(_canvas);
+        EnsureBackdrop();
         if (_appWindow.IsVisible) ApplyFrame();
         Log.Write("overlay reloaded from config");
+    }
+
+    /// <summary>按配置挂/摘毛玻璃；只在开关状态变化时动作，避免重复创建合成资源。</summary>
+    private void EnsureBackdrop()
+    {
+        var want = _config.Overlay.Acrylic;
+        if (want == _backdropApplied) return;
+
+        SystemBackdrop = want ? new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop() : null;
+        _backdropApplied = want;
+        Log.Write($"backdrop applied={want}");
     }
 
     public void Show()
@@ -73,9 +86,14 @@ public sealed partial class OverlayWindow : Window
         try
         {
             _prevFocus = GetForegroundWindow();
+
+            // 顺序很关键：先把窗口显示并铺满（此时无毛玻璃，立即可见），
+            // 再挂 backdrop —— 否则 DWM 建合成资源的时间会全部算进唤出延迟。
             _appWindow.Show();
-            Activate();
             ApplyFrame();
+            EnsureBackdrop();
+            Activate();
+
             ReapplyFrame(times: 3, delayMs: 50);
             Log.Write($"Show() done, IsVisible={_appWindow.IsVisible} hwnd=0x{_hwnd:X}");
         }
