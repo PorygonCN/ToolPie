@@ -1,0 +1,100 @@
+using System;
+using System.Runtime.InteropServices;
+using ToolPie.Native;
+using static ToolPie.Native.Win32;
+
+namespace ToolPie.Services;
+
+/// <summary>托盘图标 + 原生右键菜单（WinUI 无内置托盘控件）。</summary>
+public sealed class TrayIcon : IDisposable
+{
+    public const int MenuShow = 1001;
+    public const int MenuSettings = 1002;
+    public const int MenuExit = 1003;
+
+    private readonly NativeMessageWindow _msgWindow;
+    private readonly IntPtr _icon;
+    private bool _added;
+
+    public event Action? LeftClick;
+    public event Action<int>? MenuItemClicked;
+
+    public TrayIcon(NativeMessageWindow msgWindow)
+    {
+        _msgWindow = msgWindow;
+        _msgWindow.TrayMouseEvent += OnTrayMouse;
+        _msgWindow.MenuItemClicked += id => MenuItemClicked?.Invoke(id);
+
+        _icon = LoadIcon(IntPtr.Zero, new IntPtr(32512)); // IDI_APPLICATION
+        Add();
+    }
+
+    private void Add()
+    {
+        var data = new NOTIFYICONDATA
+        {
+            cbSize = Marshal.SizeOf<NOTIFYICONDATA>(),
+            hWnd = _msgWindow.Handle,
+            uID = 1,
+            uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP,
+            uCallbackMessage = TRAY_CALLBACK,
+            hIcon = _icon,
+            szTip = "ToolPie",
+            szInfo = "",
+            szInfoTitle = "",
+        };
+
+        Shell_NotifyIcon(NIM_ADD, ref data);
+        Shell_NotifyIcon(NIM_SETVERSION, ref data);
+        _added = true;
+    }
+
+    private void OnTrayMouse(uint mouseMsg)
+    {
+        if (mouseMsg == WM_LBUTTONUP)
+        {
+            LeftClick?.Invoke();
+        }
+        else if (mouseMsg == WM_RBUTTONUP)
+        {
+            ShowMenu();
+        }
+    }
+
+    private void ShowMenu()
+    {
+        var menu = CreatePopupMenu();
+        AppendMenu(menu, MF_STRING, MenuShow, "显示面板");
+        AppendMenu(menu, MF_STRING, MenuSettings, "打开设置");
+        AppendMenu(menu, MF_SEPARATOR, IntPtr.Zero, null);
+        AppendMenu(menu, MF_STRING, MenuExit, "退出");
+
+        GetCursorPos(out var pt);
+
+        // 弹原生菜单前必须先抢前台，否则点外面不消失
+        SetForegroundWindow(_msgWindow.Handle);
+        const uint flags = TPM_LEFTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD;
+        var cmd = TrackPopupMenu(menu, flags, pt.X, pt.Y, 0, _msgWindow.Handle, IntPtr.Zero);
+        if (cmd != 0)
+            MenuItemClicked?.Invoke((int)cmd);
+
+        DestroyMenu(menu);
+    }
+
+    public void Dispose()
+    {
+        if (!_added) return;
+        var data = new NOTIFYICONDATA
+        {
+            cbSize = Marshal.SizeOf<NOTIFYICONDATA>(),
+            hWnd = _msgWindow.Handle,
+            uID = 1,
+            szTip = "",
+            szInfo = "",
+            szInfoTitle = "",
+        };
+        Shell_NotifyIcon(NIM_DELETE, ref data);
+        _added = false;
+        if (_icon != IntPtr.Zero) DestroyIcon(_icon);
+    }
+}

@@ -1,0 +1,137 @@
+using System;
+using System.Threading.Tasks;
+using Microsoft.UI;
+using Microsoft.UI.Composition.SystemBackdrops;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Input;
+using ToolPie.Config;
+using ToolPie.Native;
+using ToolPie.Services;
+using WinRT.Interop;
+using static ToolPie.Native.Win32;
+
+namespace ToolPie.Views;
+
+/// <summary>顶级置顶全屏面板：S1 阶段先实现「毛玻璃 + 全覆盖 + 置顶 + 不进任务栏」。</summary>
+public sealed partial class OverlayWindow : Window
+{
+    private readonly WindowConfig _config;
+    private readonly IntPtr _hwnd;
+    private readonly AppWindow _appWindow;
+    private readonly OverlappedPresenter _presenter;
+    private IntPtr _prevFocus = IntPtr.Zero;
+
+    public bool IsOverlayVisible => _appWindow != null && _appWindow.IsVisible;
+
+    public event Action? RequestClose;
+
+    public OverlayWindow(WindowConfig config)
+    {
+        InitializeComponent();
+
+        _config = config;
+        _hwnd = WindowNative.GetWindowHandle(this);
+        var windowId = Win32Interop.GetWindowIdFromWindow(_hwnd);
+        _appWindow = AppWindow.GetFromWindowId(windowId);
+
+        _appWindow.IsShownInSwitchers = false;
+        ExtendsContentIntoTitleBar = true;
+        Root.RequestedTheme = ElementTheme.Dark;
+
+        _presenter = OverlappedPresenter.Create();
+        _presenter.IsResizable = false;
+        _presenter.IsMinimizable = false;
+        _presenter.IsMaximizable = false;
+        _presenter.SetBorderAndTitleBar(false, false);
+        _appWindow.SetPresenter(_presenter);
+
+        if (_config.Overlay.Acrylic)
+            SystemBackdrop = new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop();
+    }
+
+    public void Show()
+    {
+        Log.Write($"Show() called, IsVisible={_appWindow.IsVisible}");
+        try
+        {
+            _prevFocus = GetForegroundWindow();
+            _appWindow.Show();
+            Activate();
+            ApplyFrame();
+            ReapplyFrame(times: 3, delayMs: 50);
+            Log.Write($"Show() done, IsVisible={_appWindow.IsVisible} hwnd=0x{_hwnd:X}");
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Show() exception: " + ex);
+        }
+    }
+
+    public void Hide(bool restoreFocus = true)
+    {
+        _appWindow.Hide();
+        if (restoreFocus && _prevFocus != IntPtr.Zero)
+            SetForegroundWindow(_prevFocus);
+    }
+
+    public void Toggle(bool restoreFocus = true)
+    {
+        if (IsOverlayVisible) Hide(restoreFocus);
+        else Show();
+    }
+
+    /// <summary>把窗口强制铺到所在显示器，并保证 TOPMOST + 工具窗样式。</summary>
+    private void ApplyFrame()
+    {
+        var rect = GetMonitorRect(_hwnd, _config.Canvas.BoundsSource == "workArea");
+
+        const int ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
+        SetWindowLongPtrSafe(_hwnd, GWL_EXSTYLE, new nint(ex));
+
+        SetWindowPos(_hwnd, HWND_TOPMOST, rect.Left, rect.Top, rect.Width, rect.Height,
+            SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+    }
+
+    /// <summary>部分全屏应用会每帧把自己抬到前台，间隔重复施加几次抵抗被顶掉。</summary>
+    private async void ReapplyFrame(int times, int delayMs)
+    {
+        for (var i = 0; i < times; i++)
+        {
+            await Task.Delay(delayMs);
+            if (!_appWindow.IsVisible) return;
+            ApplyFrame();
+        }
+    }
+
+    internal static RECT GetMonitorRect(IntPtr hwnd, bool useWorkArea)
+    {
+        var mi = new MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<MONITORINFO>() };
+        var monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY);
+
+        if (GetMonitorInfo(monitor, ref mi))
+            return useWorkArea ? mi.rcWork : mi.rcMonitor;
+
+        // 兜底：主屏尺寸
+        return new RECT { Left = 0, Top = 0, Right = GetSystemMetrics(SM_CXSCREEN), Bottom = GetSystemMetrics(SM_CYSCREEN) };
+    }
+
+    private void Root_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Escape && _config.Behavior.CloseOnEscape)
+        {
+            Hide();
+            RequestClose?.Invoke();
+        }
+    }
+
+    private void Root_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        // S1 阶段整屏尚无需区分「空白」：点到背景即关闭，之后由画布决定命中与否
+        if (_config.Behavior.CloseOnBlankClick)
+        {
+            Hide();
+            RequestClose?.Invoke();
+        }
+    }
+}
