@@ -25,6 +25,12 @@ public sealed class NativeMessageWindow : IDisposable
     public event Action<uint>? TrayMouseEvent;
     public event Action<int>? MenuItemClicked;
 
+    /// <summary>收到「请在消息线程内重注册热键」的内部消息。</summary>
+    public event Action? HotkeyReloadRequested;
+
+    /// <summary>请求在消息线程内重注册热键。</summary>
+    public void RequestHotkeyReload() => PostMessage(_hwnd, WM_RELOAD_HOTKEY, IntPtr.Zero, IntPtr.Zero);
+
     public NativeMessageWindow()
     {
         var wc = new WNDCLASS
@@ -120,6 +126,9 @@ public sealed class NativeMessageWindow : IDisposable
             case WM_COMMAND:
                 self.MenuItemClicked?.Invoke(wParam.ToInt32() & 0xFFFF);
                 return IntPtr.Zero;
+            case WM_RELOAD_HOTKEY:
+                self.HotkeyReloadRequested?.Invoke();
+                return IntPtr.Zero;
         }
 
         return DefWindowProc(hWnd, msg, wParam, lParam);
@@ -147,4 +156,7 @@ public sealed class NativeMessageWindow : IDisposable
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool PostThreadMessage(uint idThread, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 }

@@ -16,11 +16,11 @@ namespace ToolPie.Views;
 /// <summary>顶级置顶全屏面板：S1 阶段先实现「毛玻璃 + 全覆盖 + 置顶 + 不进任务栏」。</summary>
 public sealed partial class OverlayWindow : Window
 {
-    private readonly WindowConfig _config;
+    private WindowConfig _config;
     private readonly IntPtr _hwnd;
     private readonly AppWindow _appWindow;
     private readonly OverlappedPresenter _presenter;
-    private readonly CanvasHost _canvas;
+    private CanvasHost _canvas;
     private IntPtr _prevFocus = IntPtr.Zero;
 
     public bool IsOverlayVisible => _appWindow != null && _appWindow.IsVisible;
@@ -53,6 +53,18 @@ public sealed partial class OverlayWindow : Window
         _canvas = new CanvasHost(config, apps, canvas.Widgets);
         _canvas.CloseRequested += () => Hide();
         Root.Children.Add(_canvas);
+    }
+
+    /// <summary>配置热加载后重建画布（沿用同一窗口）。</summary>
+    public void Reload(WindowConfig config, AppsConfig apps, CanvasFile canvas)
+    {
+        _config = config;
+        Root.Children.Remove(_canvas);
+        _canvas = new CanvasHost(config, apps, canvas.Widgets);
+        _canvas.CloseRequested += () => Hide();
+        Root.Children.Add(_canvas);
+        if (_appWindow.IsVisible) ApplyFrame();
+        Log.Write("overlay reloaded from config");
     }
 
     public void Show()

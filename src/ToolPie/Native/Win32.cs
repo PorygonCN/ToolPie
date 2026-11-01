@@ -16,7 +16,11 @@ public static class Win32
     public const uint WM_LBUTTONDBLCLK = 0x0203;
 
     public const int WM_USER = 0x0400;
+    public const int WM_APP = 0x8000;
     public const int TRAY_CALLBACK = WM_USER + 1;
+
+    /// <summary>内部消息：在消息线程内执行热键重新注册（RegisterHotKey 必须在窗口所属线程调用）。</summary>
+    public const int WM_RELOAD_HOTKEY = WM_APP + 10;
 
     // ---- GetWindowLong / SetWindowLong ----
     public const int GWL_EXSTYLE = -20;

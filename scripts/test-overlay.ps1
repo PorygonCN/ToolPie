@@ -83,6 +83,9 @@ function Check($name, $ok, $detail) {
   else { Write-Output ("FAIL  {0}  {1}" -f $name, $detail) }
 }
 
+Get-Process ToolPie -EA SilentlyContinue | ForEach-Object { Stop-Process -Id $_.Id -Force }
+Start-Sleep -Seconds 1
+
 $p = Start-Process $Exe -PassThru
 Start-Sleep -Seconds 6
 $p.Refresh()
@@ -106,6 +109,7 @@ if ($hWnd -ne [IntPtr]::Zero) {
   Check "apps.json has entries" ($appsJson -match "notepad") "contains default entries"
 
   $log0 = if (Test-Path $logPath) { Get-Content $logPath -Raw } else { "" }
+  Check "hotkey registered" ($log0 -match "register hotkey .*ok=True") "see app log"
   Check "canvas metrics computed" ($log0 -match "canvas metrics") "see app log"
   Check "grid is 12 columns x 6 rows x 160" ($log0 -match "columns=12 rows=6 cell=160") "1920/12=160, 1080/160=6"
   Check "vertical padding applied" ($log0 -match "pad=\(0,60\)") "1080-6*160=120 split top/bottom"
@@ -128,9 +132,53 @@ if ($hWnd -ne [IntPtr]::Zero) {
   Check "hidden after second hotkey" (-not $vis2) "IsWindowVisible=$vis2"
 }
 
+# ---- JSONC 注释 + 热加载：写入带注释、小写键、改尺寸的配置 ----
+$canvasFile = Join-Path $cfgDir "canvas.json"
+$jsonc = @'
+// this comment must be ignored (JSONC test)
+{
+  "Widgets": [
+    { "Id": "w1", "Type": "launcher", "Col": 0, "Row": 0, "ColSpan": 3, "RowSpan": 2, "Apps": [ "notepad", "calc" ] }
+  ]
+}
+'@
+[System.IO.File]::WriteAllText($canvasFile, $jsonc)
+Start-Sleep -Milliseconds 1500
+
+$log1 = if (Test-Path $logPath) { Get-Content $logPath -Raw } else { "" }
+Check "config change detected" ($log1 -match "config file changed") "FileSystemWatcher works"
+Check "overlay hot reloaded" ($log1 -match "overlay reloaded from config") "overlay rebuilt from json"
+Check "JSONC comment ignored" ($log1 -match "placed widget 'w1' 3x2") "span read from commented json"
+
+# ---- 写坏保护：塞一段非法 JSON，程序不能崩、不能白屏 ----
+[System.IO.File]::WriteAllText($windowFile, "{ this is [ not valid json }")
+Start-Sleep -Milliseconds 1200
+$p.Refresh()
+Check "survives broken config" (-not $p.HasExited) "process still alive"
+Check "broken config backed up" (Test-Path "$windowFile.bad") "bad file preserved"
+
+# ---- 恢复后依然能被热键唤起 ----
+[System.IO.File]::WriteAllText($windowFile, $testJson)
+Start-Sleep -Milliseconds 1200
+[T]::SendCombo()
+Start-Sleep -Milliseconds 900
+$vis3 = [T]::IsWindowVisible($hWnd)
+Check "still works after recovery" $vis3 "IsWindowVisible=$vis3"
+
 Stop-Process -Id $p.Id -Force -EA SilentlyContinue
 Start-Sleep -Seconds 1
 if ($backup) { [System.IO.File]::WriteAllText($windowFile, $backup) }
+
+# ---- 拉起应用自测（click-to-launch 的底层链路） ----
+$capsFile = Join-Path $cfgDir "canvas.json"
+$appsFile = Join-Path $cfgDir "apps.json"
+Get-Process notepad -EA SilentlyContinue | ForEach-Object { Stop-Process -Id $_.Id -Force }
+Start-Sleep -Seconds 1
+$res = & $Exe --selftest-launch 2>&1
+Start-Sleep -Seconds 2
+$spawned = Get-Process notepad -EA SilentlyContinue
+Check "launch app end-to-end" ($null -ne $spawned) "default app started via launcher ($($spawned.Count) process)"
+Get-Process notepad -EA SilentlyContinue | ForEach-Object { Stop-Process -Id $_.Id -Force -EA SilentlyContinue }
 
 Write-Output ""
 Write-Output "---- app log ----"
