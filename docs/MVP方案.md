@@ -1,6 +1,6 @@
-# ToolPie MVP 方案（当前主文档）
+# ToolPie MVP 方案（功能范围 · 开工依据）
 
-> 上一份 `docs/立项方案.md` 降级为**背景参考资料**（路线对比、覆盖能力边界、Backlog）。真正开工的依据是这份：**最小可日常使用的第一版**。
+> 技术栈见 `docs/技术路线.md`（.NET 9 + WinUI 3 原生）。本文件只讲**第一版做什么、怎么做**。
 > 环境：自用机 · Win11 build 26300 · 单屏 · 32GB · GTX 1660S · 已装 .NET 9 SDK
 
 ---
@@ -31,60 +31,60 @@ MVP 的成功标准就一条：**你自己愿意天天用它。**
 
 ## 3. 实现思路（逐 个说明怎么做）
 
-### 3.1 整体形态：两层 + 一条桥
+### 3.1 整体形态：单进程、单窗口
 
 ```
-[C# 宿主：无边框 Form + WebView2]  ←→  [React 前端：画布 + 卡片 + 组件]
-        宿主只负责「系统能力」              前端只负责「长什么样」
-               ↑ JSON over WebMessage ↓
+MainWindow(WinUI 3 无边框全屏窗口)
+ ├─ Canvas（放所有组件）
+ │    └─ WidgetCard × N（UserControl）
+ ├─ 自绘标题栏 / 设置按钮
+ └─ AppWindow 层：TopMost / SystemBackdrop(毛玻璃) / 不入任务栏
 ```
 
-- 宿主窗口本身就做成最终看到的那个全屏面板；WebView2 **铺满整个窗体**，没有浏览器边框。
-- 前端通过 `SetVirtualHostNameToFolderMapping` 以 `https://toolpie.local/` 加载本地 `dist/`，不是 `file://`（避免一堆限制）。
-- 双向只用 **`PostWebMessageAsJson` / `WebMessageReceived`** 传 JSON，不做别的。
+没有浏览器、没有 IPC 桥、没有第二进程 —— 窗口本体就是那个面板，窗口什么都直接做。
 
-### 3.2 F1 热键与焦点（C#，纯 P/Invoke）
+### 3.2 F1 热键与焦点（P/Invoke）
 
 ```
-注册：RegisterHotKey(hwnd, id, MOD_WIN | MOD_ALT, VK_SPACE)
-唤起：WndProc 收到 WM_HOTKEY
+注册：hwnd = WindowNative.GetWindowHandle(this)
+      RegisterHotKey(hwnd, id, MOD_WIN | MOD_ALT, VK_SPACE)
+唤起：收到 WM_HOTKEY
       → prevHwnd = GetForegroundWindow()
-      → Show() + WebView2 恢复（若挂起过）
-      → SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE)  ×3（间隔 50ms，防被游戏/前台顶掉）
+      → AppWindow.Show() / Restore()
+      → SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE) ×3（间隔 50ms，防被全屏应用顶掉）
       → SetForegroundWindow(hwnd)
-收起：Hide()（或移出屏幕）+ TrySuspendAsync()（省电）
+收起：AppWindow.Hide()（窗口不销毁，内容常驻）
       → SetForegroundWindow(prevHwnd)
 ```
 
-- **常驻隐藏、绝不现场创建窗口**，保证「按下即出」。
-- **Esc 由前端捕获**后发 `shut` 给宿主。
+- **窗口常驻隐藏，绝不现场创建**，保证「按下即出」。
+- **Esc 由面板自身捕获**（XAML 的键盘事件）后直接 `Hide()`。
 - 注册失败（本机 PowerToys 命令面板同键）→ 托盘气泡提示 + 自动弹到设置页让用户改，再加一个备用键兜底。
 
-### 3.3 F2 面板外观（宿主做，不用 CSS）
+### 3.3 F2 面板外观（WinUI 3）
 
 | 目标 | 做法 |
 |---|---|
-| 无边框、不入任务栏 | `FormBorderStyle.None` + `ShowInTaskbar=false` |
-| 置顶/工具窗样式 | `CreateParams` 覆写加 `WS_EX_TOPMOST / WS_EX_TOOLWINDOW` |
-| 全屏在当前屏 | `Bounds = Screen.FromPoint(Cursor.Position).Bounds` |
-| **毛玻璃** | `SetWindowCompositionAttribute` → `ACCENT_ENABLE_ACRYLICBLURBEHIND` + 背景色（`#1E1E1E`，alpha ~ 200） |
-| WebView2 透明叠加 | `DefaultBackgroundColor = Color.Transparent`，**不要用 CSS `backdrop-filter`**（全屏尺寸下那才是性能杀手） |
-| 进入/退出动画 | 先用前端 CSS 做 150ms opacity+scale，宿主 window-assisted 动画留给后续觉得不够顺手时再说 |
+| 无边框 | `ExtendsContentIntoTitleBar = true` + 自绘标题栏 |
+| 不入任务栏 / 不进 Alt+Tab | `AppWindow.IsShownInSwitchers = false` + `AppWindowPresenter` 调整 |
+| 铺满当前屏 | 取屏幕工作区尺寸 → `AppWindow.Resize` / Move（**不用 FullScreenPresenter**，它会被 DWM 特殊处理，不利于压在游戏之上） |
+| **毛玻璃** | `Window.SystemBackdrop = new DesktopAcrylicBackdrop()`（Win11 原生材质） |
+| 置顶 | `SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE)` |
+| 进出场动效 | XAML 里做 ~150ms Opacity + 轻微 Scale 的 Storyboard |
 
-### 3.4 F3/F4 卡片与布局（前端，React）
+### 3.4 F3/F4 卡片与布局（XAML）
 
-- 用 **`react-rnd`**（自带拖动 + 8 向缩放 + `bounds` + `grid` 吸附），MVP 阶段不要自己写拖拽 —— 一天搞定，验收再说重构。
-- 组件实例数据：`{ id, type, x, y, w, h, props }` → `layout.js` 里一张数组。
-- 变化后 **防抖 500ms** → `saveLayout` 给宿主落盘。
-- 卡片到场 KA：先做 3 个内建类型（`apps` / `metrics` / `files`），用 `type` 做 switch 分发，`F5` 完事后加新组件只是加一个 case。
+- 容器用 `Canvas`，卡片是 `UserControl`；拖拽/缩放用 **Thumb**（WPF/WinUI 通用套路，约百来行），8px 吸附自己做。
+- 布局数据 `{ id, type, x, y, w, h, props }` 存内存对象树，变更防抖 500ms 落盘。
+- 每种组件一个 UserControl + ViewModel；MVP 只 3 种：`AppsCard` / `MetricsCard` / `FilesCard`。
 
-### 3.5 F5 三个组件的数据来源（都在宿主侧）
+### 3.5 F5 三个组件的数据来源
 
-| 组件 | 宿主怎么做 | 前端怎么做 |
-|---|---|---|
-| **应用启动器** | 扫 `%ProgramData%\...\Start Menu\Programs` 与 `%AppData%\...\Start Menu\Programs`，取 `.lnk` / `.appref-ms` → 名字 + 图标（MVP 用 `Icon.ExtractAssociatedIcon` 提取，不够好看再说）→ 返回 JSON | 图标网格，点击 → `openPath` → 宿主 `Process.Start(UseShellExecute=true)` → **顺带自动收起面板** |
-| **系统监控** | `PerformanceCounter("Processor","% Processor Time","_Total")` + `GlobalMemoryStatusEx` + **GPU 用 `nvidia-smi --query-gpu=utilization.gpu,temperature.gpu,memory.used,memory.total --format=csv,noheader,nounits` 解析**（本机 1660S 可用） | **面板可见时** 1Hz 轮询 `getMetrics`，画数字 + 细条形图；不可见立刻停 |
-| **最近文件 & 收藏** | 最近：读 `%AppData%\Microsoft\Windows\Recent\*.lnk`，用 Shell32 COM 取目标路径 + 图标；收藏：维护 `favorites.json`，**支持把文件拖进卡片收藏**（MVP 够用） | 列表，点击 → `openPath`；右键移除收藏 |
+| 组件 | 数据源 |
+|---|---|
+| **应用启动器** | 扫开始菜单两个目录的 `.lnk` / `.appref-ms`（Vanara 取图标与目标），点击 `Process.Start(UseShellExecute=true)` 并顺带收起面板 |
+| **系统监控** | LibreHardwareMonitorLib 动态加载；或退路：性能计数器 + `nvidia-smi` 解析。**只在面板可见时采样（1Hz），隐藏即停** |
+| **最近文件 & 收藏** | `%AppData%\Microsoft\Windows\Recent` + 自维护 `favorites.json`；点击用 `Process.Start` 打开 |
 
 ### 3.6 数据与文件落位
 
@@ -96,31 +96,16 @@ MVP 的成功标准就一条：**你自己愿意天天用它。**
 ```
 **所有写入 = 写 `.tmp` → `File.Move(tmp, target, overwrite:true)` 原子替换** + 保留上一版 `.bak`（写坏自动回滚，避免「白屏」）。
 
-### 3.7 MVP 的 IPC 契约（只有 8 条，别多）
-
-| 前端 → 宿主 | 说明 |
-|---|---|
-| `saveLayout` | 保存/覆盖布局 |
-| `loadLayout` | 启动时拉取 |
-| `listApps` | 返回开始菜单应用列表 |
-| `getMetrics` | 返回一次性 CPU/内存/GPU 快照 |
-| `listRecentFiles` / `getFavorites` / `toggleFavorite` | 文件组件三件套 |
-| `openPath` | 打开应用/文件/URL |
-| `shut` | 收起面板（含焦点还原） |
-| `setHotkey` / `setAutostart` | 设置页两项 |
-
----
-
 ## 4. 开工顺序（每步都有可见产出）
 
 | 步骤 | 做什么 | 做完能看见 |
 |---|---|---|
-| **S1** | C# 无边框窗体 + 托盘图标 + 注册 `Win+Alt+Space` | 按热键能弹出一块全屏黑窗，Esc/托盘能关 |
-| **S2** | 加 WebView2 + 虚拟域名映射 + 加载静态 HTML | 窗体里出现前端页面（哪怕是 Hello） |
-| **S3** | 打通 JSON 消息桥（`PostWebMessageAsJson` 往返） | 前端点按钮 → 宿主能收到并执行一件事 |
-| **S4** | React 画布 + `react-rnd` + 布局持久化 | 能拖、能拉、能记得住位置 |
-| **S5** | 三个组件逐个落地 | 能启动软件 / 看到 CPU-GPU / 打开最近文件 |
-| **S6** | 设置页（改热键、自启）+ portable 打包 | 能当日常工具用了 |
+| **S1** | WinUI 3 无边框窗口 + 毛玻璃 + 托盘 + `Win+Alt+Space` 热键 | 按热键弹出一块全屏毛玻璃，Esc/托盘能关，焦点能还原 |
+| **S2** | Canvas + 一张占位卡片，能拖动/缩放 | 屏幕上能拖着一个方块跑 |
+| **S3** | 布局持久化 + 启动恢复 | 关掉再开，位置还在 |
+| **S4** | 应用启动器卡片 | 能点图标启动软件，并自动收起面板 |
+| **S5** | 系统监控卡片（CPU/内存/GPU） | 面板出来就能看到实时数据 |
+| **S6** | 最近文件/收藏卡片 + 设置页 + self-contained 打包 | 能当日常工具用了 |
 
 S1–S3 是「能不能立起来」，**卡住就停在这里排查，不要往前堆功能**；S4–S6 是「好不好用」。
 

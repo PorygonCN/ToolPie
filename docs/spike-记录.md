@@ -36,7 +36,7 @@
 **单个模糊元素就让 CPU 涨了约 2.4 倍**，而这只是一个 DOM 节点。
 
 ### 结论（已写进技术路线）
-1. **常驻开销 ≈ 300–380MB（7 个进程）**，其中<｜hy_place▁holder▁no▁813｜> 7 进程**，其中 browser + gpu + utility ≈ 300MB 是「用一个 WebView2」的固定入场费，省不掉；可变部分只有 renderer（79MB 起，随 DOM 复杂度上升）。
+1. **常驻开销 ≈ 300–380MB（7 个进程）**，其中 browser + gpu + utility ≈ 300MB 是「用一个 WebView2」的固定入场费，省不掉；可变部分只有 renderer（79MB 起，随 DOM 复杂度上升）。
 2. **空闲 CPU ≈ 0**，不必担心后台耗电。
 3. **真正的性能杀手不是 WebView2，而是页面内容**：
    → 毛玻璃/背景模糊**必须由原生窗体做**（`SetWindowCompositionAttribute`），**禁止在 CSS 里用全屏 `backdrop-filter`**（设计红线）。
