@@ -23,6 +23,9 @@ public sealed partial class OverlayWindow : Window
     private CanvasHost _canvas;
     private IntPtr _prevFocus = IntPtr.Zero;
     private bool _backdropApplied;
+    private bool _exApplied;
+    private bool _rectApplied;
+    private RECT _lastRect;
 
     public bool IsOverlayVisible => _appWindow != null && _appWindow.IsVisible;
 
@@ -94,7 +97,10 @@ public sealed partial class OverlayWindow : Window
             EnsureBackdrop();
             Activate();
 
-            ReapplyFrame(times: 3, delayMs: 50);
+            // 默认不补顶：反复置顶会和任务栏/Explorer 来回抢 Z 序，是闪烁的直接来源。
+            // 确有全屏应用抢前台时再由配置打开（有界次数 + 仅在真的被顶掉时补）。
+            if (_config.Behavior.ResistFullscreenApps)
+                ReapplyFrame(times: 3, delayMs: 300);
             Log.Write($"Show() done, IsVisible={_appWindow.IsVisible} hwnd=0x{_hwnd:X}");
         }
         catch (Exception ex)
@@ -116,16 +122,29 @@ public sealed partial class OverlayWindow : Window
         else Show();
     }
 
-    /// <summary>把窗口强制铺到所在显示器，并保证 TOPMOST + 工具窗样式。</summary>
-    private void ApplyFrame()
+    /// <summary>把窗口强制铺到所在显示器，并保证 TOPMOST + 工具窗样式。
+    /// 关键：整个过程必须「幂等且静止」——重复设置 WS_EX_TOPMOST 会让窗口退出再重进
+    /// topmost 列表，与任务栏来回争 Z 序就是这么抖出来的（截图类遮罩只设一次，所以稳定）。</summary>
+    private void ApplyFrame(bool force = false)
     {
         var rect = GetMonitorRect(_hwnd, _config.Canvas.BoundsSource == "workArea");
 
-        const int ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
-        SetWindowLongPtrSafe(_hwnd, GWL_EXSTYLE, new nint(ex));
+        // 1) 扩展样式只设一次
+        if (!_exApplied)
+        {
+            const int ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
+            SetWindowLongPtrSafe(_hwnd, GWL_EXSTYLE, new nint(ex));
+            _exApplied = true;
+        }
 
+        // 2) 位置尺寸没变化就不要再推，避免和 Explorer/任务栏互相顶
+        if (!force && _rectApplied && SameRect(_lastRect, rect)) return;
+
+        // 3) 不抢前台（NOACTIVATE），也不重复 SHOWWINDOW —— 两者都会触发重绘与焦点反弹
         SetWindowPos(_hwnd, HWND_TOPMOST, rect.Left, rect.Top, rect.Width, rect.Height,
-            SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+            SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        _lastRect = rect;
+        _rectApplied = true;
 
         // 补偿窗口边框，让「客户区」真正等于整个可用区域（否则会被几像素边框吃掉）
         for (var i = 0; i < 3; i++)
@@ -138,20 +157,28 @@ public sealed partial class OverlayWindow : Window
             SetWindowPos(_hwnd, HWND_TOPMOST,
                 rect.Left - frameX / 2, rect.Top - frameY / 2,
                 rect.Width + frameX, rect.Height + frameY,
-                SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+                SWP_NOACTIVATE | SWP_FRAMECHANGED);
         }
     }
 
-    /// <summary>部分全屏应用会每帧把自己抬到前台，间隔重复施加几次抵抗被顶掉。</summary>
+    private static bool SameRect(RECT a, RECT b)
+        => a.Left == b.Left && a.Top == b.Top && a.Width == b.Width && a.Height == b.Height;
+
+    /// <summary>仅当确实被别的窗口顶掉时才补一次，且次数有界；
+    /// 盲目的重复置顶正是闪烁来源，因此默认关闭（见 Behavior.ResistFullscreenApps）。</summary>
     private async void ReapplyFrame(int times, int delayMs)
     {
         for (var i = 0; i < times; i++)
         {
             await Task.Delay(delayMs);
             if (!_appWindow.IsVisible) return;
-            ApplyFrame();
+            if (IsTopmostNow()) return;          // 还在最顶就别再推
+            ApplyFrame(force: true);
         }
     }
+
+    /// <summary>Z 序里上面还有窗口（如被全屏应用顶掉）才需要补顶。</summary>
+    private bool IsTopmostNow() => GetWindow(_hwnd, GW_HWNDPREV) == IntPtr.Zero;
 
     internal static RECT GetMonitorRect(IntPtr hwnd, bool useWorkArea)
     {

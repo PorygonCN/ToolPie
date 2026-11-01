@@ -49,6 +49,7 @@ public sealed partial class SettingsWindow
         stack.Children.Add(Check("再次按热键关闭面板", _cfg.Window.Behavior.ToggleOnHotkey, v => _cfg.Window.Behavior.ToggleOnHotkey = v));
         stack.Children.Add(Check("失去焦点自动关闭", _cfg.Window.Behavior.CloseOnFocusLost, v => _cfg.Window.Behavior.CloseOnFocusLost = v));
         stack.Children.Add(Check("启动应用后关闭面板", _cfg.Window.Behavior.CloseAfterLaunch, v => _cfg.Window.Behavior.CloseAfterLaunch = v));
+        stack.Children.Add(Check("抵抗全屏应用抢占置顶（可能闪烁）", _cfg.Window.Behavior.ResistFullscreenApps, v => _cfg.Window.Behavior.ResistFullscreenApps = v));
         stack.Children.Add(Check("关闭后尝试把焦点交给新应用", _cfg.Window.Behavior.FocusTargetAfterLaunch, v => _cfg.Window.Behavior.FocusTargetAfterLaunch = v));
 
         var save = new Button { Content = "保存设置", Margin = new Thickness(0, 12, 0, 0) };

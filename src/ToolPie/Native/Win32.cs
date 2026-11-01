@@ -41,6 +41,9 @@ public static class Win32
     public const uint SWP_SHOWWINDOW = 0x0040;
     public const uint SWP_FRAMECHANGED = 0x0020;
 
+    // ---- Z 序查询 ----
+    public const uint GW_HWNDPREV = 3;
+
     // ---- Monitor ----
     public const int MONITOR_DEFAULTTOPRIMARY = 1;
     public const int SM_CXSCREEN = 0;
@@ -184,6 +187,9 @@ public static class Win32
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
 
     [DllImport("user32.dll", SetLastError = true)]
     public static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint dwFlags);

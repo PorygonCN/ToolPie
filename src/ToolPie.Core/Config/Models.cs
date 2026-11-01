@@ -43,6 +43,9 @@ public sealed class BehaviorConfig
     public bool FocusTargetAfterLaunch { get; set; } = true;
     public int FocusWaitMs { get; set; } = 1500;
 
+    /// <summary>被全屏应用顶掉时是否反复补顶。开启会与任务栏来回抢 Z 序 → 闪烁，默认关闭。</summary>
+    public bool ResistFullscreenApps { get; set; } = false;
+
     /// <summary>托盘左键行为：toggle / show / none。</summary>
     public string TrayClickAction { get; set; } = "toggle";
 
