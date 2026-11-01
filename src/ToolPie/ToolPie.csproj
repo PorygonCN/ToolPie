@@ -32,4 +32,16 @@
     <PackageReference Include="System.Drawing.Common" Version="9.0.0" />
   </ItemGroup>
 
+  <!-- dotnet publish 不会带上 WinUI 的 XAML 编译产物（*.pri / *.xbf），
+       缺了它们双击 exe 会在 XAML 资源解析阶段 fail-fast(0xc000027b) 闪退。 -->
+  <Target Name="CopyWinUIPriToPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <_WinUIRes Include="$(OutputPath)**\*.xbf;$(OutputPath)*.pri" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_WinUIRes)"
+          DestinationFiles="@(_WinUIRes->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="Copied @(_WinUIRes->Count()) WinUI resource file(s) to $(PublishDir)" />
+  </Target>
+
 </Project>
