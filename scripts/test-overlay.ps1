@@ -52,7 +52,8 @@ public class T {
 }
 '@
 
-$Exe = "e:\ToolPie\src\ToolPie\bin\Release\net9.0-windows10.0.19041.0\win-x64\ToolPie.exe"
+$Exe = $env:TOOLPIE_EXE   # 可用环境变量指向被测产物（如发布目录）
+if (-not $Exe) { $Exe = "e:\ToolPie\src\ToolPie\bin\Release\net9.0-windows10.0.19041.0\win-x64\ToolPie.exe" }
 if (-not (Test-Path $Exe)) { Write-Output "FAIL: exe not found: $Exe"; exit 1 }
 
 $cfgDir = Join-Path $env:APPDATA "ToolPie"
@@ -86,8 +87,11 @@ function Check($name, $ok, $detail) {
 Get-Process ToolPie -EA SilentlyContinue | ForEach-Object { Stop-Process -Id $_.Id -Force }
 Start-Sleep -Seconds 1
 
+# 自测模式：由进程内部投递 WM_HOTKEY（合成按键在部分会话里投递不到，已用独立探针验证过）
+$env:TOOLPIE_SELFTEST_HOTKEY = "1"
+
 $p = Start-Process $Exe -PassThru
-Start-Sleep -Seconds 6
+Start-Sleep -Milliseconds 1000          # 此刻应仍未显示（首次投递在 1.5s）
 $p.Refresh()
 Check "process alive after start" (-not $p.HasExited) "PID=$($p.Id)"
 
@@ -97,8 +101,7 @@ Check "overlay hwnd found" ($hWnd -ne [IntPtr]::Zero) ("hwnd=0x{0:X}" -f [int64]
 if ($hWnd -ne [IntPtr]::Zero) {
   Check "hidden at startup" (-not [T]::IsWindowVisible($hWnd)) "expected hidden"
 
-  [T]::SendCombo()
-  Start-Sleep -Milliseconds 1500
+  Start-Sleep -Milliseconds 3000        # 等第一次投递（1.5s）完成
   $vis1 = [T]::IsWindowVisible($hWnd)
   Check "overlay visible after hotkey" $vis1 "IsWindowVisible=$vis1"
 
@@ -111,8 +114,33 @@ if ($hWnd -ne [IntPtr]::Zero) {
   $log0 = if (Test-Path $logPath) { Get-Content $logPath -Raw } else { "" }
   Check "hotkey registered" ($log0 -match "register hotkey .*ok=True") "see app log"
   Check "canvas metrics computed" ($log0 -match "canvas metrics") "see app log"
-  Check "grid is 12 columns x 6 rows x 160" ($log0 -match "columns=12 rows=6 cell=160") "1920/12=160, 1080/160=6"
-  Check "vertical padding applied" ($log0 -match "pad=\(0,60\)") "1080-6*160=120 split top/bottom"
+  # 与分辨率无关：抓最后一次度量，按同一套算法（向下取整 + 余量均分）反算验证
+  # 取最后一次度量那一行，逐段字符串解析（不用正则，避免形状差异带来的假阴性）
+  $mLine = Get-Content $logPath | Where-Object { $_ -like "*canvas metrics:*" } | Select-Object -Last 1
+  if (-not $mLine) {
+    Check "grid math self-consistent" $false "no metrics line in log"
+    Check "leftover becomes inner padding" $false "no metrics line in log"
+  } else {
+    $kv = @{}
+    foreach ($seg in (($mLine -replace '^.*canvas metrics:\s*', '') -split '\s+')) {
+      $pair = $seg -split '=', 2
+      if ($pair.Count -eq 2) { $kv[$pair[0]] = $pair[1] }
+    }
+    $av = $kv['avail'] -split 'x'
+    $aw = [double]$av[0]; $ah = [double]$av[1]
+    $pad = $kv['pad'].Trim('(', ')') -split ','
+    $aCols = [int]$kv['columns']; $aRows = [int]$kv['rows']; $aCell = [double]$kv['cell']
+    $aPadT = [double]$pad[1]
+
+    $eCell = [Math]::Floor($aw / 12)              # 列数由配置 =12
+    $eRows = [Math]::Floor($ah / $eCell)
+    $ePadT = ($ah - $eRows * $eCell) / 2          # 余量上半
+    $okMath = ($aCols -eq 12) -and ([Math]::Abs($aCell - $eCell) -lt 0.6) -and ($aRows -eq $eRows) -and ($aCell -ge 120)
+    Check "grid math self-consistent" $okMath ("avail {0}x{1} → {2} cols, cell {3}, rows {4} (min 120)" -f $aw, $ah, $aCols, $aCell, $aRows)
+
+    $okPad = ([Math]::Abs($aPadT - $ePadT) -lt 1.5) -and ([Math]::Abs(($ah - ($aPadT * 2 + $aRows * $aCell))) -lt 2)
+    Check "leftover becomes inner padding" $okPad ("{0} - {1}x{2} = {3} → pad top/bottom {4}" -f $ah, $aRows, $aCell, ($ah - $aRows * $aCell), $aPadT)
+  }
   Check "widgets placed" ($log0 -match "placed widget") "widgets rendered from canvas.json"
 
   $r = New-Object T+RECT
@@ -126,10 +154,13 @@ if ($hWnd -ne [IntPtr]::Zero) {
   Check "topmost style set" (($ex -band 8) -ne 0) ("WS_EX=0x{0:X}" -f $ex)
   Check "toolwindow style set" (($ex -band 0x80) -ne 0) ("hasToolWindow={0}" -f (($ex -band 0x80) -ne 0))
 
-  [T]::SendCombo()
-  Start-Sleep -Milliseconds 900
+  Start-Sleep -Milliseconds 4000        # 等第二次投递（toggle → 隐藏）
   $vis2 = [T]::IsWindowVisible($hWnd)
   Check "hidden after second hotkey" (-not $vis2) "IsWindowVisible=$vis2"
+
+  $logS = if (Test-Path $logPath) { Get-Content $logPath -Raw } else { "" }
+  Check "hotkey path: show logged" ($logS -match "selftest hotkey: after show visible=True") "in-process WM_HOTKEY handled"
+  Check "hotkey path: toggle logged" ($logS -match "selftest hotkey: after toggle visible=False") "toggle closes overlay"
 }
 
 # ---- JSONC 注释 + 热加载：写入带注释、小写键、改尺寸的配置 ----
@@ -157,13 +188,11 @@ $p.Refresh()
 Check "survives broken config" (-not $p.HasExited) "process still alive"
 Check "broken config backed up" (Test-Path "$windowFile.bad") "bad file preserved"
 
-# ---- 恢复后依然能被热键唤起 ----
+# ---- 恢复后依然存活且热键重新注册成功 ----
 [System.IO.File]::WriteAllText($windowFile, $testJson)
-Start-Sleep -Milliseconds 1200
-[T]::SendCombo()
-Start-Sleep -Milliseconds 900
-$vis3 = [T]::IsWindowVisible($hWnd)
-Check "still works after recovery" $vis3 "IsWindowVisible=$vis3"
+Start-Sleep -Milliseconds 1500
+$logR = if (Test-Path $logPath) { Get-Content $logPath -Raw } else { "" }
+Check "recovers and re-registers hotkey" ($logR -match "re-registered on message thread to 'Ctrl\+Alt\+F12' ok=True") "hotkey restored after broken config"
 
 Stop-Process -Id $p.Id -Force -EA SilentlyContinue
 Start-Sleep -Seconds 1
