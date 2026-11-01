@@ -24,6 +24,7 @@ public static class Win32
 
     // ---- GetWindowLong / SetWindowLong ----
     public const int GWL_EXSTYLE = -20;
+    public const int GWLP_HWNDPARENT = -8;
     public const int GWL_STYLE = -16;
 
     // ---- 扩展样式 ----
@@ -32,7 +33,10 @@ public static class Win32
     public const int WS_EX_NOACTIVATE = 0x08000000;
     public const int WS_EX_TRANSPARENT = 0x00000020;
 
+    public const uint WS_POPUP = 0x80000000;
+
     // ---- SetWindowPos ----
+    public static readonly IntPtr HWND_TOP = IntPtr.Zero;
     public static readonly IntPtr HWND_TOPMOST = new(-1);
     public const uint SWP_NOSIZE = 0x0001;
     public const uint SWP_NOMOVE = 0x0002;

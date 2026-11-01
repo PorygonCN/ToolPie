@@ -24,6 +24,7 @@ public sealed partial class OverlayWindow : Window
     private IntPtr _prevFocus = IntPtr.Zero;
     private bool _backdropApplied;
     private bool _exApplied;
+    private int _appliedEx;
     private bool _rectApplied;
     private RECT _lastRect;
 
@@ -128,20 +129,29 @@ public sealed partial class OverlayWindow : Window
     private void ApplyFrame(bool force = false)
     {
         var rect = GetMonitorRect(_hwnd, _config.Canvas.BoundsSource == "workArea");
+        var exclusive = _config.Behavior.FullscreenMode == "exclusive";
 
-        // 1) 扩展样式只设一次
-        if (!_exApplied)
+        // 1) 扩展样式只在目标值变化时写：重复写 WS_EX_TOPMOST 会让窗口退出再重进 topmost 列表
+        var wantEx = exclusive ? 0 : (WS_EX_TOPMOST | WS_EX_TOOLWINDOW);
+        if (!_exApplied || _appliedEx != wantEx)
         {
-            const int ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
-            SetWindowLongPtrSafe(_hwnd, GWL_EXSTYLE, new nint(ex));
+            SetWindowLongPtrSafe(_hwnd, GWL_EXSTYLE, new nint(wantEx));
+            // 独占模式不能带 TOOLWINDOW（否则 Shell 不把它当全屏应用、任务栏不让位），
+            // 改用隐藏 owner：owned 顶层窗口既不进任务栏也不进 Alt-Tab。
+            SetWindowLongPtrSafe(_hwnd, GWLP_HWNDPARENT, exclusive ? HiddenOwner.Handle : IntPtr.Zero);
+            _appliedEx = wantEx;
             _exApplied = true;
+            force = true;
         }
 
         // 2) 位置尺寸没变化就不要再推，避免和 Explorer/任务栏互相顶
         if (!force && _rectApplied && SameRect(_lastRect, rect)) return;
 
-        // 3) 不抢前台（NOACTIVATE），也不重复 SHOWWINDOW —— 两者都会触发重绘与焦点反弹
-        SetWindowPos(_hwnd, HWND_TOPMOST, rect.Left, rect.Top, rect.Width, rect.Height,
+        // 3) 独占全屏用 HWND_TOP（普通 Z 序，靠前台激活让 Shell 让开任务栏）；否则 HWND_TOPMOST
+        var insertAfter = exclusive ? HWND_TOP : HWND_TOPMOST;
+
+        // 不抢前台（NOACTIVATE），也不重复 SHOWWINDOW —— 两者都会触发重绘与焦点反弹
+        SetWindowPos(_hwnd, insertAfter, rect.Left, rect.Top, rect.Width, rect.Height,
             SWP_NOACTIVATE | SWP_FRAMECHANGED);
         _lastRect = rect;
         _rectApplied = true;
@@ -154,7 +164,7 @@ public sealed partial class OverlayWindow : Window
             var frameY = rect.Height - client.Height;
             if (frameX == 0 && frameY == 0) break;
 
-            SetWindowPos(_hwnd, HWND_TOPMOST,
+            SetWindowPos(_hwnd, insertAfter,
                 rect.Left - frameX / 2, rect.Top - frameY / 2,
                 rect.Width + frameX, rect.Height + frameY,
                 SWP_NOACTIVATE | SWP_FRAMECHANGED);

@@ -46,6 +46,12 @@ public sealed class BehaviorConfig
     /// <summary>被全屏应用顶掉时是否反复补顶。开启会与任务栏来回抢 Z 序 → 闪烁，默认关闭。</summary>
     public bool ResistFullscreenApps { get; set; } = false;
 
+    /// <summary>
+    /// 铺满方式：topmost = 置顶覆盖（可能与任务栏争 Z 序）；
+    /// exclusive = F11 式独占全屏（普通窗口铺满整屏并取前台，由 Shell 让开任务栏，不争抢）。
+    /// </summary>
+    public string FullscreenMode { get; set; } = "exclusive";
+
     /// <summary>托盘左键行为：toggle / show / none。</summary>
     public string TrayClickAction { get; set; } = "toggle";
 
