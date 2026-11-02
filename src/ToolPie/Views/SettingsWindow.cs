@@ -47,11 +47,11 @@ public sealed partial class SettingsWindow : Window
 
         _contentHost = new ContentControl { Content = _layoutPage };
 
-        // 左侧菜单（仿 Windows Terminal 设置页：左菜单 + 右内容）
+        // 仿 Windows Terminal：左侧圆角导航卡片 + 右侧内容卡片，浮在深灰底上形成层级
         var menu = new ListView
         {
-            Width = 170,
-            Margin = new Thickness(12, 12, 8, 12),
+            Width = 180,
+            Background = null,
             ItemsSource = new[] { "布局", "应用", "JSON", "设置" },
             SelectedIndex = 0,
         };
@@ -66,34 +66,42 @@ public sealed partial class SettingsWindow : Window
             };
         };
 
+        var navCard = new Border
+        {
+            Child = menu,
+            Background = UiColor.Brush("#2B2B2B", 1),
+            CornerRadius = new CornerRadius(8),
+            Margin = new Thickness(14, 0, 11, 14),
+            Padding = new Thickness(6, 8, 6, 8),
+            VerticalAlignment = VerticalAlignment.Stretch,
+        };
+
+        var contentCard = new Border
+        {
+            Child = _contentHost,
+            Background = UiColor.Brush("#262626", 1),
+            CornerRadius = new CornerRadius(8),
+            Margin = new Thickness(0, 0, 14, 14),
+            Padding = new Thickness(12),
+        };
+
         var body = new Grid();
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(navCard, 0);
+        Grid.SetColumn(contentCard, 1);
+        body.Children.Add(navCard);
+        body.Children.Add(contentCard);
 
-        var divider = new Border
-        {
-            Width = 1,
-            Margin = new Thickness(0, 10, 0, 10),
-            Background = UiColor.Brush("#FFFFFF", 0.08),
-        };
-
-        Grid.SetColumn(menu, 0);
-        Grid.SetColumn(divider, 0);
-        Grid.SetColumn(_contentHost, 1);
-        body.Children.Add(menu);
-        body.Children.Add(divider);
-        body.Children.Add(_contentHost);
-
-        // 底部状态行 + 右下角固定的 保存/取消（浮动在最上层，不占布局）
-        var root = new Grid();
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition());
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        // 顶部标题行：左侧说明，右侧固定的 取消/保存（不占正文空间）
+        var header = new Grid { Margin = new Thickness(14, 12, 14, 10) };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var hint = new TextBlock
         {
             Text = "改动保存后立即生效：下次唤出时会刷新；面板正在显示时也会即时重绘。",
-            Margin = new Thickness(12, 10, 12, 6),
+            VerticalAlignment = VerticalAlignment.Center,
             Opacity = 0.8,
         };
 
@@ -101,9 +109,7 @@ public sealed partial class SettingsWindow : Window
         {
             Orientation = Orientation.Horizontal,
             Spacing = 8,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, 16, 12),
+            VerticalAlignment = VerticalAlignment.Center,
         };
         var cancel = new Button { Content = "取消" };
         var save = new Button
@@ -116,13 +122,21 @@ public sealed partial class SettingsWindow : Window
         actions.Children.Add(cancel);
         actions.Children.Add(save);
 
-        Grid.SetRow(hint, 0);
+        Grid.SetColumn(actions, 1);
+        header.Children.Add(hint);
+        header.Children.Add(actions);
+
+        var root = new Grid { Background = UiColor.Brush("#1C1C1C", 1) };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition());
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        Grid.SetRow(header, 0);
         Grid.SetRow(body, 1);
         Grid.SetRow(_status, 2);
-        root.Children.Add(hint);
+        root.Children.Add(header);
         root.Children.Add(body);
         root.Children.Add(_status);
-        root.Children.Add(actions);   // 最后加入 = 最上层，天然悬浮
 
         Content = root;
         AppWindow.Resize(new SizeInt32(1180, 780));
