@@ -115,8 +115,8 @@ public sealed class LauncherWidget : UserControl
 
         var image = new Image
         {
-            Width = Math.Max(8, (approxH - labelHeight) * 0.88),
-            Height = Math.Max(8, (approxH - labelHeight) * 0.88),
+            Width = Math.Max(8, approxH - labelHeight),
+            Height = Math.Max(8, approxH - labelHeight),
             Stretch = Stretch.Uniform,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -174,7 +174,7 @@ public sealed class LauncherWidget : UserControl
             }
 
             var availH = Math.Max(0, h - lh);
-            var side = Math.Min(e.NewSize.Width, availH) * 0.88;
+            var side = Math.Min(e.NewSize.Width, availH);   // 占满可用区域（去掉内边距后），不再额外缩水
             if (side < 4) return;
             image.Width = side;
             image.Height = side;
