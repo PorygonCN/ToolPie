@@ -28,8 +28,11 @@ public sealed class LauncherWidget : UserControl
         _s = cfg.Widget;
         _animMs = Math.Clamp(cfg.Overlay.AnimationMs, 0, 1000);
 
-        var cols = Math.Max(1, widget.ColSpan);
-        var rows = Math.Max(1, widget.RowSpan);
+        // 单个组件的大小以「格子数」表达：占 N 格 → 框内行列数相应变少，每个组件随之变大
+        var spanX = Math.Max(1, (int)Math.Round(_s.CellSpanX));
+        var spanY = Math.Max(1, (int)Math.Round(_s.CellSpanY));
+        var cols = Math.Max(1, widget.ColSpan / spanX);
+        var rows = Math.Max(1, widget.RowSpan / spanY);
 
         Background = UiColor.Brush("#000000", 0);
 

@@ -43,6 +43,7 @@ public static class Win32
     public const uint SWP_NOZORDER = 0x0004;
     public const uint SWP_NOACTIVATE = 0x0010;
     public const uint SWP_SHOWWINDOW = 0x0040;
+    public const uint SWP_NOSENDCHANGING = 0x0400;
     public const uint SWP_FRAMECHANGED = 0x0020;
 
     // ---- Z 序查询 ----

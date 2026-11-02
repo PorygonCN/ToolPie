@@ -94,8 +94,10 @@ public sealed partial class OverlayWindow : Window
             // 顺序很关键：先把窗口显示并铺满（此时无毛玻璃，立即可见），
             // 再挂 backdrop —— 否则 DWM 建合成资源的时间会全部算进唤出延迟。
             _appWindow.Show();
-            ApplyFrame();
+            // 每次唤出都重推一次（force）：alt+tab 或点过别的窗口后，Z 序会掉下来
+            ApplyFrame(force: true);
             EnsureBackdrop();
+            RaiseToTopOnce();
             Activate();
 
             // 默认不补顶：反复置顶会和任务栏/Explorer 来回抢 Z 序，是闪烁的直接来源。
@@ -110,9 +112,20 @@ public sealed partial class OverlayWindow : Window
         }
     }
 
+    /// <summary>把 Z 序提到最前一次：只改 Z 序（NOMOVE/NOSIZE/NOACTIVATE），
+    /// 不动位置尺寸也不抢焦点。闪烁来自「反复推」，单次提升不会争抢。</summary>
+    private void RaiseToTopOnce()
+    {
+        if (!_config.Behavior.TopmostOnShow) return;
+
+        SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING);
+    }
+
     public void Hide(bool restoreFocus = true)
     {
         _appWindow.Hide();
+        _rectApplied = false;   // 下次唤出重新推一遍（Z 序与位置都可能已失效）
         if (restoreFocus && _prevFocus != IntPtr.Zero)
             SetForegroundWindow(_prevFocus);
     }

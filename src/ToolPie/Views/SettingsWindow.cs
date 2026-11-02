@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using ToolPie.Config;
+using ToolPie.Core.Layout;
 using ToolPie.Services;
 using Windows.Graphics;
 using WinRT.Interop;
@@ -109,7 +110,20 @@ public sealed partial class SettingsWindow : Window
     {
         ConfigService.WriteAtomic(ConfigService.CanvasFile, _cfg.Canvas,
             "// 画布布局：位置与尺寸一律以「格子数」表达");
-        SetStatus("布局已保存到 canvas.json");
+
+        // 保存时顺带体检：组件格大小与框的占格是否匹配、应用是否放得下
+        var issues = LayoutValidator.Validate(_cfg.Canvas.Widgets, _cfg.Window.Widget, _cfg.Apps);
+        if (issues.Count == 0)
+        {
+            SetStatus("布局已保存到 canvas.json（组件尺寸与占格匹配）");
+        }
+        else
+        {
+            var note = string.Join("；", issues);
+            Log.Write("layout check: " + note);
+            SetStatus($"布局已保存，但有 {issues.Count} 处不匹配：{note}");
+        }
+
         ConfigSaved?.Invoke();
     }
 

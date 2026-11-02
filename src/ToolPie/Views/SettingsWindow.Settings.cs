@@ -24,6 +24,8 @@ public sealed partial class SettingsWindow
     private NumberBox _boxPaddingBox = null!;
     private NumberBox _cellSpacingBox = null!;
     private NumberBox _labelRatioBox = null!;
+    private NumberBox _cellSpanXBox = null!;
+    private NumberBox _cellSpanYBox = null!;
     private readonly List<(CheckBox Box, Action<bool> Setter)> _toggles = new();
 
     private UIElement BuildSettingsTab()
@@ -94,6 +96,10 @@ public sealed partial class SettingsWindow
 
         _labelRatioBox = new NumberBox { Value = w.CellLabelHeightRatio, Minimum = 0.1, Maximum = 0.45, SmallChange = 0.01 };
         stack.Children.Add(Row("名称区高度比例（占格子高度）", _labelRatioBox));
+
+        _cellSpanXBox = new NumberBox { Value = w.CellSpanX, Minimum = 1, Maximum = 8, SmallChange = 1 };
+        _cellSpanYBox = new NumberBox { Value = w.CellSpanY, Minimum = 1, Maximum = 8, SmallChange = 1 };
+        stack.Children.Add(Row("单个组件占几格（宽 × 高，越大组件越大）", Two(_cellSpanXBox, _cellSpanYBox)));
         stack.Children.Add(ColorRow("内部程序边框 / 浓度", () => w.CellBorderColor, v => w.CellBorderColor = v,
             () => w.CellBorderOpacity, v => w.CellBorderOpacity = v));
         stack.Children.Add(ColorRow("内部程序底色 / 浓度", () => w.CellBackground, v => w.CellBackground = v,
@@ -119,6 +125,7 @@ public sealed partial class SettingsWindow
         stack.Children.Add(Check("失去焦点自动关闭", _cfg.Window.Behavior.CloseOnFocusLost, v => _cfg.Window.Behavior.CloseOnFocusLost = v));
         stack.Children.Add(Check("启动应用后关闭面板", _cfg.Window.Behavior.CloseAfterLaunch, v => _cfg.Window.Behavior.CloseAfterLaunch = v));
         stack.Children.Add(Check("抵抗全屏应用抢占置顶（可能闪烁）", _cfg.Window.Behavior.ResistFullscreenApps, v => _cfg.Window.Behavior.ResistFullscreenApps = v));
+        stack.Children.Add(Check("每次唤出时提升到最前一次", _cfg.Window.Behavior.TopmostOnShow, v => _cfg.Window.Behavior.TopmostOnShow = v));
         stack.Children.Add(Check("F11 式独占全屏（取消勾选则回到置顶覆盖）", _cfg.Window.Behavior.FullscreenMode == "exclusive",
             v => _cfg.Window.Behavior.FullscreenMode = v ? "exclusive" : "topmost"));
         stack.Children.Add(Check("关闭后尝试把焦点交给新应用", _cfg.Window.Behavior.FocusTargetAfterLaunch, v => _cfg.Window.Behavior.FocusTargetAfterLaunch = v));
@@ -236,6 +243,8 @@ public sealed partial class SettingsWindow
         _cfg.Window.Widget.BoxPadding = _boxPaddingBox.Value;
         _cfg.Window.Widget.CellSpacing = _cellSpacingBox.Value;
         _cfg.Window.Widget.CellLabelHeightRatio = _labelRatioBox.Value;
+        _cfg.Window.Widget.CellSpanX = _cellSpanXBox.Value;
+        _cfg.Window.Widget.CellSpanY = _cellSpanYBox.Value;
         _cfg.Window.Overlay.AnimationMs = (int)_animMsBox.Value;
 
         foreach (var (box, setter) in _toggles)

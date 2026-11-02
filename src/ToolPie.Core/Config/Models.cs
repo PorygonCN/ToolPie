@@ -89,6 +89,13 @@ public sealed class WidgetStyleConfig
     /// <summary>悬停时用提示浮层补全被省略的名称。</summary>
     public bool CellHoverTooltip { get; set; } = true;
 
+    // ---- 内部单个组件的大小（以「格子数」为单位）----
+    /// <summary>单个应用格横向占几格：1=与格子等大，2=横向占两格（组件随之变大）。</summary>
+    public double CellSpanX { get; set; } = 1;
+
+    /// <summary>单个应用格纵向占几格。</summary>
+    public double CellSpanY { get; set; } = 1;
+
     // ---- 布局边距 ----
     /// <summary>程序框外边距：相邻框之间留出的空隙（每侧取一半）。</summary>
     public double BoxMargin { get; set; } = 6;
@@ -123,6 +130,12 @@ public sealed class BehaviorConfig
 
     /// <summary>被全屏应用顶掉时是否反复补顶。开启会与任务栏来回抢 Z 序 → 闪烁，默认关闭。</summary>
     public bool ResistFullscreenApps { get; set; } = false;
+
+    /// <summary>
+    /// 每次唤出时把 Z 序提到最前「一次」。只改 Z 序、不动位置尺寸与焦点，
+    /// 因此不会造成反复争抢（闪烁来自反复推，而非这一次）。
+    /// </summary>
+    public bool TopmostOnShow { get; set; } = true;
 
     /// <summary>
     /// 铺满方式：topmost = 置顶覆盖（可能与任务栏争 Z 序）；
