@@ -72,7 +72,7 @@ public sealed class CanvasHost : UserControl
 
             // 长按拖动：实时吸附网格移动，释放后落盘
             widget.MoveDrag += OnMoveDrag;
-            widget.MoveEnd += _ => SaveLayout();
+            widget.MoveEnd += OnMoveEnd;
             widget.AppsReordered += SaveLayout;
             _byUi[widget] = w;
 
@@ -91,25 +91,55 @@ public sealed class CanvasHost : UserControl
 
     // ==================== 长按拖拽组件移动 ====================
 
+    private LauncherWidget? _dragging;
+    private Windows.Foundation.Point _dragOffset;   // 按下时指针相对组件左上角的偏移
+    private bool _haveDragOffset;
+
+    /// <summary>拖动中：自由跟随指针（组件左上角 = 指针位置 − 按下时偏移），不做网格吸附，保持按下瞬间的相对关系。</summary>
     private void OnMoveDrag(LauncherWidget wig, Windows.Foundation.Point local)
     {
         var m = _metrics;
         if (m == null || !_byUi.TryGetValue(wig, out var w)) return;
 
-        var stage = wig.TransformToVisual(_stage).TransformPoint(local);
+        // 第一次采样即按下时的相对偏移：此前组件未移动，local 恰好等于偏移量
+        if (!_haveDragOffset || !ReferenceEquals(_dragging, wig))
+        {
+            _dragging = wig;
+            _haveDragOffset = true;
+            _dragOffset = local;
+        }
+
+        var origin = wig.TransformToVisual(_stage).TransformPoint(new Windows.Foundation.Point(0, 0));
+        Canvas.SetLeft(wig, origin.X + local.X - _dragOffset.X);
+        Canvas.SetTop(wig, origin.Y + local.Y - _dragOffset.Y);
+    }
+
+    /// <summary>松手：把自由位置吸附到最近格（越界/与他人重叠则就近找空格），写回配置并落盘。</summary>
+    private void OnMoveEnd(LauncherWidget wig)
+    {
+        _haveDragOffset = false;
+        _dragging = null;
+
+        var m = _metrics;
+        if (m == null || !_byUi.TryGetValue(wig, out var w)) return;
+
         var inset = Math.Max(0, _cfg.Widget.BoxMargin) / 2;
+        var col = (int)Math.Round((Canvas.GetLeft(wig) - m.PadLeft - inset) / m.CellSize);
+        var row = (int)Math.Round((Canvas.GetTop(wig) - m.PadTop - inset) / m.CellSize);
 
-        var col = (int)Math.Round((stage.X - m.PadLeft - inset) / m.CellSize);
-        var row = (int)Math.Round((stage.Y - m.PadTop - inset) / m.CellSize);
-
-        // 越界或与他人重叠则原地不动（跟随手指但吸附有界）
-        if (!m.Fits(col, row, w.ColSpan, w.RowSpan)) return;
-        if (_widgets.Any(o => !ReferenceEquals(o, w) && Overlaps(col, row, w.ColSpan, w.RowSpan, o))) return;
+        if (!m.Fits(col, row, w.ColSpan, w.RowSpan)
+            || _widgets.Any(o => !ReferenceEquals(o, w) && Overlaps(col, row, w.ColSpan, w.RowSpan, o)))
+        {
+            var fallback = FindFreeSlot(col, row, w.ColSpan, w.RowSpan, w);
+            if (fallback == null) return;   // 整个画布都放不下：保持原样
+            (col, row) = fallback.Value;
+        }
 
         w.Col = col;
         w.Row = row;
         Canvas.SetLeft(wig, m.Left(col) + inset);
         Canvas.SetTop(wig, m.Top(row) + inset);
+        SaveLayout();
     }
 
     private void SaveLayout() => _persist?.Invoke();
@@ -119,6 +149,32 @@ public sealed class CanvasHost : UserControl
            && col + spanX > other.Col
            && row < other.Row + other.RowSpan
            && row + spanY > other.Row;
+
+    /// <summary>从目标格开始按距离螺旋向外，找第一个空着且放得下的格子。</summary>
+    private (int col, int row)? FindFreeSlot(int col, int row, int spanX, int spanY, WidgetInstance self)
+    {
+        var m = _metrics;
+        if (m == null) return null;
+
+        for (var radius = 0; radius <= Math.Max(m.Columns, m.Rows); radius++)
+        {
+            for (var dc = -radius; dc <= radius; dc++)
+            {
+                for (var dr = -radius; dr <= radius; dr++)
+                {
+                    // 只扫当前半径的边，避免重复
+                    if (Math.Max(Math.Abs(dc), Math.Abs(dr)) != radius) continue;
+
+                    var c = col + dc;
+                    var r = row + dr;
+                    if (!m.Fits(c, r, spanX, spanY)) continue;
+                    if (_widgets.Any(o => !ReferenceEquals(o, self) && Overlaps(c, r, spanX, spanY, o))) continue;
+                    return (c, r);
+                }
+            }
+        }
+        return null;
+    }
 
     private List<AppEntry> ResolveApps(WidgetInstance w)
         => w.Apps
