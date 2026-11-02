@@ -83,8 +83,11 @@ public sealed class WidgetStyleConfig
     /// <summary>是否在图标下方显示应用名称；关闭则图标占满整格。</summary>
     public bool CellShowLabel { get; set; } = true;
 
-    /// <summary>名称区高度 = 单格高度 × 该比例（固定比例，随格子缩放）。</summary>
+    /// <summary>名称区高度 = 组件高度 × 该比例（随组件高度等比缩放）。</summary>
     public double CellLabelHeightRatio { get; set; } = 0.24;
+
+    /// <summary>名称字号 = 名称区高度 × 该比例（行高恒等于名称区高度，保证单行不溢出）。</summary>
+    public double CellLabelFontRatio { get; set; } = 0.62;
 
     /// <summary>悬停时用提示浮层补全被省略的名称。</summary>
     public bool CellHoverTooltip { get; set; } = true;

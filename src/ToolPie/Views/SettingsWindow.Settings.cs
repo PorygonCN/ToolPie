@@ -24,6 +24,7 @@ public sealed partial class SettingsWindow
     private NumberBox _boxPaddingBox = null!;
     private NumberBox _cellSpacingBox = null!;
     private NumberBox _labelRatioBox = null!;
+    private NumberBox _labelFontRatioBox = null!;
     private NumberBox _cellSpanXBox = null!;
     private NumberBox _cellSpanYBox = null!;
     private readonly List<(CheckBox Box, Action<bool> Setter)> _toggles = new();
@@ -96,6 +97,9 @@ public sealed partial class SettingsWindow
 
         _labelRatioBox = new NumberBox { Value = w.CellLabelHeightRatio, Minimum = 0.1, Maximum = 0.45, SmallChange = 0.01 };
         stack.Children.Add(Row("名称区高度比例（占格子高度）", _labelRatioBox));
+
+        _labelFontRatioBox = new NumberBox { Value = w.CellLabelFontRatio, Minimum = 0.2, Maximum = 0.9, SmallChange = 0.02 };
+        stack.Children.Add(Row("名称字号比例（占名称区高度）", _labelFontRatioBox));
 
         _cellSpanXBox = new NumberBox { Value = w.CellSpanX, Minimum = 1, Maximum = 8, SmallChange = 1 };
         _cellSpanYBox = new NumberBox { Value = w.CellSpanY, Minimum = 1, Maximum = 8, SmallChange = 1 };
@@ -243,6 +247,7 @@ public sealed partial class SettingsWindow
         _cfg.Window.Widget.BoxPadding = _boxPaddingBox.Value;
         _cfg.Window.Widget.CellSpacing = _cellSpacingBox.Value;
         _cfg.Window.Widget.CellLabelHeightRatio = _labelRatioBox.Value;
+        _cfg.Window.Widget.CellLabelFontRatio = _labelFontRatioBox.Value;
         _cfg.Window.Widget.CellSpanX = _cellSpanXBox.Value;
         _cfg.Window.Widget.CellSpanY = _cellSpanYBox.Value;
         _cfg.Window.Overlay.AnimationMs = (int)_animMsBox.Value;

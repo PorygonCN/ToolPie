@@ -17,6 +17,8 @@ public sealed class LauncherWidget : UserControl
 {
     private readonly WidgetStyleConfig _s;
     private readonly int _animMs;
+    private readonly int _spanX = 1;
+    private readonly int _spanY = 1;
 
     public LauncherWidget(
         WidgetInstance widget,
@@ -29,10 +31,10 @@ public sealed class LauncherWidget : UserControl
         _animMs = Math.Clamp(cfg.Overlay.AnimationMs, 0, 1000);
 
         // 单个组件的大小以「格子数」表达：占 N 格 → 框内行列数相应变少，每个组件随之变大
-        var spanX = Math.Max(1, (int)Math.Round(_s.CellSpanX));
-        var spanY = Math.Max(1, (int)Math.Round(_s.CellSpanY));
-        var cols = Math.Max(1, widget.ColSpan / spanX);
-        var rows = Math.Max(1, widget.RowSpan / spanY);
+        _spanX = Math.Max(1, (int)Math.Round(_s.CellSpanX));
+        _spanY = Math.Max(1, (int)Math.Round(_s.CellSpanY));
+        var cols = Math.Max(1, widget.ColSpan / _spanX);
+        var rows = Math.Max(1, widget.RowSpan / _spanY);
 
         Background = UiColor.Brush("#000000", 0);
 
@@ -103,18 +105,18 @@ public sealed class LauncherWidget : UserControl
 
     private FrameworkElement CreateCell(AppEntry app, double cellSize, BehaviorConfig behavior, Action closeOverlay)
     {
-        // 名称区高度按「单格高度 × 固定比例」算，格子大小变时同步缩放
-        var labelHeight = _s.CellShowLabel
-            ? Math.Clamp(cellSize * _s.CellLabelHeightRatio, 0, cellSize * 0.45)
-            : 0;
-        var fontSize = Math.Clamp(labelHeight * 0.62, 9, 14);
+        var showLabel = _s.CellShowLabel;
+        var ratio = Math.Clamp(_s.CellLabelHeightRatio, 0.05, 0.45);
+        var fontRatio = Math.Clamp(_s.CellLabelFontRatio, 0.20, 0.90);
 
-        // 图标边长：先按「格子高度 - 名称区」估初值，真实尺寸在 SizeChanged 里按剩余高度校正
-        var initial = Math.Max(8, (cellSize - labelHeight) * 0.82);
+        // 组件实际尺寸 ≈ 单格 × 占格数（真实尺寸以 SizeChanged 为准，这里只给初值）
+        var approxH = cellSize * _spanY;
+        var labelHeight = showLabel ? approxH * ratio : 0;
+
         var image = new Image
         {
-            Width = initial,
-            Height = initial,
+            Width = Math.Max(8, (approxH - labelHeight) * 0.88),
+            Height = Math.Max(8, (approxH - labelHeight) * 0.88),
             Stretch = Stretch.Uniform,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -122,16 +124,22 @@ public sealed class LauncherWidget : UserControl
         };
 
         var content = new Grid();
-        if (labelHeight > 0)
-        {
-            // 上：图标区（占满剩余高度）；下：固定比例高度的名称区
-            content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(labelHeight) });
+        TextBlock? name = null;
+        RowDefinition? labelRow = null;
 
-            var name = new TextBlock
+        if (showLabel)
+        {
+            // 上：图标区（占满剩余高度）；下：名称区（高度在 SizeChanged 里按组件真实高度算）
+            labelRow = new RowDefinition { Height = new GridLength(labelHeight) };
+            content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            content.RowDefinitions.Add(labelRow);
+
+            name = new TextBlock
             {
                 Text = app.Name,
-                FontSize = fontSize,
+                FontSize = Math.Clamp(labelHeight * fontRatio, 8, 400),
+                LineHeight = labelHeight,               // 行高跟名称区高度一致，单行不会溢出
+                LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
                 Opacity = 0.85,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 TextWrapping = TextWrapping.NoWrap,
@@ -152,10 +160,20 @@ public sealed class LauncherWidget : UserControl
             content.Children.Add(image);
         }
 
-        // 按真实可用区域校正图标尺寸：取「宽度」与「剩余高度」的较小者，居中显示
+        // 一切按「组件真实高度」等比推导：名称区高度、字号、行高、图标边长
         content.SizeChanged += (_, e) =>
         {
-            var availH = Math.Max(0, e.NewSize.Height - labelHeight);
+            var h = e.NewSize.Height;
+            var lh = showLabel ? h * ratio : 0;
+
+            if (labelRow != null) labelRow.Height = new GridLength(lh);
+            if (name != null)
+            {
+                name.FontSize = Math.Clamp(lh * fontRatio, 8, 400);
+                name.LineHeight = lh;
+            }
+
+            var availH = Math.Max(0, h - lh);
             var side = Math.Min(e.NewSize.Width, availH) * 0.88;
             if (side < 4) return;
             image.Width = side;
