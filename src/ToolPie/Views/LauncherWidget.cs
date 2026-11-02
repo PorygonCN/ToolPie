@@ -28,6 +28,7 @@ public sealed class LauncherWidget : UserControl
     private readonly WidgetInstance _widget;
     private readonly IReadOnlyList<AppEntry> _apps;
     private readonly Grid _grid = new();
+    private Border _frame = null!;      // 程序框本体：拖拽时对它做浮动
     private FrameworkElement _root = null!;
 
     // ---- 长按拖拽状态 ----
@@ -103,16 +104,17 @@ public sealed class LauncherWidget : UserControl
             Padding = new Thickness(Math.Max(0, _s.BoxPadding)),
         };
 
-        // 程序框整体悬停：幅度取一半，避免和内部格的放大叠加过头
+        _frame = frame;
+
+        // 悬停只高亮，不浮动；浮动（缩放浮起）留给长按进入拖拽时
         frame.PointerEntered += (_, _) =>
         {
-            AnimateScale(frame, 1 + (_s.HoverScale - 1) * 0.5);
             frame.BorderBrush = UiColor.Brush(_s.HoverBorderColor, _s.HoverBorderOpacity * 0.6);
             frame.Background = UiColor.Brush(_s.HoverBackground, _s.HoverBackgroundOpacity * 0.5);
         };
         frame.PointerExited += (_, _) =>
         {
-            AnimateScale(frame, 1);
+            if (!_dragActive) AnimateScale(frame, 1);   // 拖拽中移出框不取消浮动
             frame.BorderBrush = UiColor.Brush(_s.BorderColor, _s.BorderOpacity);
             frame.Background = UiColor.Brush(_s.Background, _s.BackgroundOpacity);
         };
@@ -139,6 +141,7 @@ public sealed class LauncherWidget : UserControl
         {
             _dragActive = true;
             _pressHandled = true;
+            AnimateScale(_frame, _s.HoverScale);   // 进入拖拽才浮动浮起
             _root.CapturePointer(e.Pointer);
         }, e);
     }
@@ -165,6 +168,16 @@ public sealed class LauncherWidget : UserControl
         {
             _dragActive = false;
             _root.ReleasePointerCaptures();
+            AnimateScale(_frame, 1);   // 松手取消浮动
+
+            // 拖拽中鼠标可能移出又移回，Exited/Entered 已随风乱记，松手时按真实悬停状态定色
+            var p = e.GetCurrentPoint(_root).Position;
+            var over = p.X >= 0 && p.Y >= 0 && p.X <= _root.ActualWidth && p.Y <= _root.ActualHeight;
+            _frame.Background = UiColor.Brush(over ? _s.HoverBackground : _s.Background,
+                over ? _s.HoverBackgroundOpacity * 0.5 : _s.BackgroundOpacity);
+            _frame.BorderBrush = UiColor.Brush(over ? _s.HoverBorderColor : _s.BorderColor,
+                over ? _s.HoverBorderOpacity * 0.6 : _s.BorderOpacity);
+
             MoveEnd?.Invoke(this);
             return;
         }
@@ -296,13 +309,13 @@ public sealed class LauncherWidget : UserControl
 
         button.PointerEntered += (_, _) =>
         {
-            AnimateScale(button, _s.HoverScale);
+            // 悬停只高亮；浮动（缩放浮起）留在长按进入排序时
             button.Background = hover;
             button.BorderBrush = hoverBorder;
         };
         button.PointerExited += (_, _) =>
         {
-            AnimateScale(button, 1);
+            if (!_sortActive) AnimateScale(button, 1);   // 排序中移出格子不取消浮动
             button.Background = flat;
             button.BorderBrush = flatBorder;
         };
@@ -324,6 +337,9 @@ public sealed class LauncherWidget : UserControl
                 _pressHandled = true;
                 button.CapturePointer(e.Pointer);
                 button.Opacity = 0.55;
+                AnimateScale(button, _s.HoverScale);   // 进入排序才浮动
+                button.Background = hover;
+                button.BorderBrush = hoverBorder;
             }, e);
         };
         button.PointerMoved += (s, e) =>
@@ -350,6 +366,9 @@ public sealed class LauncherWidget : UserControl
                 _suppressClick = false;
                 button.ReleasePointerCaptures();
                 button.Opacity = 1;
+                AnimateScale(button, 1);   // 松手恢复
+                button.Background = flat;
+                button.BorderBrush = flatBorder;
                 if (_sortMoved) FinishSort(button);
                 // 长按未拖动：不拦 Click，交给系统在该按钮上补发这一次点击（避免双重启动）
             }
@@ -359,6 +378,9 @@ public sealed class LauncherWidget : UserControl
             _sortActive = false;
             button.ReleasePointerCaptures();
             button.Opacity = 1;
+            AnimateScale(button, 1);
+            button.Background = flat;
+            button.BorderBrush = flatBorder;
         };
 
         return button;
