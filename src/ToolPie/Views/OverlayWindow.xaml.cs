@@ -21,6 +21,7 @@ public sealed partial class OverlayWindow : Window
     private readonly AppWindow _appWindow;
     private readonly OverlappedPresenter _presenter;
     private CanvasHost _canvas;
+    private CanvasFile _canvasFile = new();
     private IntPtr _prevFocus = IntPtr.Zero;
     private bool _backdropApplied;
     private bool _exApplied;
@@ -37,6 +38,7 @@ public sealed partial class OverlayWindow : Window
         InitializeComponent();
 
         _config = config;
+        _canvasFile = canvas;
         _hwnd = WindowNative.GetWindowHandle(this);
         var windowId = Win32Interop.GetWindowIdFromWindow(_hwnd);
         _appWindow = AppWindow.GetFromWindowId(windowId);
@@ -55,7 +57,7 @@ public sealed partial class OverlayWindow : Window
         // 毛玻璃不在构造期挂：DesktopAcrylicBackdrop 首次生效时 DWM 才建合成资源，
         // 会把首次唤出拖到秒级。改为窗口先显示、随后再挂（见 EnsureBackdrop）。
 
-        _canvas = new CanvasHost(config, apps, canvas.Widgets);
+        _canvas = new CanvasHost(config, apps, canvas.Widgets, PersistCanvas);
         _canvas.CloseRequested += () => Hide();
         Root.Children.Add(_canvas);
     }
@@ -64,13 +66,23 @@ public sealed partial class OverlayWindow : Window
     public void Reload(WindowConfig config, AppsConfig apps, CanvasFile canvas)
     {
         _config = config;
+        _canvasFile = canvas;   // 热重载后拖拽/排序要写这份新文件
         Root.Children.Remove(_canvas);
-        _canvas = new CanvasHost(config, apps, canvas.Widgets);
+        _canvas = new CanvasHost(config, apps, canvas.Widgets, PersistCanvas);
         _canvas.CloseRequested += () => Hide();
         Root.Children.Add(_canvas);
         EnsureBackdrop();
         if (_appWindow.IsVisible) ApplyFrame();
         Log.Write("overlay reloaded from config");
+    }
+
+    /// <summary>拖拽换位/排序后把内存中的最新布局写盘（跳过 watcher，避免无谓重建）。</summary>
+    private void PersistCanvas()
+    {
+        ConfigWatcher.SuppressNext = true;
+        ConfigService.WriteAtomic(ConfigService.CanvasFile, _canvasFile,
+            "// 画布布局：位置与尺寸一律以「格子数」表达");
+        Log.Write("overlay layout persisted");
     }
 
     /// <summary>按配置挂/摘毛玻璃；只在开关状态变化时动作，避免重复创建合成资源。</summary>
@@ -242,11 +254,22 @@ public sealed partial class OverlayWindow : Window
 
     private void Root_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
-        // S1 阶段整屏尚无需区分「空白」：点到背景即关闭，之后由画布决定命中与否
-        if (_config.Behavior.CloseOnBlankClick)
+        if (!_config.Behavior.CloseOnBlankClick) return;
+
+        // 命中程序框内部（含按钮与框内空白）不算空白：那片区域要留给拖动/排序
+        if (FindParent<LauncherWidget>(e.OriginalSource as DependencyObject) != null) return;
+
+        Hide();
+        RequestClose?.Invoke();
+    }
+
+    private static T? FindParent<T>(DependencyObject? d) where T : DependencyObject
+    {
+        while (d != null)
         {
-            Hide();
-            RequestClose?.Invoke();
+            if (d is T t) return t;
+            d = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(d);
         }
+        return null;
     }
 }

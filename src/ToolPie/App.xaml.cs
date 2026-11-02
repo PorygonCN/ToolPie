@@ -133,6 +133,9 @@ public partial class App : Application
 
         _settings = new SettingsWindow(_config!);
         _settings.ConfigSaved += () => Log.Write("settings saved from UI");
+        // 取消设置：内存已回滚到盘上值，让 overlay 也同步这份回滚
+        _settings.ConfigDismissed += () => _overlay?.Reload(
+            _config!.Window, _config.Apps, _config.Canvas);
         _settings.Closed += (_, _) => _settings = null;
     }
 

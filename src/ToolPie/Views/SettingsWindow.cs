@@ -21,7 +21,14 @@ public sealed partial class SettingsWindow : Window
     private readonly TextBlock _status = new() { Margin = new Thickness(12, 6, 12, 10) };
     private readonly IntPtr _hwnd;
 
+    private readonly UIElement _layoutPage;
+    private readonly UIElement _appsPage;
+    private readonly UIElement _jsonPage;
+    private readonly UIElement _settingsPage;
+    private ContentControl _contentHost = null!;
+
     public event Action? ConfigSaved;
+    public event Action? ConfigDismissed;
 
     public SettingsWindow(ConfigService cfg)
     {
@@ -32,12 +39,52 @@ public sealed partial class SettingsWindow : Window
         _editor = new CanvasEditor(_cfg.Window, _cfg.Apps, _cfg.Canvas, PreviewScale);
         _editor.SomethingChanged += () => SetStatus("布局已改动（尚未保存）");
 
-        var tabs = new TabView { IsAddTabButtonVisible = false };
-        tabs.TabItems.Add(Tab("布局", BuildLayoutTab()));
-        tabs.TabItems.Add(Tab("应用", BuildAppsTab()));
-        tabs.TabItems.Add(Tab("JSON", BuildJsonTab()));
-        tabs.TabItems.Add(Tab("设置", BuildSettingsTab()));
+        // 四个页面只构建一次，切换菜单时换 Content，保留各自的编辑状态
+        _layoutPage = BuildLayoutTab();
+        _appsPage = BuildAppsTab();
+        _jsonPage = BuildJsonTab();
+        _settingsPage = BuildSettingsTab();
 
+        _contentHost = new ContentControl { Content = _layoutPage };
+
+        // 左侧菜单（仿 Windows Terminal 设置页：左菜单 + 右内容）
+        var menu = new ListView
+        {
+            Width = 170,
+            Margin = new Thickness(12, 12, 8, 12),
+            ItemsSource = new[] { "布局", "应用", "JSON", "设置" },
+            SelectedIndex = 0,
+        };
+        menu.SelectionChanged += (_, e) =>
+        {
+            _contentHost.Content = menu.SelectedIndex switch
+            {
+                0 => _layoutPage,
+                1 => _appsPage,
+                2 => _jsonPage,
+                _ => _settingsPage,
+            };
+        };
+
+        var body = new Grid();
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var divider = new Border
+        {
+            Width = 1,
+            Margin = new Thickness(0, 10, 0, 10),
+            Background = UiColor.Brush("#FFFFFF", 0.08),
+        };
+
+        Grid.SetColumn(menu, 0);
+        Grid.SetColumn(divider, 0);
+        Grid.SetColumn(_contentHost, 1);
+        body.Children.Add(menu);
+        body.Children.Add(divider);
+        body.Children.Add(_contentHost);
+
+        // 底部状态行 + 右下角固定的 保存/取消（浮动在最上层，不占布局）
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition());
@@ -50,21 +97,63 @@ public sealed partial class SettingsWindow : Window
             Opacity = 0.8,
         };
 
-        Grid.SetRow(hint, 0);
-        Grid.SetRow(tabs, 1);
-        Grid.SetRow(_status, 2);
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 16, 12),
+        };
+        var cancel = new Button { Content = "取消" };
+        var save = new Button
+        {
+            Content = "保存",
+            Style = (Style)Application.Current.Resources["AccentButtonStyle"],
+        };
+        cancel.Click += (_, _) => CancelAll();
+        save.Click += (_, _) => SaveAll();
+        actions.Children.Add(cancel);
+        actions.Children.Add(save);
 
+        Grid.SetRow(hint, 0);
+        Grid.SetRow(body, 1);
+        Grid.SetRow(_status, 2);
         root.Children.Add(hint);
-        root.Children.Add(tabs);
+        root.Children.Add(body);
         root.Children.Add(_status);
+        root.Children.Add(actions);   // 最后加入 = 最上层，天然悬浮
 
         Content = root;
-        AppWindow.Resize(new SizeInt32(1120, 760));
+        AppWindow.Resize(new SizeInt32(1180, 780));
         Activate();
     }
 
-    private static TabViewItem Tab(string header, UIElement content)
-        => new() { Header = header, Content = content };
+    /// <summary>右下角「保存」：设置页控件 + 应用库 + 画布布局全部写入对应 json。</summary>
+    private void SaveAll()
+    {
+        try
+        {
+            SaveWindowConfig();                                            // 收集设置页控件 → window.json
+            ConfigService.WriteAtomic(ConfigService.AppsFile, _cfg.Apps,
+                "// 应用库：path 支持 .exe 或 .lnk；icon 留空则自动提取");   // apps.json
+            SaveCanvas();                                                  // canvas.json（含占格/容量校验）
+            SetStatus("全部设置已保存：window.json / apps.json / canvas.json");
+        }
+        catch (Exception ex)
+        {
+            Log.Write("save all failed: " + ex);
+            SetStatus("保存失败：" + ex.Message);
+        }
+    }
+
+    /// <summary>右下角「取消」：放弃全部内存改动（从盘重读），确保再唤出的面板还是 json 里的样子。</summary>
+    private void CancelAll()
+    {
+        _cfg.Reload();
+        ConfigDismissed?.Invoke();
+        Close();
+    }
 
     private UIElement BuildLayoutTab()
     {
@@ -74,18 +163,19 @@ public sealed partial class SettingsWindow : Window
 
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12) };
         var add = new Button { Content = "新建程序框" };
-        var save = new Button { Content = "保存布局" };
-        var reload = new Button { Content = "放弃改动并重载" };
+        var tip = new TextBlock
+        {
+            Text = "拖动预览中的程序框可调整位置与尺寸；改动在右下角「保存」时写入",
+            Margin = new Thickness(10, 6, 0, 0),
+            Opacity = 0.7,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
 
         add.Click += (_, _) => { _editor.AddWidget(); SetStatus("已新建组件，记得保存"); };
-        save.Click += (_, _) => SaveCanvas();
-        reload.Click += (_, _) => { _editor.Render(); SetStatus("已按 json 重新加载预览"); };
 
-        foreach (var b in new FrameworkElement[] { add, save, reload })
-        {
-            b.Margin = new Thickness(0, 0, 8, 0);
-            bar.Children.Add(b);
-        }
+        add.Margin = new Thickness(0, 0, 8, 0);
+        bar.Children.Add(add);
+        bar.Children.Add(tip);
 
         Grid.SetRow(bar, 0);
         grid.Children.Add(bar);

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -12,13 +14,36 @@ using Windows.Foundation;
 
 namespace ToolPie.Views;
 
-/// <summary>程序框组件：内部按占格数排布图标（colSpan × rowSpan 个格子）。</summary>
+/// <summary>程序框组件：内部按占格数排布图标（colSpan × rowSpan 个格子）。
+/// 长按程序框空白处可拖动移动；长按内部程序按钮可拖动排序。</summary>
 public sealed class LauncherWidget : UserControl
 {
+    private const int LongPressMs = 400;
+    private const double DragThreshold = 10; // 手柄判定：按下移动超过它才不算长按
+
     private readonly WidgetStyleConfig _s;
     private readonly int _animMs;
     private readonly int _spanX = 1;
     private readonly int _spanY = 1;
+    private readonly WidgetInstance _widget;
+    private readonly IReadOnlyList<AppEntry> _apps;
+    private readonly Grid _grid = new();
+    private FrameworkElement _root = null!;
+
+    // ---- 长按拖拽状态 ----
+    private readonly DispatcherQueueTimer _pressTimer;
+    private Action? _onLongPress;
+    private Action? _onPressCancel;
+    private bool _dragActive;   // 拖动整个程序框
+    private bool _sortActive;   // 拖动框内按钮排序
+    private bool _sortMoved;    // 排序中是否真的移动过
+    private bool _suppressClick;
+    private bool _pressHandled; // 已进入拖拽/排序模式（后续事件不再食言）
+
+    /// <summary>拖拽移动中：参数为相对本组件左上角的坐标。</summary>
+    public event Action<LauncherWidget, Point>? MoveDrag;
+    public event Action<LauncherWidget>? MoveEnd;
+    public event Action? AppsReordered;
 
     public LauncherWidget(
         WidgetInstance widget,
@@ -29,6 +54,8 @@ public sealed class LauncherWidget : UserControl
     {
         _s = cfg.Widget;
         _animMs = Math.Clamp(cfg.Overlay.AnimationMs, 0, 1000);
+        _widget = widget;
+        _apps = apps;
 
         // 单个组件的大小以「格子数」表达：占 N 格 → 框内行列数相应变少，每个组件随之变大
         _spanX = Math.Max(1, (int)Math.Round(_s.CellSpanX));
@@ -36,19 +63,24 @@ public sealed class LauncherWidget : UserControl
         var cols = Math.Max(1, widget.ColSpan / _spanX);
         var rows = Math.Max(1, widget.RowSpan / _spanY);
 
+        _pressTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
+        _pressTimer.Interval = TimeSpan.FromMilliseconds(LongPressMs);
+        _pressTimer.IsRepeating = false;
+        _pressTimer.Tick += (_, _) =>
+        {
+            _pressTimer.Stop();
+            _onLongPress?.Invoke();
+        };
+
         Background = UiColor.Brush("#000000", 0);
 
-        var grid = new Grid
-        {
-            // 子格之间的间隔
-            ColumnSpacing = Math.Max(0, _s.CellSpacing),
-            RowSpacing = Math.Max(0, _s.CellSpacing),
-        };
+        _grid.ColumnSpacing = Math.Max(0, _s.CellSpacing);
+        _grid.RowSpacing = Math.Max(0, _s.CellSpacing);
         // 用星号均分：外框的边框厚度就不会把格子挤到框外
         for (var c = 0; c < cols; c++)
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            _grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         for (var r = 0; r < rows; r++)
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            _grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         var placed = 0;
         foreach (var app in apps.Take(cols * rows))
@@ -56,13 +88,13 @@ public sealed class LauncherWidget : UserControl
             var cell = CreateCell(app, cellSize, cfg.Behavior, closeOverlay);
             Grid.SetColumn(cell, placed % cols);
             Grid.SetRow(cell, placed / cols);
-            grid.Children.Add(cell);
+            _grid.Children.Add(cell);
             placed++;
         }
 
         var frame = new Border
         {
-            Child = grid,
+            Child = _grid,
             CornerRadius = new CornerRadius(_s.CornerRadius),
             BorderBrush = UiColor.Brush(_s.BorderColor, _s.BorderOpacity),
             BorderThickness = new Thickness(_s.ShowBorder ? _s.BorderThickness : 0),
@@ -85,23 +117,76 @@ public sealed class LauncherWidget : UserControl
             frame.Background = UiColor.Brush(_s.Background, _s.BackgroundOpacity);
         };
 
-        Content = BuildOuter(frame);
+        _root = BuildOuter(frame);
+        Content = _root;
+
+        // 长按「程序框空白处」→ 拖动移动整个框
+        _root.PointerPressed += OnRootPressed;
+        _root.PointerMoved += OnRootMoved;
+        _root.PointerReleased += OnRootReleased;
+        _root.PointerCanceled += OnRootReleased;
     }
 
-    /// <summary>柔光外圈：在实线边框外再套一层很淡的粗边，把锐利硬线化成软边。</summary>
-    private FrameworkElement BuildOuter(Border frame)
+    // ==================== 程序框整体拖动 ====================
+
+    private void OnRootPressed(object sender, PointerRoutedEventArgs e)
     {
-        if (!_s.Glow || _s.GlowThickness <= 0) return frame;
+        // 按在内部按钮上：交给按钮自身处理（长按排序），不判为空白
+        if (FindParent<Button>(e.OriginalSource as DependencyObject) != null) return;
 
-        return new Border
+        _pressHandled = false;
+        StartPress(() =>
         {
-            Child = frame,
-            BorderBrush = UiColor.Brush(_s.GlowColor, _s.GlowOpacity),
-            BorderThickness = new Thickness(_s.GlowThickness),
-            CornerRadius = new CornerRadius(_s.CornerRadius + _s.GlowThickness),
-            Background = UiColor.Brush("#000000", 0),
-        };
+            _dragActive = true;
+            _pressHandled = true;
+            _root.CapturePointer(e.Pointer);
+        }, e);
     }
+
+    private void OnRootMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (_dragActive)
+        {
+            var pos = e.GetCurrentPoint(this).Position;
+            MoveDrag?.Invoke(this, pos);
+            return;
+        }
+
+        if (!_pressHandled && _onLongPress != null)
+        {
+            var pos = e.GetCurrentPoint(this).Position;
+            if (Math.Abs(pos.X) + Math.Abs(pos.Y) > DragThreshold) CancelPress();
+        }
+    }
+
+    private void OnRootReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (_dragActive)
+        {
+            _dragActive = false;
+            _root.ReleasePointerCaptures();
+            MoveEnd?.Invoke(this);
+            return;
+        }
+        CancelPress();
+    }
+
+    private void StartPress(Action onLongPress, PointerRoutedEventArgs e)
+    {
+        CancelPress();
+        _pressHandled = false;
+        _onLongPress = onLongPress;
+        _pressTimer.Start();
+    }
+
+    private void CancelPress()
+    {
+        _pressTimer.Stop();
+        _onLongPress = null;
+        _onPressCancel = null;
+    }
+
+    // ==================== 内部按钮拖动排序 ====================
 
     private FrameworkElement CreateCell(AppEntry app, double cellSize, BehaviorConfig behavior, Action closeOverlay)
     {
@@ -195,6 +280,7 @@ public sealed class LauncherWidget : UserControl
             BorderBrush = flatBorder,
             BorderThickness = new Thickness(_s.CellShowBorder ? _s.BorderThickness : 0),
             CornerRadius = new CornerRadius(_s.CornerRadius),
+            Tag = app,
         };
 
         // 名称被省略（或干脆不显示）时，悬停用浮层补全
@@ -223,10 +309,126 @@ public sealed class LauncherWidget : UserControl
 
         button.Click += (_, _) =>
         {
+            if (_suppressClick || _sortActive) return;
             AppLauncher.Launch(app, behavior, behavior.CloseAfterLaunch ? closeOverlay : null);
         };
 
+        // 长按按钮 → 拖动排序；普通单击不受影响（只有真正进入排序才压住 Click）
+        button.PointerPressed += (s, e) =>
+        {
+            StartPress(() =>
+            {
+                _sortActive = true;
+                _sortMoved = false;
+                _suppressClick = true;
+                _pressHandled = true;
+                button.CapturePointer(e.Pointer);
+                button.Opacity = 0.55;
+            }, e);
+        };
+        button.PointerMoved += (s, e) =>
+        {
+            if (!_sortActive) return;
+            var local = e.GetCurrentPoint(_grid).Position;
+            var over = HitIndex(_grid, local);
+            var idx = IndexOf(button);
+            if (over < 0 || over == idx) return;
+
+            // 把拖动中的按钮移到目标格：先移除再插入（目标在源之后要前移一格），位置实时跟随
+            _grid.Children.RemoveAt(idx);
+            var target = over > idx ? over - 1 : over;
+            _grid.Children.Insert(target, button);
+            ResetCellPositions();
+            _sortMoved = true;
+        };
+        button.PointerReleased += (s, e) =>
+        {
+            CancelPress();
+            if (_sortActive)
+            {
+                _sortActive = false;
+                _suppressClick = false;
+                button.ReleasePointerCaptures();
+                button.Opacity = 1;
+                if (_sortMoved) FinishSort(button);
+                // 长按未拖动：不拦 Click，交给系统在该按钮上补发这一次点击（避免双重启动）
+            }
+        };
+        button.PointerCanceled += (s, e) =>
+        {
+            _sortActive = false;
+            button.ReleasePointerCaptures();
+            button.Opacity = 1;
+        };
+
         return button;
+    }
+
+    /// <summary>排序结束：按当前格子顺序（children 顺序）写回配置里的 Apps 顺序并落盘。</summary>
+    private void FinishSort(Button source)
+    {
+        var ids = _grid.Children
+            .Cast<Button>()
+            .Select(b => ((AppEntry)b.Tag).Id)
+            .ToList();
+        _widget.Apps = ids;
+        AppsReordered?.Invoke();
+    }
+
+    private int IndexOf(Button cell)
+    {
+        for (var i = 0; i < _grid.Children.Count; i++)
+            if (ReferenceEquals(_grid.Children[i], cell)) return i;
+        return -1;
+    }
+
+    private void ResetCellPositions()
+    {
+        var cols = Math.Max(1, _grid.ColumnDefinitions.Count);
+        for (var i = 0; i < _grid.Children.Count; i++)
+        {
+            var cell = (FrameworkElement)_grid.Children[i];
+            Grid.SetColumn(cell, i % cols);
+            Grid.SetRow(cell, i / cols);
+        }
+    }
+
+    /// <summary>命中检测：优先返回包含该点的格子；都不包含则返回中心距离最近的格子。</summary>
+    private static int HitIndex(Grid grid, Point local)
+    {
+        for (var i = 0; i < grid.Children.Count; i++)
+        {
+            var el = (FrameworkElement)grid.Children[i];
+            var b = el.TransformToVisual(grid).TransformBounds(new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+            if (b.Contains(local)) return i;
+        }
+
+        double best = double.MaxValue;
+        var index = 0;
+        for (var i = 0; i < grid.Children.Count; i++)
+        {
+            var el = (FrameworkElement)grid.Children[i];
+            var b = el.TransformToVisual(grid).TransformBounds(new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+            var cx = b.X + b.Width / 2;
+            var cy = b.Y + b.Height / 2;
+            var d = Math.Pow(cx - local.X, 2) + Math.Pow(cy - local.Y, 2);
+            if (d < best)
+            {
+                best = d;
+                index = i;
+            }
+        }
+        return index;
+    }
+
+    private static T? FindParent<T>(DependencyObject? d) where T : DependencyObject
+    {
+        while (d != null)
+        {
+            if (d is T t) return t;
+            d = VisualTreeHelper.GetParent(d);
+        }
+        return null;
     }
 
     /// <summary>缩放过渡；关闭动画时直接跳到目标值。</summary>
@@ -264,5 +466,20 @@ public sealed class LauncherWidget : UserControl
         sb.Children.Add(ax);
         sb.Children.Add(ay);
         sb.Begin();
+    }
+
+    /// <summary>柔光外圈：在实线边框外再套一层很淡的粗边，把锐利硬线化成软边。</summary>
+    private FrameworkElement BuildOuter(Border frame)
+    {
+        if (!_s.Glow || _s.GlowThickness <= 0) return frame;
+
+        return new Border
+        {
+            Child = frame,
+            BorderBrush = UiColor.Brush(_s.GlowColor, _s.GlowOpacity),
+            BorderThickness = new Thickness(_s.GlowThickness),
+            CornerRadius = new CornerRadius(_s.CornerRadius + _s.GlowThickness),
+            Background = UiColor.Brush("#000000", 0),
+        };
     }
 }

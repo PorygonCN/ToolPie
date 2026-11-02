@@ -78,6 +78,15 @@ public sealed class ConfigService
     public void Save<T>(string file, T value, string? header = null) where T : class
         => WriteAtomic(file, value, header);
 
+    /// <summary>放弃内存改动：从盘上重读全部三个配置，替换到同一实例（引用不动，各持有方自然生效）。</summary>
+    public void Reload()
+    {
+        var fresh = Load();
+        Window = fresh.Window;
+        Apps = fresh.Apps;
+        Canvas = fresh.Canvas;
+    }
+
     /// <summary>原子写：先 .tmp，成功后再备份旧版并替换。</summary>
     public static void WriteAtomic<T>(string file, T value, string? header) where T : class
     {

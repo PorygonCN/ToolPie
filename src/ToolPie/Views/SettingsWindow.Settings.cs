@@ -134,9 +134,13 @@ public sealed partial class SettingsWindow
             v => _cfg.Window.Behavior.FullscreenMode = v ? "exclusive" : "topmost"));
         stack.Children.Add(Check("关闭后尝试把焦点交给新应用", _cfg.Window.Behavior.FocusTargetAfterLaunch, v => _cfg.Window.Behavior.FocusTargetAfterLaunch = v));
 
-        var save = new Button { Content = "保存设置", Margin = new Thickness(0, 12, 0, 0) };
-        save.Click += (_, _) => SaveWindowConfig();
-        stack.Children.Add(save);
+        var tip = new TextBlock
+        {
+            Text = "改动即时写入内存，在右下角「保存」时落到 window.json",
+            Margin = new Thickness(0, 14, 0, 0),
+            Opacity = 0.7,
+        };
+        stack.Children.Add(tip);
 
         return panel;
     }

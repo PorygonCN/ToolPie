@@ -32,10 +32,15 @@ public sealed partial class SettingsWindow
         _appList.DragOver += OnAppsDragOver;
         _appList.Drop += OnAppsDrop;
 
-        var buttons = new StackPanel { Margin = new Thickness(12), Width = 160 };
+        var buttons = new StackPanel { Margin = new Thickness(12), Width = 180 };
         var add = new Button { Content = "选择可执行文件" };
         var remove = new Button { Content = "移除选中" };
-        var save = new Button { Content = "保存应用库" };
+        var tip = new TextBlock
+        {
+            Text = "添加/移除即时生效，右下角「保存」时写入 apps.json",
+            Opacity = 0.7,
+            TextWrapping = TextWrapping.Wrap,
+        };
 
         add.Click += async (_, _) => await PickAndAddAppAsync();
         remove.Click += (_, _) =>
@@ -47,18 +52,11 @@ public sealed partial class SettingsWindow
                 SetStatus("已移除（未保存）");
             }
         };
-        save.Click += (_, _) =>
-        {
-            ConfigService.WriteAtomic(ConfigService.AppsFile, _cfg.Apps,
-                "// 应用库：path 支持 .exe 或 .lnk；icon 留空则自动提取");
-            SetStatus("已保存到 apps.json");
-            ConfigSaved?.Invoke();
-        };
 
-        foreach (var b in new FrameworkElement[] { add, remove, save })
+        foreach (var c in new FrameworkElement[] { add, remove, tip })
         {
-            b.Margin = new Thickness(0, 0, 0, 8);
-            buttons.Children.Add(b);
+            c.Margin = new Thickness(0, 0, 0, 8);
+            buttons.Children.Add(c);
         }
 
         Grid.SetColumn(_appList, 0);

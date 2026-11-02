@@ -12,13 +12,16 @@ using ToolPie.Services;
 
 namespace ToolPie.Views;
 
-/// <summary>方格画布：计算格子度量后把组件按格数摆放到位。</summary>
+/// <summary>方格画布：计算格子度量后把组件按格数摆放到位。
+/// 支持长按拖动组件换位（释放后经 PersistLayout 落盘 + 网格吸附）。</summary>
 public sealed class CanvasHost : UserControl
 {
     private readonly WindowConfig _cfg;
     private readonly AppsConfig _apps;
     private readonly IReadOnlyList<WidgetInstance> _widgets;
+    private readonly Action? _persist;
     private readonly Canvas _stage = new();
+    private readonly Dictionary<LauncherWidget, WidgetInstance> _byUi = new();
     private GridMetrics? _metrics;
 
     public GridMetrics? Metrics => _metrics;
@@ -26,11 +29,12 @@ public sealed class CanvasHost : UserControl
     public event Action? CloseRequested;
     public event Action? WidgetClicked;
 
-    public CanvasHost(WindowConfig cfg, AppsConfig apps, IReadOnlyList<WidgetInstance> widgets)
+    public CanvasHost(WindowConfig cfg, AppsConfig apps, IReadOnlyList<WidgetInstance> widgets, Action? persist = null)
     {
         _cfg = cfg;
         _apps = apps;
         _widgets = widgets;
+        _persist = persist;
 
         Content = _stage;
         // 面板底色：盖在毛玻璃之上，颜色与浓度都来自配置（0 = 只剩毛玻璃）
@@ -51,6 +55,7 @@ public sealed class CanvasHost : UserControl
         Log.Write($"canvas metrics: avail={ActualWidth:0.}x{ActualHeight:0.} columns={m.Columns} rows={m.Rows} cell={m.CellSize:0.} pad=({m.PadLeft:0.},{m.PadTop:0.})");
 
         _stage.Children.Clear();
+        _byUi.Clear();
 
         if (_cfg.Overlay.ShowGridLines) DrawGridLines(m);
 
@@ -65,6 +70,12 @@ public sealed class CanvasHost : UserControl
             var apps = ResolveApps(w);
             var widget = new LauncherWidget(w, apps, m.CellSize, _cfg, () => CloseRequested?.Invoke());
 
+            // 长按拖动：实时吸附网格移动，释放后落盘
+            widget.MoveDrag += OnMoveDrag;
+            widget.MoveEnd += _ => SaveLayout();
+            widget.AppsReordered += SaveLayout;
+            _byUi[widget] = w;
+
             // 外边距：每侧缩进一半，相邻框之间的视觉间距正好等于 BoxMargin
             var inset = Math.Max(0, _cfg.Widget.BoxMargin) / 2;
 
@@ -77,6 +88,37 @@ public sealed class CanvasHost : UserControl
             Log.Write($"placed widget '{w.Id}' {w.ColSpan}x{w.RowSpan} at ({m.Left(w.Col) + inset:0.},{m.Top(w.Row) + inset:0.}) size={widget.Width:0.}x{widget.Height:0.} apps={apps.Count}");
         }
     }
+
+    // ==================== 长按拖拽组件移动 ====================
+
+    private void OnMoveDrag(LauncherWidget wig, Windows.Foundation.Point local)
+    {
+        var m = _metrics;
+        if (m == null || !_byUi.TryGetValue(wig, out var w)) return;
+
+        var stage = wig.TransformToVisual(_stage).TransformPoint(local);
+        var inset = Math.Max(0, _cfg.Widget.BoxMargin) / 2;
+
+        var col = (int)Math.Round((stage.X - m.PadLeft - inset) / m.CellSize);
+        var row = (int)Math.Round((stage.Y - m.PadTop - inset) / m.CellSize);
+
+        // 越界或与他人重叠则原地不动（跟随手指但吸附有界）
+        if (!m.Fits(col, row, w.ColSpan, w.RowSpan)) return;
+        if (_widgets.Any(o => !ReferenceEquals(o, w) && Overlaps(col, row, w.ColSpan, w.RowSpan, o))) return;
+
+        w.Col = col;
+        w.Row = row;
+        Canvas.SetLeft(wig, m.Left(col) + inset);
+        Canvas.SetTop(wig, m.Top(row) + inset);
+    }
+
+    private void SaveLayout() => _persist?.Invoke();
+
+    private static bool Overlaps(int col, int row, int spanX, int spanY, WidgetInstance other)
+        => col < other.Col + other.ColSpan
+           && col + spanX > other.Col
+           && row < other.Row + other.RowSpan
+           && row + spanY > other.Row;
 
     private List<AppEntry> ResolveApps(WidgetInstance w)
         => w.Apps

@@ -14,6 +14,9 @@ public sealed class ConfigWatcher : IDisposable
 
     public event Action<string>? Changed;
 
+    /// <summary>供「程序内自行写盘（内存已是最新）」使用：跳过一次防抖回调，避免无谓重建。</summary>
+    public static bool SuppressNext;
+
     public ConfigWatcher(string dir, int debounceMs = 300)
     {
         _watcher = new IO.FileSystemWatcher(dir, "*.json")
@@ -39,6 +42,7 @@ public sealed class ConfigWatcher : IDisposable
     private void OnRawChanged(object sender, IO.FileSystemEventArgs e)
     {
         if (e.FullPath.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) return;
+        if (SuppressNext) { SuppressNext = false; return; }
         _pendingFile = e.FullPath;
         _debounce.Stop();
         _debounce.Start();
