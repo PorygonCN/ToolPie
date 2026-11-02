@@ -167,6 +167,48 @@ public static class Win32
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetForegroundWindow(IntPtr hWnd);
 
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+
+    [DllImport("kernel32.dll")]
+    public static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool BringWindowToTop(IntPtr hWnd);
+
+    /// <summary>
+    /// 强制把窗口拿到前台。前台被别的进程占着时（典型：从托盘唤起，前台是 Explorer 的任务栏），
+    /// 系统会把「前台窗口」临时顶到 topmost 组最上层，任务栏就会压在面板上；
+    /// 而单纯的 SetForegroundWindow 会被引擎拒绝，需要先与前台线程 Attach 才有资格抢。
+    /// </summary>
+    public static bool ForceForeground(IntPtr hWnd)
+    {
+        var fore = GetForegroundWindow();
+        if (fore == hWnd) return true;
+
+        var foreTid = GetWindowThreadProcessId(fore, out _);
+        var curTid = GetCurrentThreadId();
+        var attached = foreTid != 0 && foreTid != curTid && AttachThreadInput(curTid, foreTid, true);
+
+        bool ok;
+        try
+        {
+            BringWindowToTop(hWnd);
+            ok = SetForegroundWindow(hWnd);
+        }
+        finally
+        {
+            if (attached) AttachThreadInput(curTid, foreTid, false);
+        }
+
+        return ok;
+    }
+
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);

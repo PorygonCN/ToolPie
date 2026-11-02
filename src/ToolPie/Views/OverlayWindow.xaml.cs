@@ -99,6 +99,7 @@ public sealed partial class OverlayWindow : Window
             EnsureBackdrop();
             RaiseToTopOnce();
             Activate();
+            EnsureForeground();     // Activate 抢不到前台时（如从托盘唤起）补强制取焦
 
             // 默认不补顶：反复置顶会和任务栏/Explorer 来回抢 Z 序，是闪烁的直接来源。
             // 确有全屏应用抢前台时再由配置打开（有界次数 + 仅在真的被顶掉时补）。
@@ -120,6 +121,21 @@ public sealed partial class OverlayWindow : Window
 
         SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0,
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING);
+    }
+
+    /// <summary>确认窗口真的在前台：从托盘唤起时前台是任务栏，任务栏会盖在面板上，
+    /// 必须把焦点抢过来（点一次别处才恢复就是这个原因）。最多补两次，不做循环。</summary>
+    private async void EnsureForeground(int attempts = 2)
+    {
+        for (var i = 0; i < attempts; i++)
+        {
+            if (i > 0) await Task.Delay(120);
+            if (!_appWindow.IsVisible) return;
+            if (GetForegroundWindow() == _hwnd) return;
+
+            var ok = ForceForeground(_hwnd);
+            Log.Write($"ensure foreground attempt {i + 1}: ok={ok} fg=0x{GetForegroundWindow():X} hwnd=0x{_hwnd:X}");
+        }
     }
 
     public void Hide(bool restoreFocus = true)
