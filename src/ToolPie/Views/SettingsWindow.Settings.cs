@@ -19,6 +19,7 @@ public sealed partial class SettingsWindow
     private NumberBox _cornerRadiusBox = null!;
     private NumberBox _hoverScaleBox = null!;
     private NumberBox _animMsBox = null!;
+    private NumberBox _glowThicknessBox = null!;
     private readonly List<(CheckBox Box, Action<bool> Setter)> _toggles = new();
 
     private UIElement BuildSettingsTab()
@@ -54,6 +55,8 @@ public sealed partial class SettingsWindow
         stack.Children.Add(ColorRow("网格线颜色 / 浓度", () => o.GridLineColor, v => o.GridLineColor = v,
             () => o.GridLineOpacity, v => o.GridLineOpacity = v));
         stack.Children.Add(Check("显示网格线", o.ShowGridLines, v => o.ShowGridLines = v));
+        stack.Children.Add(Check("边缘晕影（中心通透、四周渐深）", o.Vignette, v => o.Vignette = v));
+        stack.Children.Add(SliderRow("晕影强度（边缘额外加深的浓度）", o.VignetteStrength, 1, v => o.VignetteStrength = v));
 
         stack.Children.Add(Section("外观：程序框"));
         stack.Children.Add(Check("程序框显示边框", w.ShowBorder, v => w.ShowBorder = v));
@@ -62,9 +65,15 @@ public sealed partial class SettingsWindow
         stack.Children.Add(ColorRow("程序框底色 / 浓度", () => w.Background, v => w.Background = v,
             () => w.BackgroundOpacity, v => w.BackgroundOpacity = v));
 
+        stack.Children.Add(Check("柔光外圈（把硬边框化成软边）", w.Glow, v => w.Glow = v));
+        stack.Children.Add(ColorRow("柔光颜色 / 浓度", () => w.GlowColor, v => w.GlowColor = v,
+            () => w.GlowOpacity, v => w.GlowOpacity = v));
+
         _borderThicknessBox = new NumberBox { Value = w.BorderThickness, Minimum = 0, Maximum = 8, SmallChange = 1 };
         _cornerRadiusBox = new NumberBox { Value = w.CornerRadius, Minimum = 0, Maximum = 32, SmallChange = 1 };
+        _glowThicknessBox = new NumberBox { Value = w.GlowThickness, Minimum = 0, Maximum = 24, SmallChange = 1 };
         stack.Children.Add(Row("边框粗细 / 圆角（程序框与内部格共用）", Two(_borderThicknessBox, _cornerRadiusBox)));
+        stack.Children.Add(Row("柔光粗细", _glowThicknessBox));
 
         stack.Children.Add(Section("外观：内部程序"));
         stack.Children.Add(Check("内部程序显示边框", w.CellShowBorder, v => w.CellShowBorder = v));
@@ -161,6 +170,13 @@ public sealed partial class SettingsWindow
         return Row(label, host);
     }
 
+    private static UIElement SliderRow(string label, double value, double max, Action<double> setter)
+    {
+        var slider = new Slider { Minimum = 0, Maximum = max, StepFrequency = 0.01, Value = value, Width = 220 };
+        slider.ValueChanged += (_, e) => setter(e.NewValue);
+        return Row(label, slider);
+    }
+
     private static StackPanel Two(FrameworkElement a, FrameworkElement b)
     {
         var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -198,6 +214,7 @@ public sealed partial class SettingsWindow
         _cfg.Window.Widget.BorderThickness = _borderThicknessBox.Value;
         _cfg.Window.Widget.CornerRadius = (int)_cornerRadiusBox.Value;
         _cfg.Window.Widget.HoverScale = _hoverScaleBox.Value;
+        _cfg.Window.Widget.GlowThickness = _glowThicknessBox.Value;
         _cfg.Window.Overlay.AnimationMs = (int)_animMsBox.Value;
 
         foreach (var (box, setter) in _toggles)

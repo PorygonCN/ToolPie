@@ -34,7 +34,7 @@ public sealed class CanvasHost : UserControl
 
         Content = _stage;
         // 面板底色：盖在毛玻璃之上，颜色与浓度都来自配置（0 = 只剩毛玻璃）
-        Background = UiColor.Brush(_cfg.Overlay.Background, _cfg.Overlay.BackgroundOpacity);
+        Background = BuildBackground();
         SizeChanged += (_, _) => Render();
         Loaded += (_, _) => Render();
     }
@@ -81,6 +81,33 @@ public sealed class CanvasHost : UserControl
             .Where(a => a != null)
             .Cast<AppEntry>()
             .ToList();
+
+    /// <summary>底色画刷：开晕影时用径向渐变（中心透、四周渐深），否则平色。</summary>
+    private Brush BuildBackground()
+    {
+        var o = _cfg.Overlay;
+        var inner = UiColor.Parse(o.Background, o.BackgroundOpacity);
+
+        if (!o.Vignette || o.VignetteStrength <= 0)
+            return new SolidColorBrush(inner);
+
+        var edge = UiColor.Parse(o.Background, Math.Min(1, o.BackgroundOpacity + o.VignetteStrength));
+
+        var brush = new RadialGradientBrush
+        {
+            Center = new Windows.Foundation.Point(0.5, 0.5),
+            GradientOrigin = new Windows.Foundation.Point(0.5, 0.5),
+            RadiusX = 0.75,
+            RadiusY = 0.75,
+        };
+
+        // GradientStops 是只读集合，只能往里加
+        brush.GradientStops.Add(new GradientStop { Color = inner, Offset = 0 });
+        brush.GradientStops.Add(new GradientStop { Color = inner, Offset = 0.55 });
+        brush.GradientStops.Add(new GradientStop { Color = edge, Offset = 1 });
+
+        return brush;
+    }
 
     private void DrawGridLines(GridMetrics m)
     {

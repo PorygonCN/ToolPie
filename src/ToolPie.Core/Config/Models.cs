@@ -42,11 +42,17 @@ public sealed class OverlayConfig
     public string GridLineColor { get; set; } = "#FFFFFF";
 
     /// <summary>网格线不透明度（仅 ShowGridLines 打开时可见）。</summary>
-    public double GridLineOpacity { get; set; } = 0.08;
+    public double GridLineOpacity { get; set; } = 0.06;
+
+    /// <summary>边缘晕影：中心保持通透、四周渐深，避免整屏是一块死板的平色。</summary>
+    public bool Vignette { get; set; } = true;
+
+    /// <summary>晕影强度：在最边缘额外叠加的底色浓度。</summary>
+    public double VignetteStrength { get; set; } = 0.35;
 
     public int CornerRadius { get; set; } = 8;
     public bool ShowGridLines { get; set; }
-    public int AnimationMs { get; set; } = 150;
+    public int AnimationMs { get; set; } = 200;
 }
 
 /// <summary>程序框与内部程序的外观：边框、底色、悬停反馈。</summary>
@@ -55,10 +61,16 @@ public sealed class WidgetStyleConfig
     // ---- 程序框（整个框）----
     public bool ShowBorder { get; set; } = true;
     public string BorderColor { get; set; } = "#FFFFFF";
-    public double BorderOpacity { get; set; } = 0.18;
+    public double BorderOpacity { get; set; } = 0.14;
     public double BorderThickness { get; set; } = 1;
     public string Background { get; set; } = "#FFFFFF";
     public double BackgroundOpacity { get; set; } = 0.04;
+
+    /// <summary>柔光外圈：在实线边框外再套一层很淡的粗边，把锐利的硬线化成软边。</summary>
+    public bool Glow { get; set; } = true;
+    public string GlowColor { get; set; } = "#FFFFFF";
+    public double GlowOpacity { get; set; } = 0.06;
+    public double GlowThickness { get; set; } = 6;
 
     // ---- 内部程序（框里每一个应用格）----
     public bool CellShowBorder { get; set; } = true;
@@ -76,7 +88,7 @@ public sealed class WidgetStyleConfig
     public double HoverBackgroundOpacity { get; set; } = 0.20;
 
     /// <summary>内部程序格圆角。</summary>
-    public int CornerRadius { get; set; } = 8;
+    public int CornerRadius { get; set; } = 14;
 }
 
 public sealed class BehaviorConfig

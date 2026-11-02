@@ -73,7 +73,22 @@ public sealed class LauncherWidget : UserControl
             frame.Background = UiColor.Brush(_s.Background, _s.BackgroundOpacity);
         };
 
-        Content = frame;
+        Content = BuildOuter(frame);
+    }
+
+    /// <summary>柔光外圈：在实线边框外再套一层很淡的粗边，把锐利硬线化成软边。</summary>
+    private FrameworkElement BuildOuter(Border frame)
+    {
+        if (!_s.Glow || _s.GlowThickness <= 0) return frame;
+
+        return new Border
+        {
+            Child = frame,
+            BorderBrush = UiColor.Brush(_s.GlowColor, _s.GlowOpacity),
+            BorderThickness = new Thickness(_s.GlowThickness),
+            CornerRadius = new CornerRadius(_s.CornerRadius + _s.GlowThickness),
+            Background = UiColor.Brush("#000000", 0),
+        };
     }
 
     private FrameworkElement CreateCell(AppEntry app, double cellSize, BehaviorConfig behavior, Action closeOverlay)
@@ -176,11 +191,14 @@ public sealed class LauncherWidget : UserControl
         var sb = new Storyboard();
         var dur = new Duration(TimeSpan.FromMilliseconds(_animMs));
 
-        var ax = new DoubleAnimation { To = to, Duration = dur };
+        // 缓出曲线：直给的线性缩放会显得"硬"，末尾减速才柔和
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+        var ax = new DoubleAnimation { To = to, Duration = dur, EasingFunction = ease };
         Storyboard.SetTarget(ax, st);
         Storyboard.SetTargetProperty(ax, "ScaleX");
 
-        var ay = new DoubleAnimation { To = to, Duration = dur };
+        var ay = new DoubleAnimation { To = to, Duration = dur, EasingFunction = ease };
         Storyboard.SetTarget(ay, st);
         Storyboard.SetTargetProperty(ay, "ScaleY");
 
