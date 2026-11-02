@@ -93,24 +93,17 @@ public sealed partial class SettingsWindow : Window
         body.Children.Add(navCard);
         body.Children.Add(contentCard);
 
-        // 顶部标题行：左侧说明，右侧固定的 取消/保存（不占正文空间）
+        // 顶部标题行：说明文字
         var header = new Grid { Margin = new Thickness(14, 12, 14, 10) };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
         var hint = new TextBlock
         {
             Text = "改动保存后立即生效：下次唤出时会刷新；面板正在显示时也会即时重绘。",
             VerticalAlignment = VerticalAlignment.Center,
             Opacity = 0.8,
         };
+        header.Children.Add(hint);
 
-        var actions = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
+        // 底部操作栏卡片：左侧状态文本，右侧固定的 取消/保存
         var cancel = new Button { Content = "取消" };
         var save = new Button
         {
@@ -119,12 +112,32 @@ public sealed partial class SettingsWindow : Window
         };
         cancel.Click += (_, _) => CancelAll();
         save.Click += (_, _) => SaveAll();
+
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         actions.Children.Add(cancel);
         actions.Children.Add(save);
 
+        var footerBar = new Grid();
+        footerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        footerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(_status, 0);
         Grid.SetColumn(actions, 1);
-        header.Children.Add(hint);
-        header.Children.Add(actions);
+        footerBar.Children.Add(_status);
+        footerBar.Children.Add(actions);
+
+        var footer = new Border
+        {
+            Child = footerBar,
+            Background = UiColor.Brush("#2B2B2B", 1),
+            CornerRadius = new CornerRadius(8),
+            Margin = new Thickness(14, 0, 14, 14),
+            Padding = new Thickness(14, 8, 14, 8),
+        };
 
         var root = new Grid { Background = UiColor.Brush("#1C1C1C", 1) };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -133,10 +146,10 @@ public sealed partial class SettingsWindow : Window
 
         Grid.SetRow(header, 0);
         Grid.SetRow(body, 1);
-        Grid.SetRow(_status, 2);
+        Grid.SetRow(footer, 2);
         root.Children.Add(header);
         root.Children.Add(body);
-        root.Children.Add(_status);
+        root.Children.Add(footer);
 
         Content = root;
         AppWindow.Resize(new SizeInt32(1180, 780));

@@ -136,14 +136,11 @@ public sealed class LauncherWidget : UserControl
         // 按在内部按钮上：交给按钮自身处理（长按排序），不判为空白
         if (FindParent<Button>(e.OriginalSource as DependencyObject) != null) return;
 
-        _pressHandled = false;
-        StartPress(() =>
-        {
-            _dragActive = true;
-            _pressHandled = true;
-            AnimateScale(_frame, _s.HoverScale);   // 进入拖拽才浮动浮起
-            _root.CapturePointer(e.Pointer);
-        }, e);
+        // 按下即拖：不再等 400ms 长按，指针一动就实时跟手
+        _pressHandled = true;
+        _dragActive = true;
+        AnimateScale(_frame, _s.HoverScale);   // 进入拖拽立即浮动浮起
+        _root.CapturePointer(e.Pointer);
     }
 
     private void OnRootMoved(object sender, PointerRoutedEventArgs e)
