@@ -95,11 +95,12 @@ public sealed class CanvasHost : UserControl
     private Windows.Foundation.Point _dragOffset;   // 按下时指针相对组件左上角的偏移
     private bool _haveDragOffset;
 
-    /// <summary>拖动中：自由跟随指针（组件左上角 = 指针位置 − 按下时偏移），不做网格吸附，保持按下瞬间的相对关系。</summary>
+    /// <summary>拖动中：自由跟随指针（组件左上角 = 指针位置 − 按下时偏移），不做网格吸附。
+    /// 用「上帧逻辑坐标 + 本帧偏移变化量」的纯增量更新：
+    /// 不调 TransformToVisual（它会强制同步布局，指针事件被布局 pass 排队拖住 → 组件跟手慢）。</summary>
     private void OnMoveDrag(LauncherWidget wig, Windows.Foundation.Point local)
     {
-        var m = _metrics;
-        if (m == null || !_byUi.TryGetValue(wig, out var w)) return;
+        if (_metrics == null || !_byUi.ContainsKey(wig)) return;
 
         // 第一次采样即按下时的相对偏移：此前组件未移动，local 恰好等于偏移量
         if (!_haveDragOffset || !ReferenceEquals(_dragging, wig))
@@ -109,9 +110,8 @@ public sealed class CanvasHost : UserControl
             _dragOffset = local;
         }
 
-        var origin = wig.TransformToVisual(_stage).TransformPoint(new Windows.Foundation.Point(0, 0));
-        Canvas.SetLeft(wig, origin.X + local.X - _dragOffset.X);
-        Canvas.SetTop(wig, origin.Y + local.Y - _dragOffset.Y);
+        Canvas.SetLeft(wig, Canvas.GetLeft(wig) + local.X - _dragOffset.X);
+        Canvas.SetTop(wig, Canvas.GetTop(wig) + local.Y - _dragOffset.Y);
     }
 
     /// <summary>松手：把自由位置吸附到最近格（越界/与他人重叠则就近找空格），写回配置并落盘。</summary>
