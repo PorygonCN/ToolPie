@@ -26,14 +26,18 @@ public sealed class CanvasConfig
 public sealed class OverlayConfig
 {
     public bool Acrylic { get; set; } = true;
-    public string AcrylicTint { get; set; } = "#1E1E1E";
-    public double AcrylicOpacity { get; set; } = 0.85;
+
+    /// <summary>雾面玻璃的色调：冷灰，避免原先纯黑偏"实"。</summary>
+    public string AcrylicTint { get; set; } = "#242A33";
+
+    /// <summary>雾面浓度：越低越透（能看见桌面），0.62 兼顾对比度与通透感。</summary>
+    public double AcrylicOpacity { get; set; } = 0.62;
 
     /// <summary>毛玻璃之上的面板底色（十六进制 #RRGGBB）。</summary>
-    public string Background { get; set; } = "#000000";
+    public string Background { get; set; } = "#0B0F14";
 
     /// <summary>底色不透明度：0=完全透明（只剩毛玻璃），1=纯色不透明。</summary>
-    public double BackgroundOpacity { get; set; } = 0.30;
+    public double BackgroundOpacity { get; set; } = 0.18;
 
     public string GridLineColor { get; set; } = "#FFFFFF";
 

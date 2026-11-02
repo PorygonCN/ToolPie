@@ -45,11 +45,13 @@ public sealed class CanvasEditor : UserControl
         PreviewScale = previewScale;
         _widgets = canvas.Widgets;
 
+        // 预览直接用面板的真实配色，所见即所得；
+        // 预览本身没有毛玻璃可透，过淡会看不清，所以给浓度兜一个下限。
         Content = new Border
         {
             Child = _stage,
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(30, 255, 255, 255)),
-            BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(60, 255, 255, 255)),
+            Background = UiColor.Brush(_cfg.Overlay.Background, Math.Max(_cfg.Overlay.BackgroundOpacity, 0.25)),
+            BorderBrush = UiColor.Brush(_cfg.Overlay.GridLineColor, Math.Max(_cfg.Overlay.GridLineOpacity, 0.35)),
             BorderThickness = new Thickness(1),
         };
 
@@ -87,7 +89,7 @@ public sealed class CanvasEditor : UserControl
             _stage.Children.Add(new Line
             {
                 X1 = m.Left(i), Y1 = m.Top(0), X2 = m.Left(i), Y2 = m.Top(m.Rows),
-                Stroke = new SolidColorBrush(Windows.UI.Color.FromArgb(18, 255, 255, 255)),
+                Stroke = UiColor.Brush(_cfg.Overlay.GridLineColor, Math.Max(_cfg.Overlay.GridLineOpacity, 0.18)),
             });
         }
 
@@ -96,7 +98,7 @@ public sealed class CanvasEditor : UserControl
             _stage.Children.Add(new Line
             {
                 X1 = m.Left(0), Y1 = m.Top(j), X2 = m.Left(m.Columns), Y2 = m.Top(j),
-                Stroke = new SolidColorBrush(Windows.UI.Color.FromArgb(18, 255, 255, 255)),
+                Stroke = UiColor.Brush(_cfg.Overlay.GridLineColor, Math.Max(_cfg.Overlay.GridLineOpacity, 0.18)),
             });
         }
     }
@@ -123,13 +125,14 @@ public sealed class CanvasEditor : UserControl
             CornerRadius = new CornerRadius(3),
         };
 
+        // 框体用程序框的真实配色（下限保证编辑时可辨识），缩放手柄仍用高亮白保持可操作感
         var visual = new Border
         {
             Child = new Grid { Children = { label, grip } },
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(40, 90, 160, 255)),
-            BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(120, 140, 200, 255)),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(4),
+            Background = UiColor.Brush(_cfg.Widget.Background, Math.Max(_cfg.Widget.BackgroundOpacity, 0.14)),
+            BorderBrush = UiColor.Brush(_cfg.Widget.BorderColor, Math.Max(_cfg.Widget.BorderOpacity, 0.40)),
+            BorderThickness = new Thickness(Math.Max(1, _cfg.Widget.BorderThickness)),
+            CornerRadius = new CornerRadius(_cfg.Widget.CornerRadius),
         };
 
         Canvas.SetLeft(visual, m.Left(w.Col));
