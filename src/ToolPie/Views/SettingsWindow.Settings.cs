@@ -20,6 +20,10 @@ public sealed partial class SettingsWindow
     private NumberBox _hoverScaleBox = null!;
     private NumberBox _animMsBox = null!;
     private NumberBox _glowThicknessBox = null!;
+    private NumberBox _boxMarginBox = null!;
+    private NumberBox _boxPaddingBox = null!;
+    private NumberBox _cellSpacingBox = null!;
+    private NumberBox _labelRatioBox = null!;
     private readonly List<(CheckBox Box, Action<bool> Setter)> _toggles = new();
 
     private UIElement BuildSettingsTab()
@@ -27,6 +31,9 @@ public sealed partial class SettingsWindow
         var panel = new ScrollViewer { Margin = new Thickness(12) };
         var stack = new StackPanel { Spacing = 8 };
         panel.Content = stack;
+
+        var o = _cfg.Window.Overlay;
+        var w = _cfg.Window.Widget;
 
         // --- 热键 ---
         stack.Children.Add(Section("热键"));
@@ -42,9 +49,14 @@ public sealed partial class SettingsWindow
         stack.Children.Add(Row("网格列数", _columnsBox));
         stack.Children.Add(Row("格子最小边长", _cellMinBox));
 
+        _boxMarginBox = new NumberBox { Value = w.BoxMargin, Minimum = 0, Maximum = 40, SmallChange = 1 };
+        _boxPaddingBox = new NumberBox { Value = w.BoxPadding, Minimum = 0, Maximum = 40, SmallChange = 1 };
+        _cellSpacingBox = new NumberBox { Value = w.CellSpacing, Minimum = 0, Maximum = 40, SmallChange = 1 };
+        stack.Children.Add(Row("组件框外边距（框与框之间）", _boxMarginBox));
+        stack.Children.Add(Row("组件框内边距（边框到子格）", _boxPaddingBox));
+        stack.Children.Add(Row("子组件间隔", _cellSpacingBox));
+
         // --- 外观 ---
-        var o = _cfg.Window.Overlay;
-        var w = _cfg.Window.Widget;
 
         stack.Children.Add(Section("外观：面板"));
         stack.Children.Add(Check("启用毛玻璃（Acrylic）", o.Acrylic, v => o.Acrylic = v));
@@ -77,6 +89,11 @@ public sealed partial class SettingsWindow
 
         stack.Children.Add(Section("外观：内部程序"));
         stack.Children.Add(Check("内部程序显示边框", w.CellShowBorder, v => w.CellShowBorder = v));
+        stack.Children.Add(Check("显示应用名称（关闭则图标占满整格）", w.CellShowLabel, v => w.CellShowLabel = v));
+        stack.Children.Add(Check("悬停显示完整名称", w.CellHoverTooltip, v => w.CellHoverTooltip = v));
+
+        _labelRatioBox = new NumberBox { Value = w.CellLabelHeightRatio, Minimum = 0.1, Maximum = 0.45, SmallChange = 0.01 };
+        stack.Children.Add(Row("名称区高度比例（占格子高度）", _labelRatioBox));
         stack.Children.Add(ColorRow("内部程序边框 / 浓度", () => w.CellBorderColor, v => w.CellBorderColor = v,
             () => w.CellBorderOpacity, v => w.CellBorderOpacity = v));
         stack.Children.Add(ColorRow("内部程序底色 / 浓度", () => w.CellBackground, v => w.CellBackground = v,
@@ -215,6 +232,10 @@ public sealed partial class SettingsWindow
         _cfg.Window.Widget.CornerRadius = (int)_cornerRadiusBox.Value;
         _cfg.Window.Widget.HoverScale = _hoverScaleBox.Value;
         _cfg.Window.Widget.GlowThickness = _glowThicknessBox.Value;
+        _cfg.Window.Widget.BoxMargin = _boxMarginBox.Value;
+        _cfg.Window.Widget.BoxPadding = _boxPaddingBox.Value;
+        _cfg.Window.Widget.CellSpacing = _cellSpacingBox.Value;
+        _cfg.Window.Widget.CellLabelHeightRatio = _labelRatioBox.Value;
         _cfg.Window.Overlay.AnimationMs = (int)_animMsBox.Value;
 
         foreach (var (box, setter) in _toggles)

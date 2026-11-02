@@ -79,6 +79,26 @@ public sealed class WidgetStyleConfig
     public string CellBackground { get; set; } = "#FFFFFF";
     public double CellBackgroundOpacity { get; set; } = 0.11;
 
+    // ---- 内部程序：名称 ----
+    /// <summary>是否在图标下方显示应用名称；关闭则图标占满整格。</summary>
+    public bool CellShowLabel { get; set; } = true;
+
+    /// <summary>名称区高度 = 单格高度 × 该比例（固定比例，随格子缩放）。</summary>
+    public double CellLabelHeightRatio { get; set; } = 0.24;
+
+    /// <summary>悬停时用提示浮层补全被省略的名称。</summary>
+    public bool CellHoverTooltip { get; set; } = true;
+
+    // ---- 布局边距 ----
+    /// <summary>程序框外边距：相邻框之间留出的空隙（每侧取一半）。</summary>
+    public double BoxMargin { get; set; } = 6;
+
+    /// <summary>程序框内边距：边框到内部应用格的距离。</summary>
+    public double BoxPadding { get; set; } = 6;
+
+    /// <summary>内部应用格之间的间隔。</summary>
+    public double CellSpacing { get; set; } = 6;
+
     // ---- 悬停（hover）----
     public bool HoverAnimation { get; set; } = true;
     public double HoverScale { get; set; } = 1.04;

@@ -65,13 +65,16 @@ public sealed class CanvasHost : UserControl
             var apps = ResolveApps(w);
             var widget = new LauncherWidget(w, apps, m.CellSize, _cfg, () => CloseRequested?.Invoke());
 
-            Canvas.SetLeft(widget, m.Left(w.Col));
-            Canvas.SetTop(widget, m.Top(w.Row));
-            widget.Width = m.Width(w.ColSpan);
-            widget.Height = m.Height(w.RowSpan);
+            // 外边距：每侧缩进一半，相邻框之间的视觉间距正好等于 BoxMargin
+            var inset = Math.Max(0, _cfg.Widget.BoxMargin) / 2;
+
+            Canvas.SetLeft(widget, m.Left(w.Col) + inset);
+            Canvas.SetTop(widget, m.Top(w.Row) + inset);
+            widget.Width = Math.Max(1, m.Width(w.ColSpan) - inset * 2);
+            widget.Height = Math.Max(1, m.Height(w.RowSpan) - inset * 2);
             _stage.Children.Add(widget);
 
-            Log.Write($"placed widget '{w.Id}' {w.ColSpan}x{w.RowSpan} at ({m.Left(w.Col):0.},{m.Top(w.Row):0.}) apps={apps.Count}");
+            Log.Write($"placed widget '{w.Id}' {w.ColSpan}x{w.RowSpan} at ({m.Left(w.Col) + inset:0.},{m.Top(w.Row) + inset:0.}) size={widget.Width:0.}x{widget.Height:0.} apps={apps.Count}");
         }
     }
 

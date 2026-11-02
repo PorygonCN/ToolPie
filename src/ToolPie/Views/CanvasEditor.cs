@@ -135,10 +135,12 @@ public sealed class CanvasEditor : UserControl
             CornerRadius = new CornerRadius(_cfg.Widget.CornerRadius),
         };
 
-        Canvas.SetLeft(visual, m.Left(w.Col));
-        Canvas.SetTop(visual, m.Top(w.Row));
-        visual.Width = m.Width(w.ColSpan);
-        visual.Height = m.Height(w.RowSpan);
+        // 预览按真实比例缩进外边距，保证「框之间留多少空」所见即所得
+        var inset = Math.Max(0, _cfg.Widget.BoxMargin) * PreviewScale / 2;
+        Canvas.SetLeft(visual, m.Left(w.Col) + inset);
+        Canvas.SetTop(visual, m.Top(w.Row) + inset);
+        visual.Width = Math.Max(1, m.Width(w.ColSpan) - inset * 2);
+        visual.Height = Math.Max(1, m.Height(w.RowSpan) - inset * 2);
 
         var handle = new Handle { Widget = w, Visual = visual, Label = label };
 
@@ -243,10 +245,11 @@ public sealed class CanvasEditor : UserControl
         handle.Widget.ColSpan = spanX;
         handle.Widget.RowSpan = spanY;
 
-        Canvas.SetLeft(handle.Visual, m.Left(col));
-        Canvas.SetTop(handle.Visual, m.Top(row));
-        handle.Visual.Width = m.Width(spanX);
-        handle.Visual.Height = m.Height(spanY);
+        var inset = Math.Max(0, _cfg.Widget.BoxMargin) * PreviewScale / 2;
+        Canvas.SetLeft(handle.Visual, m.Left(col) + inset);
+        Canvas.SetTop(handle.Visual, m.Top(row) + inset);
+        handle.Visual.Width = Math.Max(1, m.Width(spanX) - inset * 2);
+        handle.Visual.Height = Math.Max(1, m.Height(spanY) - inset * 2);
         handle.Label.Text = WidgetText(handle.Widget);
 
         SomethingChanged?.Invoke();

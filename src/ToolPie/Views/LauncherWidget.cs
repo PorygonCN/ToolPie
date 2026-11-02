@@ -33,7 +33,12 @@ public sealed class LauncherWidget : UserControl
 
         Background = UiColor.Brush("#000000", 0);
 
-        var grid = new Grid();
+        var grid = new Grid
+        {
+            // 子格之间的间隔
+            ColumnSpacing = Math.Max(0, _s.CellSpacing),
+            RowSpacing = Math.Max(0, _s.CellSpacing),
+        };
         // 用星号均分：外框的边框厚度就不会把格子挤到框外
         for (var c = 0; c < cols; c++)
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -57,6 +62,8 @@ public sealed class LauncherWidget : UserControl
             BorderBrush = UiColor.Brush(_s.BorderColor, _s.BorderOpacity),
             BorderThickness = new Thickness(_s.ShowBorder ? _s.BorderThickness : 0),
             Background = UiColor.Brush(_s.Background, _s.BackgroundOpacity),
+            // 内边距：边框到内部应用格的距离
+            Padding = new Thickness(Math.Max(0, _s.BoxPadding)),
         };
 
         // 程序框整体悬停：幅度取一半，避免和内部格的放大叠加过头
@@ -93,37 +100,64 @@ public sealed class LauncherWidget : UserControl
 
     private FrameworkElement CreateCell(AppEntry app, double cellSize, BehaviorConfig behavior, Action closeOverlay)
     {
-        var iconSize = cellSize * 0.5;
-        var fontSize = Math.Clamp(cellSize * 0.12, 10, 15);
+        // 名称区高度按「单格高度 × 固定比例」算，格子大小变时同步缩放
+        var labelHeight = _s.CellShowLabel
+            ? Math.Clamp(cellSize * _s.CellLabelHeightRatio, 0, cellSize * 0.45)
+            : 0;
+        var fontSize = Math.Clamp(labelHeight * 0.62, 9, 14);
 
+        // 图标边长：先按「格子高度 - 名称区」估初值，真实尺寸在 SizeChanged 里按剩余高度校正
+        var initial = Math.Max(8, (cellSize - labelHeight) * 0.82);
         var image = new Image
         {
-            Width = iconSize,
-            Height = iconSize,
+            Width = initial,
+            Height = initial,
             Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
             Source = IconService.GetBitmap(app.Path) ?? null,
         };
 
-        var name = new TextBlock
+        var content = new Grid();
+        if (labelHeight > 0)
         {
-            Text = app.Name,
-            FontSize = fontSize,
-            Opacity = 0.85,
-            MaxWidth = cellSize * 0.8,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            TextAlignment = TextAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Foreground = UiColor.Brush("#FFFFFF", 0.9),
-        };
+            // 上：图标区（占满剩余高度）；下：固定比例高度的名称区
+            content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(labelHeight) });
 
-        var stack = new StackPanel
+            var name = new TextBlock
+            {
+                Text = app.Name,
+                FontSize = fontSize,
+                Opacity = 0.85,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = TextWrapping.NoWrap,
+                TextAlignment = TextAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = UiColor.Brush("#FFFFFF", 0.9),
+            };
+
+            Grid.SetRow(image, 0);
+            Grid.SetRow(name, 1);
+            content.Children.Add(image);
+            content.Children.Add(name);
+        }
+        else
         {
-            Orientation = Orientation.Vertical,
-            VerticalAlignment = VerticalAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center,
+            // 不显示名称：图标独占整格
+            content.Children.Add(image);
+        }
+
+        // 按真实可用区域校正图标尺寸：取「宽度」与「剩余高度」的较小者，居中显示
+        content.SizeChanged += (_, e) =>
+        {
+            var availH = Math.Max(0, e.NewSize.Height - labelHeight);
+            var side = Math.Min(e.NewSize.Width, availH) * 0.88;
+            if (side < 4) return;
+            image.Width = side;
+            image.Height = side;
         };
-        stack.Children.Add(image);
-        stack.Children.Add(name);
 
         var flat = UiColor.Brush(_s.CellBackground, _s.CellBackgroundOpacity);
         var flatBorder = UiColor.Brush(_s.CellBorderColor, _s.CellBorderOpacity);
@@ -132,15 +166,19 @@ public sealed class LauncherWidget : UserControl
 
         var button = new Button
         {
-            Content = stack,
+            Content = content,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
-            Padding = new Thickness(4),
+            Padding = new Thickness(2),
             Background = flat,
             BorderBrush = flatBorder,
             BorderThickness = new Thickness(_s.CellShowBorder ? _s.BorderThickness : 0),
             CornerRadius = new CornerRadius(_s.CornerRadius),
         };
+
+        // 名称被省略（或干脆不显示）时，悬停用浮层补全
+        if (_s.CellHoverTooltip)
+            ToolTipService.SetToolTip(button, app.Name);
 
         // 同时改主题资源键：让系统自带的 hover 过渡也用我们的颜色，
         // 否则控件模板的视觉状态动画会盖掉直接赋值。
