@@ -37,12 +37,23 @@ public sealed partial class SettingsWindow
         var remove = new Button { Content = "移除选中" };
         var tip = new TextBlock
         {
-            Text = "添加/移除即时生效，右下角「保存」时写入 apps.json",
+            Text = "添加/移除即时生效，右下角「保存」时写入 toolpie.json",
             Opacity = 0.7,
             TextWrapping = TextWrapping.Wrap,
         };
 
-        add.Click += async (_, _) => await PickAndAddAppAsync();
+        add.Click += async (_, _) =>
+        {
+            try
+            {
+                await PickAndAddAppAsync();
+            }
+            catch (Exception ex)
+            {
+                Log.Write("pick app failed: " + ex);
+                SetStatus("选择文件失败：" + ex.Message);
+            }
+        };
         remove.Click += (_, _) =>
         {
             if (_appList.SelectedItem is AppEntry entry)
@@ -94,6 +105,19 @@ public sealed partial class SettingsWindow
     }
 
     private async void OnAppsDrop(object sender, Microsoft.UI.Xaml.DragEventArgs e)
+    {
+        try
+        {
+            await DropAppsAsync(e);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("app drop failed: " + ex);
+            SetStatus("拖入失败：" + ex.Message);
+        }
+    }
+
+    private async Task DropAppsAsync(Microsoft.UI.Xaml.DragEventArgs e)
     {
         var added = 0;
         if (e.DataView.Contains("FileDrop"))

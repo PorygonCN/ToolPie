@@ -21,10 +21,17 @@
     <AssemblyName>ToolPie</AssemblyName>
     <IsPackable>false</IsPackable>
     <SelfContained>true</SelfContained>
+    <!-- 应用图标：嵌入 exe 资源（文件管理器/任务栏） -->
+    <ApplicationIcon>icons\app.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\ToolPie.Core\ToolPie.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 运行时使用的图标（托盘/窗口）：随输出目录复制 -->
+    <None Include="icons\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

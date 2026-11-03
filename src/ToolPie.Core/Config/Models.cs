@@ -160,6 +160,14 @@ public sealed class ConfigSection
     public bool KeepBackup { get; set; } = true;
 }
 
+/// <summary>三合一配置根：窗口/样式/行为 + 应用库 + 画布布局，全部落在单个 toolpie.json。</summary>
+public sealed class ToolPieConfig
+{
+    public WindowConfig Window { get; set; } = new();
+    public AppsConfig Apps { get; set; } = new();
+    public CanvasFile Canvas { get; set; } = new();
+}
+
 public sealed class WindowConfig
 {
     public HotkeyConfig Hotkey { get; set; } = new();

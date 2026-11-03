@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.UI.Composition.SystemBackdrops;
@@ -22,6 +23,7 @@ public sealed partial class OverlayWindow : Window
     private readonly OverlappedPresenter _presenter;
     private CanvasHost _canvas;
     private CanvasFile _canvasFile = new();
+    private AppsConfig _apps = new();
     private IntPtr _prevFocus = IntPtr.Zero;
     private bool _backdropApplied;
     private bool _exApplied;
@@ -38,12 +40,15 @@ public sealed partial class OverlayWindow : Window
         InitializeComponent();
 
         _config = config;
+        _apps = apps;
         _canvasFile = canvas;
         _hwnd = WindowNative.GetWindowHandle(this);
         var windowId = Win32Interop.GetWindowIdFromWindow(_hwnd);
         _appWindow = AppWindow.GetFromWindowId(windowId);
 
         _appWindow.IsShownInSwitchers = false;
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "icons", "app.ico");
+        if (File.Exists(iconPath)) _appWindow.SetIcon(iconPath);
         ExtendsContentIntoTitleBar = true;
         Root.RequestedTheme = ElementTheme.Dark;
 
@@ -66,7 +71,8 @@ public sealed partial class OverlayWindow : Window
     public void Reload(WindowConfig config, AppsConfig apps, CanvasFile canvas)
     {
         _config = config;
-        _canvasFile = canvas;   // 热重载后拖拽/排序要写这份新文件
+        _apps = apps;           // 热重载后拖拽/排序要写这份新文件（连同应用库一起落盘）
+        _canvasFile = canvas;
         Root.Children.Remove(_canvas);
         _canvas = new CanvasHost(config, apps, canvas.Widgets, PersistCanvas);
         _canvas.CloseRequested += () => Hide();
@@ -80,8 +86,7 @@ public sealed partial class OverlayWindow : Window
     private void PersistCanvas()
     {
         ConfigWatcher.SuppressNext = true;
-        ConfigService.WriteAtomic(ConfigService.CanvasFile, _canvasFile,
-            "// 画布布局：位置与尺寸一律以「格子数」表达");
+        ConfigService.SaveAll(_config, _apps, _canvasFile);
         Log.Write("overlay layout persisted");
     }
 

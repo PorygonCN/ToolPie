@@ -1,4 +1,6 @@
 using System;
+using System.Diagnostics;
+using System.IO;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -23,7 +25,6 @@ public sealed partial class SettingsWindow : Window
 
     private readonly UIElement _layoutPage;
     private readonly UIElement _appsPage;
-    private readonly UIElement _jsonPage;
     private readonly UIElement _settingsPage;
     private ContentControl _contentHost = null!;
 
@@ -34,15 +35,16 @@ public sealed partial class SettingsWindow : Window
     {
         _cfg = cfg;
         Title = "ToolPie 设置";
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "icons", "app.ico");
+        if (File.Exists(iconPath)) AppWindow.SetIcon(iconPath);
         _hwnd = WindowNative.GetWindowHandle(this);
 
         _editor = new CanvasEditor(_cfg.Window, _cfg.Apps, _cfg.Canvas, PreviewScale);
         _editor.SomethingChanged += () => SetStatus("布局已改动（尚未保存）");
 
-        // 四个页面只构建一次，切换菜单时换 Content，保留各自的编辑状态
+        // 三个页面只构建一次，切换菜单时换 Content，保留各自的编辑状态
         _layoutPage = BuildLayoutTab();
         _appsPage = BuildAppsTab();
-        _jsonPage = BuildJsonTab();
         _settingsPage = BuildSettingsTab();
 
         _contentHost = new ContentControl { Content = _layoutPage };
@@ -52,7 +54,7 @@ public sealed partial class SettingsWindow : Window
         {
             Width = 180,
             Background = null,
-            ItemsSource = new[] { "布局", "应用", "JSON", "设置" },
+            ItemsSource = new[] { "布局", "应用", "设置" },
             SelectedIndex = 0,
         };
         menu.SelectionChanged += (_, e) =>
@@ -61,7 +63,6 @@ public sealed partial class SettingsWindow : Window
             {
                 0 => _layoutPage,
                 1 => _appsPage,
-                2 => _jsonPage,
                 _ => _settingsPage,
             };
         };
@@ -122,11 +123,18 @@ public sealed partial class SettingsWindow : Window
         actions.Children.Add(cancel);
         actions.Children.Add(save);
 
+        // 操作栏最左侧：打开配置文件（三合一 toolpie.json）
+        var openJson = new Button { Content = "打开 JSON", Margin = new Thickness(0, 0, 14, 0) };
+        openJson.Click += (_, _) => OpenJsonFile();
+
         var footerBar = new Grid();
+        footerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         footerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(_status, 0);
-        Grid.SetColumn(actions, 1);
+        Grid.SetColumn(openJson, 0);
+        Grid.SetColumn(_status, 1);
+        Grid.SetColumn(actions, 2);
+        footerBar.Children.Add(openJson);
         footerBar.Children.Add(_status);
         footerBar.Children.Add(actions);
 
@@ -156,21 +164,47 @@ public sealed partial class SettingsWindow : Window
         Activate();
     }
 
-    /// <summary>右下角「保存」：设置页控件 + 应用库 + 画布布局全部写入对应 json。</summary>
+    /// <summary>右下角「保存」：设置页控件 + 应用库 + 画布布局全部写入单个 toolpie.json。</summary>
     private void SaveAll()
     {
         try
         {
-            SaveWindowConfig();                                            // 收集设置页控件 → window.json
-            ConfigService.WriteAtomic(ConfigService.AppsFile, _cfg.Apps,
-                "// 应用库：path 支持 .exe 或 .lnk；icon 留空则自动提取");   // apps.json
-            SaveCanvas();                                                  // canvas.json（含占格/容量校验）
-            SetStatus("全部设置已保存：window.json / apps.json / canvas.json");
+            SaveWindowConfig();                                                     // 收集设置页控件 → 内存
+            ConfigService.SaveAll(_cfg.Window, _cfg.Apps, _cfg.Canvas);             // 三合一落盘
+            var issues = LayoutValidator.Validate(_cfg.Canvas.Widgets, _cfg.Window.Widget, _cfg.Apps);
+            if (issues.Count == 0)
+            {
+                SetStatus("全部设置已保存到 toolpie.json（正在显示的面板即时刷新）");
+            }
+            else
+            {
+                var note = string.Join("；", issues);
+                Log.Write("layout check: " + note);
+                SetStatus($"全部设置已保存，但有 {issues.Count} 处不匹配：" + note);
+            }
+            ConfigSaved?.Invoke();
         }
         catch (Exception ex)
         {
             Log.Write("save all failed: " + ex);
             SetStatus("保存失败：" + ex.Message);
+        }
+    }
+
+    /// <summary>用系统默认编辑器打开配置文件（不存在则先落盘默认值）。</summary>
+    private void OpenJsonFile()
+    {
+        try
+        {
+            if (!File.Exists(ConfigService.ConfigFile))
+                ConfigService.SaveAll(_cfg.Window, _cfg.Apps, _cfg.Canvas);
+            Process.Start(new ProcessStartInfo(ConfigService.ConfigFile) { UseShellExecute = true });
+            SetStatus("已用默认程序打开 toolpie.json");
+        }
+        catch (Exception ex)
+        {
+            Log.Write("open json failed: " + ex.Message);
+            SetStatus("打开 JSON 失败：" + ex.Message);
         }
     }
 
@@ -223,26 +257,7 @@ public sealed partial class SettingsWindow : Window
         return grid;
     }
 
-    private void SaveCanvas()
-    {
-        ConfigService.WriteAtomic(ConfigService.CanvasFile, _cfg.Canvas,
-            "// 画布布局：位置与尺寸一律以「格子数」表达");
-
-        // 保存时顺带体检：组件格大小与框的占格是否匹配、应用是否放得下
-        var issues = LayoutValidator.Validate(_cfg.Canvas.Widgets, _cfg.Window.Widget, _cfg.Apps);
-        if (issues.Count == 0)
-        {
-            SetStatus("布局已保存到 canvas.json（组件尺寸与占格匹配）");
-        }
-        else
-        {
-            var note = string.Join("；", issues);
-            Log.Write("layout check: " + note);
-            SetStatus($"布局已保存，但有 {issues.Count} 处不匹配：{note}");
-        }
-
-        ConfigSaved?.Invoke();
-    }
+    
 
     private void SetStatus(string text) => _status.Text = text;
 }

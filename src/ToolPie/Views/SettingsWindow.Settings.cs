@@ -136,7 +136,7 @@ public sealed partial class SettingsWindow
 
         var tip = new TextBlock
         {
-            Text = "改动即时写入内存，在右下角「保存」时落到 window.json",
+            Text = "改动即时写入内存，在右下角「保存」时落到 toolpie.json",
             Margin = new Thickness(0, 14, 0, 0),
             Opacity = 0.7,
         };
@@ -259,11 +259,8 @@ public sealed partial class SettingsWindow
         foreach (var (box, setter) in _toggles)
             setter(box.IsChecked ?? false);
 
-        ConfigService.WriteAtomic(ConfigService.WindowFile, _cfg.Window,
-            "// ToolPie 窗口与交互配置（支持 // 注释，保存后自动生效）");
-
-        SetStatus("设置已保存到 window.json（热键需重新注册，见下方说明）");
-        ConfigSaved?.Invoke();
+        // 落盘统一由「保存」→ ConfigService.SaveAll 写入 toolpie.json
+        SetStatus("设置已收集，点击右下角「保存」写入 toolpie.json");
     }
 
     private string _HotkeyText() => _hotkeyBox.Text;

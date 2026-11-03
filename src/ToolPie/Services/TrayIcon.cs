@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
 using ToolPie.Native;
 using static ToolPie.Native.Win32;
@@ -25,8 +26,18 @@ public sealed class TrayIcon : IDisposable
         _msgWindow.TrayMouseEvent += OnTrayMouse;
         _msgWindow.MenuItemClicked += id => MenuItemClicked?.Invoke(id);
 
-        _icon = LoadIcon(IntPtr.Zero, new IntPtr(32512)); // IDI_APPLICATION
+        _icon = LoadAppIcon();
         Add();
+    }
+
+    /// <summary>加载应用图标（icons/app.ico），失败回退系统默认应用图标。</summary>
+    private static IntPtr LoadAppIcon()
+    {
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "icons", "app.ico");
+        var icon = File.Exists(iconPath)
+            ? LoadImage(IntPtr.Zero, iconPath, IMAGE_ICON, 0, 0, LR_LOADFROMFILE)
+            : IntPtr.Zero;
+        return icon != IntPtr.Zero ? icon : LoadIcon(IntPtr.Zero, new IntPtr(32512)); // IDI_APPLICATION
     }
 
     private void Add()

@@ -273,6 +273,12 @@ public static class Win32
     [DllImport("user32.dll")]
     public static extern IntPtr LoadIcon(IntPtr hInstance, IntPtr lpIconName);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern IntPtr LoadImage(IntPtr hInst, string lpszName, uint type, int cx, int cy, uint fuLoad);
+
+    public const int IMAGE_ICON = 1;
+    public const uint LR_LOADFROMFILE = 0x00000010;
+
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool DestroyIcon(IntPtr hIcon);
