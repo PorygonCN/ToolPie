@@ -93,8 +93,14 @@ public sealed partial class SettingsWindow
         return wrapper;
     }
 
+    /// <summary>刷新列表。可在任意线程调用（非 UI 线程自动排回 UI 线程执行）。</summary>
     private void RefreshAppList()
     {
+        if (_uiQueue != null && !_uiQueue.HasThreadAccess)
+        {
+            _uiQueue.TryEnqueue(RefreshAppList);
+            return;
+        }
         _appList.ItemsSource = null;
         _appList.ItemsSource = _cfg.Apps.Apps;
     }

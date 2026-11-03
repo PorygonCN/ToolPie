@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using Microsoft.UI;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -22,6 +23,7 @@ public sealed partial class SettingsWindow : Window
     private readonly CanvasEditor _editor;
     private readonly TextBlock _status = new() { Margin = new Thickness(12, 6, 12, 10) };
     private readonly IntPtr _hwnd;
+    private readonly DispatcherQueue _uiQueue;
 
     private readonly UIElement _layoutPage;
     private readonly UIElement _appsPage;
@@ -34,6 +36,7 @@ public sealed partial class SettingsWindow : Window
     public SettingsWindow(ConfigService cfg)
     {
         _cfg = cfg;
+        _uiQueue = DispatcherQueue.GetForCurrentThread();
         Title = "ToolPie 设置";
         var iconPath = Path.Combine(AppContext.BaseDirectory, "icons", "app.ico");
         if (File.Exists(iconPath)) AppWindow.SetIcon(iconPath);
@@ -259,5 +262,17 @@ public sealed partial class SettingsWindow : Window
 
     
 
-    private void SetStatus(string text) => _status.Text = text;
+    /// <summary>
+    /// 状态栏提示。非 UI 线程调用（如 FileOpenPicker 的 await 完成回调）会自动排回 UI 线程，
+    /// 避免 RPC_E_WRONG_THREAD(0x8001010E) 闪退。
+    /// </summary>
+    private void SetStatus(string text)
+    {
+        if (_uiQueue != null && !_uiQueue.HasThreadAccess)
+        {
+            _uiQueue.TryEnqueue(() => SetStatus(text));
+            return;
+        }
+        _status.Text = text;
+    }
 }
