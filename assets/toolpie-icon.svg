@@ -6,8 +6,8 @@
     </mask>
   </defs>
   <g mask="url(#cut)">
-    <!-- 浅色圆角底 -->
-    <rect x="20" y="20" width="216" height="216" rx="52" fill="#F3F5F8"/>
+    <!-- 浅色圆角底：外边缘加同色描边，隔离深色背景 -->
+    <rect x="20" y="20" width="216" height="216" rx="52" fill="#F3F5F8" stroke="#F3F5F8" stroke-width="4"/>
     <!-- 主磁贴：青蓝，左上大块 r24 -->
     <rect x="44" y="44" width="104" height="104" rx="24" fill="#1AA7F0"/>
     <!-- 右上小块：深蓝层次 -->
