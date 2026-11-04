@@ -236,14 +236,19 @@ public sealed partial class SettingsWindow : Window
         {
             FontSize = 10,
             Foreground = UiColor.Brush("#FFFFFF", 0.85),
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(170, 0, 0, 0)),
             Padding = new Thickness(6, 3, 6, 3),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        var diagHost = new Border
+        {
+            Child = _previewDiag,
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(170, 0, 0, 0)),
+            CornerRadius = new CornerRadius(4),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, 8, 8, 0),
-            TextTrimming = TextTrimming.CharacterEllipsis,
         };
-        _screenFill.Children.Add(_previewDiag);
+        _screenFill.Children.Add(diagHost);
 
         var previewHint = new TextBlock
         {
