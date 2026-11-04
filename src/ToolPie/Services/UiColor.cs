@@ -50,7 +50,15 @@ public static class UiColor
     public static Microsoft.UI.Xaml.Media.SolidColorBrush Brush(string? hex, double opacity)
         => new(Parse(hex, opacity));
 
-    private static int Hex(char c)
+    // ==================== 主题（深色 / 浅色 / 跟随系统）====================
+
+    /// <summary>主题即浅色（light）；dark / system 都按深色渲染（跟随系统在 Windows 深色下是深色）。</summary>
+    public static bool IsLight(string theme) => theme == "light";
+
+    /// <summary>overlay 面板/程序框在浅色主题下的文字颜色，保证浅底上可读。</summary>
+    public static Windows.UI.Color LabelText(string theme, double opacity)
+        => Parse(IsLight(theme) ? "#1A1D21" : "#FFFFFF", opacity);
+}
     {
         var v = Uri.FromHex(c);
         return v;

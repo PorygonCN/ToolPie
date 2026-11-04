@@ -50,14 +50,9 @@ public sealed partial class OverlayWindow : Window
         var iconPath = Path.Combine(AppContext.BaseDirectory, "icons", "app.ico");
         if (File.Exists(iconPath)) _appWindow.SetIcon(iconPath);
         ExtendsContentIntoTitleBar = true;
-        Root.RequestedTheme = ElementTheme.Dark;
 
-        _presenter = OverlappedPresenter.Create();
-        _presenter.IsResizable = false;
-        _presenter.IsMinimizable = false;
-        _presenter.IsMaximizable = false;
-        _presenter.SetBorderAndTitleBar(false, false);
-        _appWindow.SetPresenter(_presenter);
+        ApplyTheme();
+        ApplyPresenter();
 
         // 毛玻璃不在构造期挂：DesktopAcrylicBackdrop 首次生效时 DWM 才建合成资源，
         // 会把首次唤出拖到秒级。改为窗口先显示、随后再挂（见 EnsureBackdrop）。
@@ -70,9 +65,12 @@ public sealed partial class OverlayWindow : Window
     /// <summary>配置热加载后重建画布（沿用同一窗口）。</summary>
     public void Reload(WindowConfig config, AppsConfig apps, CanvasFile canvas)
     {
+        var modeChanged = _config.WindowMode != config.WindowMode;
         _config = config;
         _apps = apps;           // 热重载后拖拽/排序要写这份新文件（连同应用库一起落盘）
         _canvasFile = canvas;
+        ApplyTheme();
+        if (modeChanged) ApplyPresenter();
         Root.Children.Remove(_canvas);
         _canvas = new CanvasHost(config, apps, canvas.Widgets, PersistCanvas);
         _canvas.CloseRequested += () => Hide();
@@ -80,6 +78,44 @@ public sealed partial class OverlayWindow : Window
         EnsureBackdrop();
         if (_appWindow.IsVisible) ApplyFrame();
         Log.Write("overlay reloaded from config");
+    }
+
+    /// <summary>把配置里的主题（dark/light/system）落到窗口的 XAML 主题。</summary>
+    private void ApplyTheme()
+    {
+        Root.RequestedTheme = _config.Theme switch
+        {
+            "light" => ElementTheme.Light,
+            "system" => ElementTheme.Default,
+            _ => ElementTheme.Dark,
+        };
+    }
+
+    /// <summary>按窗口模式重建 presenter：
+    /// fullscreen = 无边框不可调铺满；borderless = 无边框浮窗（可调大小、空白处可拖动）；
+    /// windowed = 带系统标题栏的常规窗口（可调/可最大化）。</summary>
+    private void ApplyPresenter()
+    {
+        _presenter = _config.WindowMode switch
+        {
+            "borderless" => CreatePresenter(resizable: true, bordered: false),
+            "windowed" => CreatePresenter(resizable: true, bordered: true),
+            _ => CreatePresenter(resizable: false, bordered: false),
+        };
+        ExtendsContentIntoTitleBar = _config.WindowMode != "windowed";
+        _appWindow.SetPresenter(_presenter);
+        _rectApplied = false;   // 呈现器切换后位置尺寸需重新推
+        Log.Write($"window mode={_config.WindowMode}");
+    }
+
+    private static OverlappedPresenter CreatePresenter(bool resizable, bool bordered)
+    {
+        var p = OverlappedPresenter.Create();
+        p.IsResizable = resizable;
+        p.IsMaximizable = bordered;
+        p.IsMinimizable = resizable;
+        p.SetBorderAndTitleBar(bordered, bordered);
+        return p;
     }
 
     /// <summary>拖拽换位/排序后把内存中的最新布局写盘（跳过 watcher，避免无谓重建）。</summary>
@@ -157,10 +193,22 @@ public sealed partial class OverlayWindow : Window
 
     public void Hide(bool restoreFocus = true)
     {
+        SaveOverlayRectIfFloating();
         _appWindow.Hide();
         _rectApplied = false;   // 下次唤出重新推一遍（Z 序与位置都可能已失效）
         if (restoreFocus && _prevFocus != IntPtr.Zero)
             SetForegroundWindow(_prevFocus);
+    }
+
+    /// <summary>浮窗模式下收敛窗口矩形到 UiStateStore，下次唤出原样恢复。</summary>
+    private void SaveOverlayRectIfFloating()
+    {
+        if (_config.WindowMode == "fullscreen") return;
+        if (!_appWindow.IsVisible) return;
+        GetWindowRect(_hwnd, out var r);
+        if (r.Width <= 0 || r.Height <= 0) return;
+        UiStateStore.OverlayRect = new[] { r.Left, r.Top, r.Width, r.Height };
+        UiStateStore.Save();
     }
 
     public void Toggle(bool restoreFocus = true)
@@ -174,6 +222,13 @@ public sealed partial class OverlayWindow : Window
     /// topmost 列表，与任务栏来回争 Z 序就是这么抖出来的（截图类遮罩只设一次，所以稳定）。</summary>
     private void ApplyFrame(bool force = false)
     {
+        // 非全屏模式（无边框浮窗/常规窗口）：按持久化的窗口矩形摆放，不铺满屏幕
+        if (_config.WindowMode != "fullscreen")
+        {
+            ApplyFloating(force);
+            return;
+        }
+
         var rect = GetMonitorRect(_hwnd, _config.Canvas.BoundsSource == "workArea");
         var exclusive = _config.Behavior.FullscreenMode == "exclusive";
 
@@ -215,6 +270,49 @@ public sealed partial class OverlayWindow : Window
                 rect.Width + frameX, rect.Height + frameY,
                 SWP_NOACTIVATE | SWP_FRAMECHANGED);
         }
+    }
+
+    /// <summary>浮窗模式（无边框/常规窗口）：恢复上次保存的窗口矩形，无记录则在工作区居中 72%；
+    /// 保持 TOPMOST + 工具窗样式。尺寸/位置在 Hide 时收敛到 UiStateStore，下次唤出原样恢复。</summary>
+    private void ApplyFloating(bool force)
+    {
+        var wantEx = WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
+        if (!_exApplied || _appliedEx != wantEx)
+        {
+            SetWindowLongPtrSafe(_hwnd, GWL_EXSTYLE, new nint(wantEx));
+            SetWindowLongPtrSafe(_hwnd, GWLP_HWNDPARENT, IntPtr.Zero);
+            _appliedEx = wantEx;
+            _exApplied = true;
+            force = true;
+        }
+
+        var r = ResolveFloatingRect();
+        var work = GetMonitorRect(_hwnd, true);
+        var w = Math.Clamp(r.Width, 260, Math.Max(260, work.Width));
+        var h = Math.Clamp(r.Height, 160, Math.Max(160, work.Height));
+        // 收进可用区域：保证窗口大部分可见，防止拖出屏后找不回
+        var x = Math.Clamp(r.Left, work.Left - w + 120, work.Right - 120);
+        var y = Math.Clamp(r.Top, work.Top - h + 60, work.Bottom - 60);
+        var rect = new RECT { Left = x, Top = y, Right = x + w, Bottom = y + h };
+
+        if (!force && _rectApplied && SameRect(_lastRect, rect)) return;
+        SetWindowPos(_hwnd, HWND_TOPMOST, rect.Left, rect.Top, rect.Width, rect.Height,
+            SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        _lastRect = rect;
+        _rectApplied = true;
+    }
+
+    private RECT ResolveFloatingRect()
+    {
+        if (UiStateStore.OverlayRect is { Length: 4 } a && a[2] >= 260 && a[3] >= 160)
+            return new RECT { Left = a[0], Top = a[1], Right = a[0] + a[2], Bottom = a[1] + a[3] };
+
+        var work = GetMonitorRect(_hwnd, true);
+        var w = (int)(work.Width * 0.72);
+        var h = (int)(work.Height * 0.72);
+        var x = work.Left + (work.Width - w) / 2;
+        var y = work.Top + (work.Height - h) / 2;
+        return new RECT { Left = x, Top = y, Right = x + w, Bottom = y + h };
     }
 
     private static bool SameRect(RECT a, RECT b)
@@ -259,6 +357,15 @@ public sealed partial class OverlayWindow : Window
 
     private void Root_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        // 无边框浮窗：没有标题栏可拖，空白处按下时交给系统 caption 拖动（移动整窗）
+        if (_config.WindowMode == "borderless")
+        {
+            if (FindParent<LauncherWidget>(e.OriginalSource as DependencyObject) != null) return;
+            ReleaseCapture();
+            SendMessage(_hwnd, WM_NCLBUTTONDOWN, new nint(HTCAPTION), IntPtr.Zero);
+            return;
+        }
+
         if (!_config.Behavior.CloseOnBlankClick) return;
 
         // 命中程序框内部（含按钮与框内空白）不算空白：那片区域要留给拖动/排序

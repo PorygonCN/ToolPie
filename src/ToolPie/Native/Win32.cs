@@ -93,6 +93,21 @@ public static class Win32
 
     public const int IDI_APPLICATION = 32512;
 
+    // ---- 无边框窗口拖动（WM_NCLBUTTONDOWN + HTCAPTION）----
+    public const uint WM_NCLBUTTONDOWN = 0x00A1;
+    public const int HTCAPTION = 2;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool ReleaseCapture();
+
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT
     {

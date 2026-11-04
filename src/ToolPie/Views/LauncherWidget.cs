@@ -22,7 +22,12 @@ public sealed class LauncherWidget : UserControl
     private const double DragThreshold = 10; // 手柄判定：按下移动超过它才不算长按
 
     private readonly WidgetStyleConfig _s;
+    private readonly string _theme;
     private readonly int _animMs;
+    private Brush _frameBorder = null!;        // 程序框常态画笔（主题感知，供拖拽松手恢复用）
+    private Brush _frameBg = null!;
+    private Brush _frameHoverBorder = null!;
+    private Brush _frameHoverBg = null!;
     private readonly int _spanX = 1;
     private readonly int _spanY = 1;
     private readonly WidgetInstance _widget;
@@ -60,6 +65,7 @@ public sealed class LauncherWidget : UserControl
         Action? onCellClick = null)
     {
         _s = cfg.Widget;
+        _theme = cfg.Theme;
         _animMs = Math.Clamp(cfg.Overlay.AnimationMs, 0, 1000);
         _widget = widget;
         _apps = apps;
@@ -105,13 +111,28 @@ public sealed class LauncherWidget : UserControl
             placed++;
         }
 
+        // 浅色主题下程序框用深色描边/低透黑底、亮底高亮，替代默认白边（浅底上白边不可读）
+        var light = UiColor.IsLight(_theme);
+        var frameBorder = light ? UiColor.Brush("#1A1F26", Math.Max(_s.BorderOpacity, 0.30))
+            : UiColor.Brush(_s.BorderColor, _s.BorderOpacity);
+        var frameBg = light ? UiColor.Brush("#101318", Math.Max(_s.BackgroundOpacity, 0.10))
+            : UiColor.Brush(_s.Background, _s.BackgroundOpacity);
+        var frameHoverBorder = light ? UiColor.Brush("#2E3A48", 0.95)
+            : UiColor.Brush(_s.HoverBorderColor, _s.HoverBorderOpacity * 0.6);
+        var frameHoverBg = light ? UiColor.Brush("#FFFFFF", Math.Max(_s.HoverBackgroundOpacity, 0.35))
+            : UiColor.Brush(_s.HoverBackground, _s.HoverBackgroundOpacity * 0.5);
+        _frameBorder = frameBorder;
+        _frameBg = frameBg;
+        _frameHoverBorder = frameHoverBorder;
+        _frameHoverBg = frameHoverBg;
+
         var frame = new Border
         {
             Child = _grid,
             CornerRadius = new CornerRadius(_s.CornerRadius),
-            BorderBrush = UiColor.Brush(_s.BorderColor, _s.BorderOpacity),
+            BorderBrush = frameBorder,
             BorderThickness = new Thickness(_s.ShowBorder ? _s.BorderThickness : 0),
-            Background = UiColor.Brush(_s.Background, _s.BackgroundOpacity),
+            Background = frameBg,
             // 内边距：边框到内部应用格的距离
             Padding = new Thickness(Math.Max(0, _s.BoxPadding)),
         };
@@ -121,14 +142,14 @@ public sealed class LauncherWidget : UserControl
         // 悬停只高亮，不浮动；浮动（缩放浮起）留给长按进入拖拽时
         frame.PointerEntered += (_, _) =>
         {
-            frame.BorderBrush = UiColor.Brush(_s.HoverBorderColor, _s.HoverBorderOpacity * 0.6);
-            frame.Background = UiColor.Brush(_s.HoverBackground, _s.HoverBackgroundOpacity * 0.5);
+            frame.BorderBrush = frameHoverBorder;
+            frame.Background = frameHoverBg;
         };
         frame.PointerExited += (_, _) =>
         {
             if (!_dragActive) AnimateScale(frame, 1);   // 拖拽中移出框不取消浮动
-            frame.BorderBrush = UiColor.Brush(_s.BorderColor, _s.BorderOpacity);
-            frame.Background = UiColor.Brush(_s.Background, _s.BackgroundOpacity);
+            frame.BorderBrush = frameBorder;
+            frame.Background = frameBg;
         };
 
         _root = BuildOuter(frame);
@@ -182,10 +203,8 @@ public sealed class LauncherWidget : UserControl
             // 拖拽中鼠标可能移出又移回，Exited/Entered 已随风乱记，松手时按真实悬停状态定色
             var p = e.GetCurrentPoint(_root).Position;
             var over = p.X >= 0 && p.Y >= 0 && p.X <= _root.ActualWidth && p.Y <= _root.ActualHeight;
-            _frame.Background = UiColor.Brush(over ? _s.HoverBackground : _s.Background,
-                over ? _s.HoverBackgroundOpacity * 0.5 : _s.BackgroundOpacity);
-            _frame.BorderBrush = UiColor.Brush(over ? _s.HoverBorderColor : _s.BorderColor,
-                over ? _s.HoverBorderOpacity * 0.6 : _s.BorderOpacity);
+            _frame.Background = over ? _frameHoverBg : _frameBg;
+            _frame.BorderBrush = over ? _frameHoverBorder : _frameBorder;
 
             MoveEnd?.Invoke(this);
             return;
@@ -253,7 +272,7 @@ public sealed class LauncherWidget : UserControl
                 TextAlignment = TextAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Center,
-                Foreground = UiColor.Brush("#FFFFFF", 0.9),
+                Foreground = UiColor.Brush(UiColor.IsLight(_theme) ? "#1A1D21" : "#FFFFFF", 0.9),
             };
 
             Grid.SetRow(image, 0);
@@ -287,10 +306,12 @@ public sealed class LauncherWidget : UserControl
             image.Height = side;
         };
 
-        var flat = UiColor.Brush(_s.CellBackground, _s.CellBackgroundOpacity);
-        var flatBorder = UiColor.Brush(_s.CellBorderColor, _s.CellBorderOpacity);
-        var hover = UiColor.Brush(_s.HoverBackground, _s.HoverBackgroundOpacity);
-        var hoverBorder = UiColor.Brush(_s.HoverBorderColor, _s.HoverBorderOpacity);
+        // 浅色主题：格子用白底深边，高亮用强调蓝，保证图标/名称可读
+        var light = UiColor.IsLight(_theme);
+        var flat = light ? UiColor.Brush("#FFFFFF", 0.92) : UiColor.Brush(_s.CellBackground, _s.CellBackgroundOpacity);
+        var flatBorder = light ? UiColor.Brush("#9AA1AA", 0.80) : UiColor.Brush(_s.CellBorderColor, _s.CellBorderOpacity);
+        var hover = light ? UiColor.Brush("#FFFFFF", 1.00) : UiColor.Brush(_s.HoverBackground, _s.HoverBackgroundOpacity);
+        var hoverBorder = light ? UiColor.Brush("#3B82F6", 1.00) : UiColor.Brush(_s.HoverBorderColor, _s.HoverBorderOpacity);
 
         var button = new Button
         {

@@ -68,6 +68,12 @@ public sealed partial class SettingsWindow
         {
             var stack = NewStack();
 
+            stack.Children.Add(Section("界面主题"));
+            stack.Children.Add(ChoiceBlock("界面主题（overlay 与设置窗口的明暗风格）",
+                new[] { "深色", "浅色", "跟随系统" },
+                _cfg.Window.Theme switch { "light" => 1, "system" => 2, _ => 0 },
+                i => { _cfg.Window.Theme = i switch { 1 => "light", 2 => "system", _ => "dark" }; ApplyThemePreview(); }));
+
             stack.Children.Add(Section("外观：面板"));
             stack.Children.Add(Check("启用毛玻璃（Acrylic）", o.Acrylic, v => o.Acrylic = v));
             stack.Children.Add(ColorRow("面板底色 / 浓度", () => o.Background, v => o.Background = v,
@@ -142,6 +148,12 @@ public sealed partial class SettingsWindow
         {
             var stack = NewStack();
 
+            stack.Children.Add(Section("覆盖层显示"));
+            stack.Children.Add(ChoiceBlock("overlay 呈现方式",
+                new[] { "全屏", "无边框窗口", "窗口" },
+                _cfg.Window.WindowMode switch { "borderless" => 1, "windowed" => 2, _ => 0 },
+                i => _cfg.Window.WindowMode = i switch { 1 => "borderless", 2 => "windowed", _ => "fullscreen" }));
+
             stack.Children.Add(Section("交互（全部可配置）"));
             stack.Children.Add(Check("点空白处关闭面板", _cfg.Window.Behavior.CloseOnBlankClick, v => _cfg.Window.Behavior.CloseOnBlankClick = v));
             stack.Children.Add(Check("按 Esc 关闭面板", _cfg.Window.Behavior.CloseOnEscape, v => _cfg.Window.Behavior.CloseOnEscape = v));
@@ -191,6 +203,37 @@ public sealed partial class SettingsWindow
         Grid.SetColumn(input, 1);
         grid.Children.Add(input);
         return grid;
+    }
+
+    /// <summary>单选设置块：文字说明 + RadioButtons，选中即回调索引（立即写配置）。</summary>
+    private UIElement ChoiceBlock(string label, string[] items, int selected, Action<int> setter)
+    {
+        var sp = new StackPanel { Spacing = 4 };
+        sp.Children.Add(new TextBlock { Text = label });
+        var rb = new RadioButtons
+        {
+            Items = new List<object>(items),
+            SelectedIndex = selected < 0 || selected >= items.Length ? 0 : selected,
+        };
+        rb.SelectionChanged += (_, _) =>
+        {
+            var i = rb.SelectedIndex;
+            if (i >= 0 && i < items.Length) setter(i);
+        };
+        sp.Children.Add(rb);
+        return sp;
+    }
+
+    /// <summary>主题选择立即预览：设置窗口自身切明暗（overlay 靠保存热加载生效）。</summary>
+    private void ApplyThemePreview()
+    {
+        if (Content is not FrameworkElement frame) return;
+        frame.RequestedTheme = _cfg.Window.Theme switch
+        {
+            "light" => ElementTheme.Light,
+            "system" => ElementTheme.Default,
+            _ => ElementTheme.Dark,
+        };
     }
 
     private UIElement Check(string label, bool current, Action<bool> setter)

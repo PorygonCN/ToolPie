@@ -233,13 +233,17 @@ public sealed class CanvasHost : UserControl
             .Cast<AppEntry>()
             .ToList();
 
-    /// <summary>底色画刷：开晕影时用径向渐变（中心透、四周渐深），否则平色。</summary>
+    /// <summary>底色画刷：开晕影时用径向渐变（中心透、四周渐深），否则平色。
+    /// 浅色主题用浅色预设底（深色配置色在浅色下无意义），并抬高不透明度保证可辨。</summary>
     private Brush BuildBackground()
     {
         var o = _cfg.Overlay;
+        var light = UiColor.IsLight(_cfg.Theme);
         // 编辑模式（设置窗口预览）下强制底色不透明度至少一个下限，浅色背景下也能看清格子
-        var opacity = Math.Max(o.BackgroundOpacity, _bgFloor);
-        var inner = UiColor.Parse(o.Background, opacity);
+        var opacity = light
+            ? Math.Max(0.55, Math.Max(o.BackgroundOpacity, _bgFloor))
+            : Math.Max(o.BackgroundOpacity, _bgFloor);
+        var inner = UiColor.Parse(light ? "#F3F4F6" : o.Background, opacity);
 
         if (!o.Vignette || o.VignetteStrength <= 0)
             return new SolidColorBrush(inner);
@@ -264,13 +268,18 @@ public sealed class CanvasHost : UserControl
 
     private void DrawGridLines(GridMetrics m)
     {
+        // 浅色主题下网格线用深色（默认白线在浅底上看不见），并抬高到可辨的不透明度
+        var light = UiColor.IsLight(_cfg.Theme);
+        var lineColor = light ? "#1A1F26" : _cfg.Overlay.GridLineColor;
+        var lineOpacity = light ? Math.Max(_cfg.Overlay.GridLineOpacity, 0.14) : _cfg.Overlay.GridLineOpacity;
+        var lineBrush = UiColor.Brush(lineColor, lineOpacity);
         var count = Math.Max(1, m.Columns);
         for (var i = 0; i <= count; i++)
         {
             var line = new Line
             {
                 X1 = m.Left(i),                 Y1 = m.Top(0), X2 = m.Left(i), Y2 = m.Top(m.Rows),
-                Stroke = UiColor.Brush(_cfg.Overlay.GridLineColor, _cfg.Overlay.GridLineOpacity),
+                Stroke = lineBrush,
                 StrokeThickness = 1,
             };
             _stage.Children.Add(line);
@@ -281,7 +290,7 @@ public sealed class CanvasHost : UserControl
             var line = new Line
             {
                 X1 = m.Left(0), Y1 = m.Top(j), X2 = m.Left(m.Columns), Y2 = m.Top(j),
-                Stroke = UiColor.Brush(_cfg.Overlay.GridLineColor, _cfg.Overlay.GridLineOpacity),
+                Stroke = lineBrush,
                 StrokeThickness = 1,
             };
             _stage.Children.Add(line);

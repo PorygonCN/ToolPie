@@ -177,6 +177,12 @@ public sealed class WindowConfig
     public BehaviorConfig Behavior { get; set; } = new();
     public ConfigSection Config { get; set; } = new();
     public bool StartWithWindows { get; set; } = true;
+
+    /// <summary>overlay 呈现方式：fullscreen = 全屏覆盖；borderless = 无边框浮窗；windowed = 带标题栏常规窗口。</summary>
+    public string WindowMode { get; set; } = "fullscreen";
+
+    /// <summary>界面主题：dark / light / system（跟随系统）。</summary>
+    public string Theme { get; set; } = "dark";
 }
 
 public sealed class AppEntry
