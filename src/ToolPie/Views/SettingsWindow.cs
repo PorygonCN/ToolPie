@@ -247,7 +247,7 @@ public sealed partial class SettingsWindow : Window
 
         var previewHint = new TextBlock
         {
-            Text = "层级边框：红=视口 · 绿=画布外框 · 黄=CanvasHost · 蓝=Canvas画布边界（2540×1440）。打开即 1:1 屏幕尺寸 · Ctrl+左键拖动浏览 · Ctrl+0 回到起点；拖 exe/快捷方式到程序框装入，点程序框编辑，长按图标排序。",
+            Text = "层级边框：红=视口（裁剪窗）· 绿=画布外框 · 黄=CanvasHost · 蓝=Canvas画布边界（2540×1440，四条边都在，只被红框剪裁显示局部）。1:1 屏幕尺寸 · Ctrl+左键拖动浏览 · Ctrl+0 回左上角 · Ctrl+9 跳右下角（看完整四边框）；拖 exe/快捷方式到程序框装入，点程序框编辑，长按图标排序。",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 11,
             Opacity = 0.55,
@@ -369,6 +369,7 @@ public sealed partial class SettingsWindow : Window
         {
             if (e.Key == Windows.System.VirtualKey.Control) SyncPanLock();
             else if (e.Key == Windows.System.VirtualKey.Number0 && IsDown(Windows.System.VirtualKey.Control)) ResetPreviewView();
+            else if (e.Key == Windows.System.VirtualKey.Number9 && IsDown(Windows.System.VirtualKey.Control)) GoPreviewCorner();
         };
         root.KeyUp += (_, e) =>
         {
@@ -610,6 +611,16 @@ public sealed partial class SettingsWindow : Window
     {
         ResetPreviewView();
         e.Handled = true;
+    }
+
+    /// <summary>跳到画布右下角：overlay 右下角对准视口右下角（1:1 负偏移），一眼验证绿/蓝框四边完整渲染。</summary>
+    private void GoPreviewCorner()
+    {
+        if (_previewTransform == null) return;
+        var fillW = _screenFill.ActualWidth <= 0 ? 800 : _screenFill.ActualWidth;
+        var fillH = _screenFill.ActualHeight <= 0 ? 600 : _screenFill.ActualHeight;
+        _previewTransform.TranslateX = fillW - _overlayWidth;
+        _previewTransform.TranslateY = fillH - _overlayHeight;
     }
 
     /// <summary>回到 1:1 起点：overlay 左上角对准视口左上角（无缩放、无偏移）。</summary>
