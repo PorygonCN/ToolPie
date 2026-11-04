@@ -29,121 +29,148 @@ public sealed partial class SettingsWindow
     private NumberBox _cellSpanYBox = null!;
     private readonly List<(CheckBox Box, Action<bool> Setter)> _toggles = new();
 
-    private UIElement BuildSettingsTab()
-    {
-        var panel = new ScrollViewer { Margin = new Thickness(12) };
-        var stack = new StackPanel { Spacing = 8 };
-        panel.Content = stack;
+    /// <summary>一个设置分组：左侧菜单标题 + 对应的设置内容页。</summary>
+    private sealed record SettingsSection(string Title, UIElement Page);
 
+    /// <summary>把原「设置」单页按主题拆成若干分组页，供左侧菜单聚合。</summary>
+    private List<SettingsSection> BuildSettingsSections()
+    {
         var o = _cfg.Window.Overlay;
         var w = _cfg.Window.Widget;
+        var sections = new List<SettingsSection>();
 
-        // --- 热键 ---
-        stack.Children.Add(Section("热键"));
-        _hotkeyBox = new TextBox { Text = _cfg.Window.Hotkey.Primary, Width = 240 };
-        _hotkeyBox.KeyDown += OnHotkeyKeyDown;
-        var hotkeyRow = Row("主唤起键（点击后直接按下组合键即可录入）", _hotkeyBox);
-        stack.Children.Add(hotkeyRow);
-
-        // --- 画布 ---
-        stack.Children.Add(Section("画布"));
-        _columnsBox = new NumberBox { Value = _cfg.Window.Canvas.Columns, Minimum = 1, Maximum = 64 };
-        _cellMinBox = new NumberBox { Value = _cfg.Window.Canvas.CellMinSize, Minimum = 20, Maximum = 400 };
-        stack.Children.Add(Row("网格列数", _columnsBox));
-        stack.Children.Add(Row("格子最小边长", _cellMinBox));
-
-        _boxMarginBox = new NumberBox { Value = w.BoxMargin, Minimum = 0, Maximum = 40, SmallChange = 1 };
-        _boxPaddingBox = new NumberBox { Value = w.BoxPadding, Minimum = 0, Maximum = 40, SmallChange = 1 };
-        _cellSpacingBox = new NumberBox { Value = w.CellSpacing, Minimum = 0, Maximum = 40, SmallChange = 1 };
-        stack.Children.Add(Row("组件框外边距（框与框之间）", _boxMarginBox));
-        stack.Children.Add(Row("组件框内边距（边框到子格）", _boxPaddingBox));
-        stack.Children.Add(Row("子组件间隔", _cellSpacingBox));
-
-        // --- 外观 ---
-
-        stack.Children.Add(Section("外观：面板"));
-        stack.Children.Add(Check("启用毛玻璃（Acrylic）", o.Acrylic, v => o.Acrylic = v));
-        stack.Children.Add(ColorRow("面板底色 / 浓度", () => o.Background, v => o.Background = v,
-            () => o.BackgroundOpacity, v => o.BackgroundOpacity = v));
-        stack.Children.Add(ColorRow("毛玻璃色调 / 浓度", () => o.AcrylicTint, v => o.AcrylicTint = v,
-            () => o.AcrylicOpacity, v => o.AcrylicOpacity = v));
-        stack.Children.Add(ColorRow("网格线颜色 / 浓度", () => o.GridLineColor, v => o.GridLineColor = v,
-            () => o.GridLineOpacity, v => o.GridLineOpacity = v));
-        stack.Children.Add(Check("显示网格线", o.ShowGridLines, v => o.ShowGridLines = v));
-        stack.Children.Add(Check("边缘晕影（中心通透、四周渐深）", o.Vignette, v => o.Vignette = v));
-        stack.Children.Add(SliderRow("晕影强度（边缘额外加深的浓度）", o.VignetteStrength, 1, v => o.VignetteStrength = v));
-
-        stack.Children.Add(Section("外观：程序框"));
-        stack.Children.Add(Check("程序框显示边框", w.ShowBorder, v => w.ShowBorder = v));
-        stack.Children.Add(ColorRow("程序框边框 / 浓度", () => w.BorderColor, v => w.BorderColor = v,
-            () => w.BorderOpacity, v => w.BorderOpacity = v));
-        stack.Children.Add(ColorRow("程序框底色 / 浓度", () => w.Background, v => w.Background = v,
-            () => w.BackgroundOpacity, v => w.BackgroundOpacity = v));
-
-        stack.Children.Add(Check("柔光外圈（把硬边框化成软边）", w.Glow, v => w.Glow = v));
-        stack.Children.Add(ColorRow("柔光颜色 / 浓度", () => w.GlowColor, v => w.GlowColor = v,
-            () => w.GlowOpacity, v => w.GlowOpacity = v));
-
-        _borderThicknessBox = new NumberBox { Value = w.BorderThickness, Minimum = 0, Maximum = 8, SmallChange = 1 };
-        _cornerRadiusBox = new NumberBox { Value = w.CornerRadius, Minimum = 0, Maximum = 32, SmallChange = 1 };
-        _glowThicknessBox = new NumberBox { Value = w.GlowThickness, Minimum = 0, Maximum = 24, SmallChange = 1 };
-        stack.Children.Add(Row("边框粗细 / 圆角（程序框与内部格共用）", Two(_borderThicknessBox, _cornerRadiusBox)));
-        stack.Children.Add(Row("柔光粗细", _glowThicknessBox));
-
-        stack.Children.Add(Section("外观：内部程序"));
-        stack.Children.Add(Check("内部程序显示边框", w.CellShowBorder, v => w.CellShowBorder = v));
-        stack.Children.Add(Check("显示应用名称（关闭则图标占满整格）", w.CellShowLabel, v => w.CellShowLabel = v));
-        stack.Children.Add(Check("悬停显示完整名称", w.CellHoverTooltip, v => w.CellHoverTooltip = v));
-
-        _labelRatioBox = new NumberBox { Value = w.CellLabelHeightRatio, Minimum = 0.1, Maximum = 0.45, SmallChange = 0.01 };
-        stack.Children.Add(Row("名称区高度比例（占格子高度）", _labelRatioBox));
-
-        _labelFontRatioBox = new NumberBox { Value = w.CellLabelFontRatio, Minimum = 0.2, Maximum = 0.9, SmallChange = 0.02 };
-        stack.Children.Add(Row("名称字号比例（占名称区高度）", _labelFontRatioBox));
-
-        _cellSpanXBox = new NumberBox { Value = w.CellSpanX, Minimum = 1, Maximum = 8, SmallChange = 1 };
-        _cellSpanYBox = new NumberBox { Value = w.CellSpanY, Minimum = 1, Maximum = 8, SmallChange = 1 };
-        stack.Children.Add(Row("单个组件占几格（宽 × 高，越大组件越大）", Two(_cellSpanXBox, _cellSpanYBox)));
-        stack.Children.Add(ColorRow("内部程序边框 / 浓度", () => w.CellBorderColor, v => w.CellBorderColor = v,
-            () => w.CellBorderOpacity, v => w.CellBorderOpacity = v));
-        stack.Children.Add(ColorRow("内部程序底色 / 浓度", () => w.CellBackground, v => w.CellBackground = v,
-            () => w.CellBackgroundOpacity, v => w.CellBackgroundOpacity = v));
-
-        stack.Children.Add(Section("外观：悬停（hover）"));
-        stack.Children.Add(Check("悬停动画", w.HoverAnimation, v => w.HoverAnimation = v));
-        stack.Children.Add(ColorRow("悬停边框 / 浓度", () => w.HoverBorderColor, v => w.HoverBorderColor = v,
-            () => w.HoverBorderOpacity, v => w.HoverBorderOpacity = v));
-        stack.Children.Add(ColorRow("悬停底色 / 浓度", () => w.HoverBackground, v => w.HoverBackground = v,
-            () => w.HoverBackgroundOpacity, v => w.HoverBackgroundOpacity = v));
-
-        _hoverScaleBox = new NumberBox { Value = w.HoverScale, Minimum = 1, Maximum = 1.3, SmallChange = 0.01 };
-        _animMsBox = new NumberBox { Value = o.AnimationMs, Minimum = 0, Maximum = 1000, SmallChange = 50 };
-        stack.Children.Add(Row("悬停放大倍数", _hoverScaleBox));
-        stack.Children.Add(Row("动画时长（毫秒）", _animMsBox));
-
-        // --- 交互开关 ---
-        stack.Children.Add(Section("交互（全部可配置）"));
-        stack.Children.Add(Check("点空白处关闭面板", _cfg.Window.Behavior.CloseOnBlankClick, v => _cfg.Window.Behavior.CloseOnBlankClick = v));
-        stack.Children.Add(Check("按 Esc 关闭面板", _cfg.Window.Behavior.CloseOnEscape, v => _cfg.Window.Behavior.CloseOnEscape = v));
-        stack.Children.Add(Check("再次按热键关闭面板", _cfg.Window.Behavior.ToggleOnHotkey, v => _cfg.Window.Behavior.ToggleOnHotkey = v));
-        stack.Children.Add(Check("失去焦点自动关闭", _cfg.Window.Behavior.CloseOnFocusLost, v => _cfg.Window.Behavior.CloseOnFocusLost = v));
-        stack.Children.Add(Check("启动应用后关闭面板", _cfg.Window.Behavior.CloseAfterLaunch, v => _cfg.Window.Behavior.CloseAfterLaunch = v));
-        stack.Children.Add(Check("抵抗全屏应用抢占置顶（可能闪烁）", _cfg.Window.Behavior.ResistFullscreenApps, v => _cfg.Window.Behavior.ResistFullscreenApps = v));
-        stack.Children.Add(Check("每次唤出时提升到最前一次", _cfg.Window.Behavior.TopmostOnShow, v => _cfg.Window.Behavior.TopmostOnShow = v));
-        stack.Children.Add(Check("F11 式独占全屏（取消勾选则回到置顶覆盖）", _cfg.Window.Behavior.FullscreenMode == "exclusive",
-            v => _cfg.Window.Behavior.FullscreenMode = v ? "exclusive" : "topmost"));
-        stack.Children.Add(Check("关闭后尝试把焦点交给新应用", _cfg.Window.Behavior.FocusTargetAfterLaunch, v => _cfg.Window.Behavior.FocusTargetAfterLaunch = v));
-
-        var tip = new TextBlock
+        // ---- 热键与画布 ----
         {
-            Text = "改动即时写入内存，在右下角「保存」时落到 toolpie.json",
-            Margin = new Thickness(0, 14, 0, 0),
-            Opacity = 0.7,
-        };
-        stack.Children.Add(tip);
+            var stack = NewStack();
 
-        return panel;
+            stack.Children.Add(Section("热键"));
+            _hotkeyBox = new TextBox { Text = _cfg.Window.Hotkey.Primary, Width = 240 };
+            _hotkeyBox.KeyDown += OnHotkeyKeyDown;
+            stack.Children.Add(Row("主唤起键（点击后直接按下组合键即可录入）", _hotkeyBox));
+
+            stack.Children.Add(Section("画布"));
+            _columnsBox = new NumberBox { Value = _cfg.Window.Canvas.Columns, Minimum = 1, Maximum = 64 };
+            _cellMinBox = new NumberBox { Value = _cfg.Window.Canvas.CellMinSize, Minimum = 20, Maximum = 400 };
+            stack.Children.Add(Row("网格列数", _columnsBox));
+            stack.Children.Add(Row("格子最小边长", _cellMinBox));
+
+            _boxMarginBox = new NumberBox { Value = w.BoxMargin, Minimum = 0, Maximum = 40, SmallChange = 1 };
+            _boxPaddingBox = new NumberBox { Value = w.BoxPadding, Minimum = 0, Maximum = 40, SmallChange = 1 };
+            _cellSpacingBox = new NumberBox { Value = w.CellSpacing, Minimum = 0, Maximum = 40, SmallChange = 1 };
+            stack.Children.Add(Row("组件框外边距（框与框之间）", _boxMarginBox));
+            stack.Children.Add(Row("组件框内边距（边框到子格）", _boxPaddingBox));
+            stack.Children.Add(Row("子组件间隔", _cellSpacingBox));
+
+            sections.Add(new("热键与画布", Page(stack)));
+        }
+
+        // ---- 面板外观：面板 + 程序框 + 柔光 ----
+        {
+            var stack = NewStack();
+
+            stack.Children.Add(Section("外观：面板"));
+            stack.Children.Add(Check("启用毛玻璃（Acrylic）", o.Acrylic, v => o.Acrylic = v));
+            stack.Children.Add(ColorRow("面板底色 / 浓度", () => o.Background, v => o.Background = v,
+                () => o.BackgroundOpacity, v => o.BackgroundOpacity = v));
+            stack.Children.Add(ColorRow("毛玻璃色调 / 浓度", () => o.AcrylicTint, v => o.AcrylicTint = v,
+                () => o.AcrylicOpacity, v => o.AcrylicOpacity = v));
+            stack.Children.Add(ColorRow("网格线颜色 / 浓度", () => o.GridLineColor, v => o.GridLineColor = v,
+                () => o.GridLineOpacity, v => o.GridLineOpacity = v));
+            stack.Children.Add(Check("显示网格线", o.ShowGridLines, v => o.ShowGridLines = v));
+            stack.Children.Add(Check("边缘晕影（中心通透、四周渐深）", o.Vignette, v => o.Vignette = v));
+            stack.Children.Add(SliderRow("晕影强度（边缘额外加深的浓度）", o.VignetteStrength, 1, v => o.VignetteStrength = v));
+
+            stack.Children.Add(Section("外观：程序框"));
+            stack.Children.Add(Check("程序框显示边框", w.ShowBorder, v => w.ShowBorder = v));
+            stack.Children.Add(ColorRow("程序框边框 / 浓度", () => w.BorderColor, v => w.BorderColor = v,
+                () => w.BorderOpacity, v => w.BorderOpacity = v));
+            stack.Children.Add(ColorRow("程序框底色 / 浓度", () => w.Background, v => w.Background = v,
+                () => w.BackgroundOpacity, v => w.BackgroundOpacity = v));
+
+            stack.Children.Add(Check("柔光外圈（把硬边框化成软边）", w.Glow, v => w.Glow = v));
+            stack.Children.Add(ColorRow("柔光颜色 / 浓度", () => w.GlowColor, v => w.GlowColor = v,
+                () => w.GlowOpacity, v => w.GlowOpacity = v));
+
+            _borderThicknessBox = new NumberBox { Value = w.BorderThickness, Minimum = 0, Maximum = 8, SmallChange = 1 };
+            _cornerRadiusBox = new NumberBox { Value = w.CornerRadius, Minimum = 0, Maximum = 32, SmallChange = 1 };
+            _glowThicknessBox = new NumberBox { Value = w.GlowThickness, Minimum = 0, Maximum = 24, SmallChange = 1 };
+            stack.Children.Add(Row("边框粗细 / 圆角（程序框与内部格共用）", Two(_borderThicknessBox, _cornerRadiusBox)));
+            stack.Children.Add(Row("柔光粗细", _glowThicknessBox));
+
+            sections.Add(new("面板外观", Page(stack)));
+        }
+
+        // ---- 程序外观：内部程序 + 悬停 ----
+        {
+            var stack = NewStack();
+
+            stack.Children.Add(Section("外观：内部程序"));
+            stack.Children.Add(Check("内部程序显示边框", w.CellShowBorder, v => w.CellShowBorder = v));
+            stack.Children.Add(Check("显示应用名称（关闭则图标占满整格）", w.CellShowLabel, v => w.CellShowLabel = v));
+            stack.Children.Add(Check("悬停显示完整名称", w.CellHoverTooltip, v => w.CellHoverTooltip = v));
+
+            _labelRatioBox = new NumberBox { Value = w.CellLabelHeightRatio, Minimum = 0.1, Maximum = 0.45, SmallChange = 0.01 };
+            stack.Children.Add(Row("名称区高度比例（占格子高度）", _labelRatioBox));
+
+            _labelFontRatioBox = new NumberBox { Value = w.CellLabelFontRatio, Minimum = 0.2, Maximum = 0.9, SmallChange = 0.02 };
+            stack.Children.Add(Row("名称字号比例（占名称区高度）", _labelFontRatioBox));
+
+            _cellSpanXBox = new NumberBox { Value = w.CellSpanX, Minimum = 1, Maximum = 8, SmallChange = 1 };
+            _cellSpanYBox = new NumberBox { Value = w.CellSpanY, Minimum = 1, Maximum = 8, SmallChange = 1 };
+            stack.Children.Add(Row("单个组件占几格（宽 × 高，越大组件越大）", Two(_cellSpanXBox, _cellSpanYBox)));
+            stack.Children.Add(ColorRow("内部程序边框 / 浓度", () => w.CellBorderColor, v => w.CellBorderColor = v,
+                () => w.CellBorderOpacity, v => w.CellBorderOpacity = v));
+            stack.Children.Add(ColorRow("内部程序底色 / 浓度", () => w.CellBackground, v => w.CellBackground = v,
+                () => w.CellBackgroundOpacity, v => w.CellBackgroundOpacity = v));
+
+            stack.Children.Add(Section("外观：悬停（hover）"));
+            stack.Children.Add(Check("悬停动画", w.HoverAnimation, v => w.HoverAnimation = v));
+            stack.Children.Add(ColorRow("悬停边框 / 浓度", () => w.HoverBorderColor, v => w.HoverBorderColor = v,
+                () => w.HoverBorderOpacity, v => w.HoverBorderOpacity = v));
+            stack.Children.Add(ColorRow("悬停底色 / 浓度", () => w.HoverBackground, v => w.HoverBackground = v,
+                () => w.HoverBackgroundOpacity, v => w.HoverBackgroundOpacity = v));
+
+            _hoverScaleBox = new NumberBox { Value = w.HoverScale, Minimum = 1, Maximum = 1.3, SmallChange = 0.01 };
+            _animMsBox = new NumberBox { Value = o.AnimationMs, Minimum = 0, Maximum = 1000, SmallChange = 50 };
+            stack.Children.Add(Row("悬停放大倍数", _hoverScaleBox));
+            stack.Children.Add(Row("动画时长（毫秒）", _animMsBox));
+
+            sections.Add(new("程序外观", Page(stack)));
+        }
+
+        // ---- 交互行为 ----
+        {
+            var stack = NewStack();
+
+            stack.Children.Add(Section("交互（全部可配置）"));
+            stack.Children.Add(Check("点空白处关闭面板", _cfg.Window.Behavior.CloseOnBlankClick, v => _cfg.Window.Behavior.CloseOnBlankClick = v));
+            stack.Children.Add(Check("按 Esc 关闭面板", _cfg.Window.Behavior.CloseOnEscape, v => _cfg.Window.Behavior.CloseOnEscape = v));
+            stack.Children.Add(Check("再次按热键关闭面板", _cfg.Window.Behavior.ToggleOnHotkey, v => _cfg.Window.Behavior.ToggleOnHotkey = v));
+            stack.Children.Add(Check("失去焦点自动关闭", _cfg.Window.Behavior.CloseOnFocusLost, v => _cfg.Window.Behavior.CloseOnFocusLost = v));
+            stack.Children.Add(Check("启动应用后关闭面板", _cfg.Window.Behavior.CloseAfterLaunch, v => _cfg.Window.Behavior.CloseAfterLaunch = v));
+            stack.Children.Add(Check("抵抗全屏应用抢占置顶（可能闪烁）", _cfg.Window.Behavior.ResistFullscreenApps, v => _cfg.Window.Behavior.ResistFullscreenApps = v));
+            stack.Children.Add(Check("每次唤出时提升到最前一次", _cfg.Window.Behavior.TopmostOnShow, v => _cfg.Window.Behavior.TopmostOnShow = v));
+            stack.Children.Add(Check("F11 式独占全屏（取消勾选则回到置顶覆盖）", _cfg.Window.Behavior.FullscreenMode == "exclusive",
+                v => _cfg.Window.Behavior.FullscreenMode = v ? "exclusive" : "topmost"));
+            stack.Children.Add(Check("关闭后尝试把焦点交给新应用", _cfg.Window.Behavior.FocusTargetAfterLaunch, v => _cfg.Window.Behavior.FocusTargetAfterLaunch = v));
+
+            var tip = new TextBlock
+            {
+                Text = "改动即时写入内存，在右下角「保存」时落到 toolpie.json",
+                Margin = new Thickness(0, 14, 0, 0),
+                Opacity = 0.7,
+            };
+            stack.Children.Add(tip);
+
+            sections.Add(new("交互行为", Page(stack)));
+        }
+
+        return sections;
     }
+
+    private static StackPanel NewStack() => new() { Spacing = 8 };
+
+    private static UIElement Page(StackPanel stack) => new ScrollViewer { Margin = new Thickness(12), Content = stack };
 
     private static TextBlock Section(string text)
         => new() { Text = text, Margin = new Thickness(0, 12, 0, 0), Opacity = 0.9 };

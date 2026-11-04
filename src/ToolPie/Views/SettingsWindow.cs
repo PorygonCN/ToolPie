@@ -1,10 +1,15 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Input;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using ToolPie.Config;
 using ToolPie.Core.Layout;
@@ -24,8 +29,23 @@ public sealed partial class SettingsWindow : Window
     private readonly DispatcherQueue _uiQueue;
 
     private readonly UIElement _layoutPage;
-    private readonly UIElement _settingsPage;
+    private readonly List<SettingsSection> _settingsSections;
     private ContentControl _contentHost = null!;
+    private StackPanel _navStack = null!;
+    private Grid _body = null!;
+    private ColumnDefinition _contentCol = null!;
+    private Grid _screenFill = null!;
+    private Border _screenBox = null!;
+    private double _screenRatio = 16.0 / 9.0;
+    private bool _splitDragging;
+    private double _splitStartX;
+    private double _splitStartWidth;
+    private bool _ratioApplied;
+
+    private const double NavWidth = 190;
+    private const double SplitWidth = 6;
+    private const double ContentMin = 340;
+    private const double PreviewMin = 300;
 
     public event Action? ConfigSaved;
     public event Action? ConfigDismissed;
@@ -39,39 +59,30 @@ public sealed partial class SettingsWindow : Window
         if (File.Exists(iconPath)) AppWindow.SetIcon(iconPath);
         _hwnd = WindowNative.GetWindowHandle(this);
 
+        UiStateStore.Load();
+        LoadScreenRatio();
+
         // 预览与 overlay 共用同一渲染组件：同列数格子等比缩小，点击 / 拖放走编辑模式
         _preview = new CanvasHost(
             _cfg.Window, _cfg.Apps, _cfg.Canvas.Widgets,
-            persist: null, editMode: true, widgetClicked: OpenWidgetEditor, backgroundFloor: 0.5);
+            persist: null, editMode: true,
+            widgetClicked: w => { RebuildNav(w.Id); OpenWidgetEditor(w); },
+            backgroundFloor: 0.5);
         _preview.Edited += () => SetStatus("布局已改动（尚未保存）");
         _preview.StatusNotified += msg => SetStatus(msg);
 
         // 页面只构建一次，切换菜单时换 Content，保留各自的编辑状态
         _layoutPage = BuildLayoutTab();
-        _settingsPage = BuildSettingsTab();
+        _settingsSections = BuildSettingsSections();
 
         _contentHost = new ContentControl { Content = _layoutPage };
 
-        // 仿 Windows Terminal：左侧圆角导航卡片 + 中间内容卡片，右侧常驻预览
-        var menu = new ListView
-        {
-            Width = 180,
-            Background = null,
-            ItemsSource = new[] { "布局", "设置" },
-            SelectedIndex = 0,
-        };
-        menu.SelectionChanged += (_, e) =>
-        {
-            _contentHost.Content = menu.SelectedIndex switch
-            {
-                0 => _layoutPage,
-                _ => _settingsPage,
-            };
-        };
-
+        // ============ 左侧导航：按「默认入口 / 程序框 / 设置分组」聚合 ============
+        _navStack = new StackPanel { Spacing = 2 };
+        RebuildNav(null);
         var navCard = new Border
         {
-            Child = menu,
+            Child = new ScrollViewer { Content = _navStack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
             Background = UiColor.Brush("#2B2B2B", 1),
             CornerRadius = new CornerRadius(8),
             Margin = new Thickness(14, 0, 11, 14),
@@ -79,39 +90,112 @@ public sealed partial class SettingsWindow : Window
             VerticalAlignment = VerticalAlignment.Stretch,
         };
 
+        // ============ 中间内容 ============
         var contentCard = new Border
         {
             Child = _contentHost,
             Background = UiColor.Brush("#262626", 1),
             CornerRadius = new CornerRadius(8),
-            Margin = new Thickness(0, 0, 11, 14),
+            Margin = new Thickness(0, 0, 0, 14),
             Padding = new Thickness(12),
+            MinWidth = ContentMin,
         };
 
-        // 右侧常驻预览：与左侧设置区对半分配宽度，高随窗口，CanvasHost 按实际
-        // 可用宽高重算格子度量，实现与 overlay 完全一致的等比缩放，切换菜单页不消失
+        // ============ 可拖分栏：拖动改变内容列宽度，释放后记住比例 ============
+        var splitter = new SplitterBar
+        {
+            Width = SplitWidth,
+            Background = UiColor.Brush("#000000", 0),
+            Margin = new Thickness(0, 0, 0, 14),
+        };
+        splitter.PointerPressed += OnSplitPressed;
+        splitter.PointerMoved += OnSplitMoved;
+        splitter.PointerReleased += OnSplitReleased;
+        splitter.PointerCaptureLost += OnSplitReleased;
+
+        // ============ 右侧预览：按真实屏幕比例 letterbox 缩放 ============
         var previewCard = new Border
         {
             Background = UiColor.Brush("#262626", 1),
             CornerRadius = new CornerRadius(8),
             Margin = new Thickness(0, 0, 14, 14),
             Padding = new Thickness(10),
-            MinWidth = 300,
+            MinWidth = PreviewMin,
         };
-        previewCard.Child = BuildPreviewColumn();
 
-        var body = new Grid();
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });                       // 左列：大分组菜单
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // 左半：设置明细
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // 右半：预览
+        var previewHead = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 0, 2, 10) };
+        previewHead.Children.Add(new TextBlock
+        {
+            Text = $"实时预览（屏幕比例 {_screenRatio:0.00} · 与面板一致）",
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var addBtn = new Button
+        {
+            Content = "＋ 新建程序框",
+            Margin = new Thickness(10, 0, 0, 0),
+            Padding = new Thickness(10, 4, 10, 4),
+        };
+        addBtn.Click += (_, _) =>
+        {
+            var w = _preview.AddWidget();
+            RebuildNav(w.Id);
+            SetStatus($"已新建程序框「{w.Id}」，记得保存");
+        };
+        previewHead.Children.Add(addBtn);
+
+        _screenFill = new Grid
+        {
+            Background = UiColor.Brush("#0B0B0B", 1),
+            CornerRadius = new CornerRadius(6),
+        };
+        _screenBox = new Border
+        {
+            Background = UiColor.Brush("#000000", 1),
+            CornerRadius = new CornerRadius(4),
+            Child = _preview,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _screenFill.Children.Add(_screenBox);
+        _screenFill.SizeChanged += (_, e) => UpdateScreenBox(e.NewSize.Width, e.NewSize.Height);
+
+        var previewHint = new TextBlock
+        {
+            Text = "提示：拖 exe / 快捷方式到程序框上装入；点程序框打开编辑窗；长按框内图标可排序。",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 11,
+            Opacity = 0.55,
+            Margin = new Thickness(2, 8, 2, 0),
+        };
+        var previewColumn = new Grid();
+        previewColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        previewColumn.RowDefinitions.Add(new RowDefinition());
+        previewColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(previewHead, 0);
+        Grid.SetRow(_screenFill, 1);
+        Grid.SetRow(previewHint, 2);
+        previewColumn.Children.Add(previewHead);
+        previewColumn.Children.Add(_screenFill);
+        previewColumn.Children.Add(previewHint);
+        previewCard.Child = previewColumn;
+
+        // ============ 顶栏布局 ============
+        _body = new Grid();
+        _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(NavWidth) });            // 0 左侧导航
+        _contentCol = new ColumnDefinition { Width = new GridLength(480) };                                // 1 内容区（分栏控制）
+        _body.ColumnDefinitions.Add(_contentCol);
+        _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SplitWidth) });          // 2 拖动条
+        _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // 3 预览
         Grid.SetColumn(navCard, 0);
         Grid.SetColumn(contentCard, 1);
-        Grid.SetColumn(previewCard, 2);
-        body.Children.Add(navCard);
-        body.Children.Add(contentCard);
-        body.Children.Add(previewCard);
+        Grid.SetColumn(splitter, 2);
+        Grid.SetColumn(previewCard, 3);
+        _body.Children.Add(navCard);
+        _body.Children.Add(contentCard);
+        _body.Children.Add(splitter);
+        _body.Children.Add(previewCard);
 
-        // 顶部标题行：说明文字
         var header = new Grid { Margin = new Thickness(14, 12, 14, 10) };
         var hint = new TextBlock
         {
@@ -121,7 +205,7 @@ public sealed partial class SettingsWindow : Window
         };
         header.Children.Add(hint);
 
-        // 底部操作栏卡片：左侧状态文本，右侧固定的 取消/保存
+        // ============ 底部操作栏 ============
         var cancel = new Button { Content = "取消" };
         var save = new Button
         {
@@ -140,7 +224,6 @@ public sealed partial class SettingsWindow : Window
         actions.Children.Add(cancel);
         actions.Children.Add(save);
 
-        // 操作栏最左侧：打开配置文件（三合一 toolpie.json）
         var openJson = new Button { Content = "打开 JSON", Margin = new Thickness(0, 0, 14, 0) };
         openJson.Click += (_, _) => OpenJsonFile();
 
@@ -170,63 +253,222 @@ public sealed partial class SettingsWindow : Window
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         Grid.SetRow(header, 0);
-        Grid.SetRow(body, 1);
+        Grid.SetRow(_body, 1);
         Grid.SetRow(footer, 2);
         root.Children.Add(header);
-        root.Children.Add(body);
+        root.Children.Add(_body);
         root.Children.Add(footer);
+
+        root.Loaded += (_, _) => ApplySplitRatio(UiStateStore.SplitRatio);
+        _body.SizeChanged += (_, _) =>
+        {
+            if (!_ratioApplied && _body.ActualWidth > 0)
+            {
+                _ratioApplied = true;
+                ApplySplitRatio(UiStateStore.SplitRatio);
+            }
+        };
 
         Content = root;
         AppWindow.Resize(new SizeInt32(1420, 820));
         Activate();
     }
 
-    /// <summary>右侧常驻预览列：标题 + 新建按钮 + 与 overlay 同构的 CanvasHost。</summary>
-    private UIElement BuildPreviewColumn()
+    // ==================== 左侧导航 ====================
+
+    /// <summary>重建左侧菜单：默认入口 + 每个程序框 + 各设置分组。<paramref name="selectWidgetId"/>
+    /// 为 null 时选中「布局操作」，否则选中对应程序框项。</summary>
+    private void RebuildNav(string? selectWidgetId)
     {
-        var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 0, 2, 10) };
-        var title = new TextBlock
-        {
-            Text = "实时预览（与面板一致）",
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        var add = new Button
-        {
-            Content = "＋ 新建程序框",
-            Margin = new Thickness(0, 0, 0, 0),
-            Padding = new Thickness(10, 4, 10, 4),
-        };
-        add.Click += (_, _) => { _preview.AddWidget(); SetStatus("已新建程序框，记得保存"); };
-        head.Children.Add(title);
-        head.Children.Add(add);
+        _navStack.Children.Clear();
 
-        // 预览占满余下高度，尺寸变化时 CanvasHost 自动重算格子等比缩放
-        var column = new Grid();
-        column.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        column.RowDefinitions.Add(new RowDefinition());
-        Grid.SetRow(head, 0);
-        Grid.SetRow(_preview, 1);
-        column.Children.Add(head);
-        column.Children.Add(_preview);
+        _navStack.Children.Add(NavGroup("布局"));
+        var layoutItem = NavItem("布局操作", _layoutPage);
+        layoutItem.IsChecked = selectWidgetId == null;
+        _navStack.Children.Add(layoutItem);
 
-        var hint = new TextBlock
+        foreach (var w in _cfg.Canvas.Widgets.ToList())
         {
-            Text = "提示：把 exe / 快捷方式直接拖到某个程序框上即可装入；点击程序框可编辑应用列表。",
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = 11,
-            Opacity = 0.55,
-            Margin = new Thickness(2, 8, 2, 0),
-        };
-        var result = new Grid();
-        result.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        result.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Grid.SetRow(column, 0);
-        Grid.SetRow(hint, 1);
-        result.Children.Add(column);
-        result.Children.Add(hint);
-        return result;
+            var item = NavItem($"{w.Id} · {w.ColSpan}×{w.RowSpan}", BuildWidgetPage(w));
+            item.IsChecked = selectWidgetId == w.Id;
+            _navStack.Children.Add(item);
+        }
+
+        _navStack.Children.Add(NavGroup("设置"));
+        foreach (var s in _settingsSections)
+            _navStack.Children.Add(NavItem(s.Title, s.Page));
     }
+
+    private static TextBlock NavGroup(string text)
+        => new() { Text = text, Opacity = 0.55, FontSize = 12, Margin = new Thickness(10, 12, 0, 2) };
+
+    private RadioButton NavItem(string title, UIElement page)
+    {
+        var rb = new RadioButton
+        {
+            Content = title,
+            GroupName = "settingsNav",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Margin = new Thickness(4, 0, 4, 0),
+        };
+        rb.Checked += (_, _) => _contentHost.Content = page;
+        return rb;
+    }
+
+    /// <summary>某个程序框的配置面板：信息 + 编辑 + 删除。</summary>
+    private UIElement BuildWidgetPage(WidgetInstance widget)
+    {
+        var sp = new StackPanel { Spacing = 14, Margin = new Thickness(6, 4, 6, 4) };
+        sp.Children.Add(new TextBlock
+        {
+            Text = $"程序框 {widget.Id}",
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            FontSize = 16,
+        });
+
+        var card = new Border
+        {
+            Background = UiColor.Brush("#1E1E1E", 1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(14, 12, 14, 12),
+        };
+        var tips = new StackPanel { Spacing = 8 };
+        var capacity = LayoutValidator.Capacity(widget, _cfg.Window.Widget);
+        tips.Children.Add(new TextBlock { Text = "尺寸 " + widget.ColSpan + "×" + widget.RowSpan + " 格", Opacity = 0.8 });
+        tips.Children.Add(new TextBlock { Text = $"已放 {widget.Apps.Count} 个应用（容量 {capacity}）", Opacity = 0.8 });
+        tips.Children.Add(new TextBlock
+        {
+            Text = "· 右侧预览里拖动本框可换位，长按框内图标可排序",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.75,
+        });
+        tips.Children.Add(new TextBlock
+        {
+            Text = "· 想调整应用网格大小（占 2×2 格）可在「设置 → 程序外观」改 cellSpan",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.75,
+        });
+        card.Child = tips;
+        sp.Children.Add(card);
+
+        var edit = new Button { Content = "编辑应用列表" };
+        edit.Click += (_, _) => OpenWidgetEditor(widget);
+        var del = new Button { Content = "删除此程序框", Margin = new Thickness(8, 0, 0, 0) };
+        del.Click += async (_, _) =>
+        {
+            var confirm = new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot,
+                Title = $"删除程序框「{widget.Id}」？",
+                Content = $"该框下的 {widget.Apps.Count} 个应用将一并从布局移除（应用库本身不删除）。",
+                PrimaryButtonText = "删除",
+                CloseButtonText = "取消",
+                DefaultButton = ContentDialogButton.Close,
+            };
+            if (await confirm.ShowAsync() == ContentDialogResult.Primary)
+            {
+                _preview.RemoveWidget(widget);
+                _contentHost.Content = _layoutPage;
+                RebuildNav(null);
+            }
+        };
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(edit);
+        row.Children.Add(del);
+        sp.Children.Add(row);
+        return sp;
+    }
+
+    // ==================== 分栏拖动 ====================
+
+    private void OnSplitPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(_body).Properties.IsLeftButtonPressed) return;
+        _splitDragging = true;
+        _splitStartX = e.GetCurrentPoint(_body).Position.X;
+        _splitStartWidth = _contentCol.Width.Value;
+        ((UIElement)sender).CapturePointer(e.Pointer);
+    }
+
+    private void OnSplitMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_splitDragging) return;
+        var delta = e.GetCurrentPoint(_body).Position.X - _splitStartX;
+        ApplyContentWidth(_splitStartWidth + delta);
+    }
+
+    private void OnSplitReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_splitDragging) return;
+        _splitDragging = false;
+        var release = (UIElement)sender;
+        release.ReleasePointerCapture(e.Pointer);
+        SaveSplitRatio();
+    }
+
+    /// <summary>把内容列设为像素宽度，并夹在上下限之间。</summary>
+    private void ApplyContentWidth(double px)
+    {
+        if (_body.ActualWidth <= 0) return;
+        var avail = _body.ActualWidth - NavWidth - SplitWidth;
+        px = Math.Clamp(px, ContentMin, avail - PreviewMin);
+        _contentCol.Width = new GridLength(Math.Max(ContentMin, px));
+    }
+
+    /// <summary>按记忆比例恢复分栏（avail 可能随窗口变化）。</summary>
+    private void ApplySplitRatio(double ratio)
+    {
+        if (_body.ActualWidth <= 0) return;
+        var avail = _body.ActualWidth - NavWidth - SplitWidth;
+        ApplyContentWidth(avail * ratio);
+    }
+
+    private void SaveSplitRatio()
+    {
+        var content = _contentCol.Width.Value;
+        var preview = Math.Max(1, _body.ActualWidth - NavWidth - SplitWidth - content);
+        UiStateStore.SplitRatio = content / (content + preview);
+        UiStateStore.Save();
+    }
+
+    // ==================== 屏幕比例预览 ====================
+
+    private void LoadScreenRatio()
+    {
+        try
+        {
+            var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+            if (area.Height > 0)
+            {
+                _screenRatio = (double)area.Width / area.Height;
+                _screenRatio = Math.Clamp(_screenRatio, 4.0 / 3.0, 21.0 / 9.0);
+            }
+        }
+        catch
+        {
+            // 获取失败时保持默认 16:9
+        }
+    }
+
+    private void UpdateScreenBox(double w, double h)
+    {
+        if (w <= 0 || h <= 0) return;
+        double bw, bh;
+        if (w / h > _screenRatio)
+        {
+            bh = h;
+            bw = h * _screenRatio;
+        }
+        else
+        {
+            bw = w;
+            bh = w / _screenRatio;
+        }
+        _screenBox.Width = Math.Max(1, bw);
+        _screenBox.Height = Math.Max(1, bh);
+    }
+
+    // ==================== 公共操作 ====================
 
     /// <summary>点击预览中的程序框：弹出该框的编辑对话框（增删程序、提示尺寸）。</summary>
     private void OpenWidgetEditor(WidgetInstance widget)
@@ -237,6 +479,7 @@ public sealed partial class SettingsWindow : Window
             dlg.Committed += () =>
             {
                 _preview.Render();
+                RebuildNav(widget.Id);
                 SetStatus($"程序框「{widget.Id}」已更新（保存后生效）");
             };
             _ = dlg.ShowAsync();
@@ -333,7 +576,7 @@ public sealed partial class SettingsWindow : Window
         });
         tips.Children.Add(new TextBlock
         {
-            Text = "· 右侧预览就是面板的等比缩小版：拖动程序框可换位，长按拖动可排序",
+            Text = "· 右侧是按真实屏幕比例缩放的实时预览：拖动程序框可换位，长按拖动可排序",
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.75,
         });
@@ -345,7 +588,13 @@ public sealed partial class SettingsWindow : Window
         });
         tips.Children.Add(new TextBlock
         {
-            Text = "· 点击程序框弹出编辑窗：增删该框的应用、调整尺寸说明",
+            Text = "· 点击程序框或左侧「程序框 wxxxx」可编辑该框：增删应用、删除程序框",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.75,
+        });
+        tips.Children.Add(new TextBlock
+        {
+            Text = "· 拖动中间分隔条可调节左右占比，自动记住；右侧黑框即代表你的屏幕",
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.75,
         });
@@ -361,7 +610,29 @@ public sealed partial class SettingsWindow : Window
         return panel;
     }
 
-    
+    /// <summary>分栏拖动条：悬停显示「左右拉扯」光标（ProtectedCursor 只能在子类里访问）。</summary>
+    private sealed class SplitterBar : ContentControl
+    {
+        private readonly InputSystemCursor _cursor =
+            InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
+
+        public SplitterBar()
+        {
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(1, 0, 0, 0));
+        }
+
+        protected override void OnPointerEntered(PointerRoutedEventArgs e)
+        {
+            ProtectedCursor = _cursor;
+            base.OnPointerEntered(e);
+        }
+
+        protected override void OnPointerExited(PointerRoutedEventArgs e)
+        {
+            ProtectedCursor = null;
+            base.OnPointerExited(e);
+        }
+    }
 
     /// <summary>
     /// 状态栏提示。非 UI 线程调用（如 FileOpenPicker 的 await 完成回调）会自动排回 UI 线程，
