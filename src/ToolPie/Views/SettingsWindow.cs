@@ -209,8 +209,8 @@ public sealed partial class SettingsWindow : Window
         };
         previewHead.Children.Add(addBtn);
 
-        // 视口：深色底 + 裁剪（overlay 真实尺寸，远大于视口，溢出部分不可见）
-        // 边框颜色 = 红色，标记【视口】边界，认层级用
+        // 视口容器：完整画布收进其中（fit），不再有裁剪窗——显示内容与容器尺寸无关
+        // 边框颜色 = 红色，标记容器边界，认层级用
         _screenFill = new Grid
         {
             Background = UiColor.Brush("#0B0B0B", 1),
@@ -377,7 +377,7 @@ public sealed partial class SettingsWindow : Window
         root.Loaded += (_, _) =>
         {
             ApplySplitRatio(UiStateStore.SplitRatio);
-            // 布局一帧后把画布完整收进视口（等视口尺寸就绪）
+            // 布局一帧后把完整画布收进容器（等视口尺寸就绪；容器尺寸再变也会自动重排）
             DispatcherQueue.TryEnqueue(FitPreview);
         };
         _body.SizeChanged += (_, _) =>
