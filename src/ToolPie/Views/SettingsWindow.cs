@@ -651,8 +651,8 @@ public sealed partial class SettingsWindow : Window
     {
         var fillW = _screenFill.ActualWidth <= 0 ? 800 : _screenFill.ActualWidth;
         var fillH = _screenFill.ActualHeight <= 0 ? 600 : _screenFill.ActualHeight;
-        // 全貌 = 整个 overlay 恰好收进视口的等比缩放（overlay 的宽高永远不变，缩放的只是观看比例）
-        var fit = Math.Min(fillW / _overlayWidth, fillH / _overlayHeight);
+        // 全貌 = 整个 overlay（真实屏幕尺寸）收进当前视口的等比缩放，再留 4% 边距
+        var fit = Math.Min(fillW / _overlayWidth, fillH / _overlayHeight) * 0.96;
         if (!double.IsFinite(fit) || fit <= 0) fit = 1;
         return fit;
     }
@@ -665,8 +665,11 @@ public sealed partial class SettingsWindow : Window
     {
         if (_previewTransform == null) return;
 
-        // 最小缩放 = 全貌（整个 overlay 恰好收进视口），最大 8x 看细节
-        var min = Math.Max(0.05, FitZoom() * 0.99);
+        var fillW = _screenFill.ActualWidth <= 0 ? 800 : _screenFill.ActualWidth;
+        var fillH = _screenFill.ActualHeight <= 0 ? 600 : _screenFill.ActualHeight;
+        // 最小缩放 = 刚好把整个 overlay 收进视口（再留一点），最大 8x 看细节
+        var fit = Math.Min(fillW / _overlayWidth, fillH / _overlayHeight);
+        var min = Math.Max(0.05, fit * 0.98);
         zoom = Math.Clamp(zoom, min, 8.0);
         if (Math.Abs(zoom - _previewZoom) < 0.001) return;
 
@@ -689,7 +692,7 @@ public sealed partial class SettingsWindow : Window
         var desc = Math.Abs(_previewZoom - 1) < 0.005
             ? "1:1 像素（与真实屏幕一致）  ·  Ctrl+滚轮缩放 · Ctrl+左键拖动 · Ctrl+0 还原全貌"
             : $"缩放 {_previewZoom:P0}  ·  Ctrl+滚轮调整 · Ctrl+0 还原全貌";
-        _zoomText.Text = $"实时预览（overlay {_overlayWidth}×{_overlayHeight} · 视口 {_screenFill.ActualWidth:0.}×{_screenFill.ActualHeight:0.}）  {desc}";
+        _zoomText.Text = $"实时预览（{_overlayWidth}×{_overlayHeight}）  {desc}";
     }
 
     // ==================== 层级样式 ====================
