@@ -100,7 +100,12 @@ public sealed partial class SettingsWindow : Window
         _navStack = new StackPanel { Spacing = 2 };
         RebuildNav(null);
         // 导航列表再嵌一层内衬：比卡片暗一档、加细描边，滚动条贴内衬右缘，层级更清楚
-        var navScroll = new ScrollViewer { Content = _navStack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var navScroll = new ScrollViewer
+        {
+            Content = _navStack,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Padding = new Thickness(0, 0, 14, 0), // 右侧空出滚动条专属位置
+        };
         var navInner = new Border
         {
             Child = navScroll,
@@ -108,7 +113,7 @@ public sealed partial class SettingsWindow : Window
             BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(50, 255, 255, 255)),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(4),
+            Padding = new Thickness(6, 4, 0, 4),
         };
         var navCard = new Border
         {

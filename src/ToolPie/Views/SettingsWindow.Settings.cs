@@ -170,7 +170,14 @@ public sealed partial class SettingsWindow
 
     private static StackPanel NewStack() => new() { Spacing = 8 };
 
-    private static UIElement Page(StackPanel stack) => new ScrollViewer { Margin = new Thickness(12), Content = stack };
+    // Margin 右 0：让 ScrollViewer 贴住内衬右缘，浮动滚动条落在最右；
+    // 内容右侧空出 14px 滚动条专属位置，文字不压滚动条
+    private static UIElement Page(StackPanel stack) => new ScrollViewer
+    {
+        Margin = new Thickness(12, 12, 0, 12),
+        Padding = new Thickness(0, 0, 14, 0),
+        Content = stack,
+    };
 
     private static TextBlock Section(string text)
         => new() { Text = text, Margin = new Thickness(0, 12, 0, 0), Opacity = 0.9 };
