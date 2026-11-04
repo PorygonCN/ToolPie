@@ -20,7 +20,7 @@ public sealed partial class OverlayWindow : Window
     private WindowConfig _config;
     private readonly IntPtr _hwnd;
     private readonly AppWindow _appWindow;
-    private readonly OverlappedPresenter _presenter;
+    private OverlappedPresenter _presenter = null!;   // 按窗口模式切换（非只读：Reload 会重建）
     private CanvasHost _canvas;
     private CanvasFile _canvasFile = new();
     private AppsConfig _apps = new();

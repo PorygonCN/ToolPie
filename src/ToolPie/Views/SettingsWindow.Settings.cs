@@ -212,7 +212,7 @@ public sealed partial class SettingsWindow
         sp.Children.Add(new TextBlock { Text = label });
         var rb = new RadioButtons
         {
-            Items = new List<object>(items),
+            ItemsSource = items.ToList<object>(),
             SelectedIndex = selected < 0 || selected >= items.Length ? 0 : selected,
         };
         rb.SelectionChanged += (_, _) =>
