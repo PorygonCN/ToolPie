@@ -304,7 +304,12 @@ public sealed partial class SettingsWindow : Window
             if (e.Key == Windows.System.VirtualKey.Control) SyncPanLock();
         };
 
-        root.Loaded += (_, _) => ApplySplitRatio(UiStateStore.SplitRatio);
+        root.Loaded += (_, _) =>
+        {
+            ApplySplitRatio(UiStateStore.SplitRatio);
+            // 兜底：布局一帧后强制把 overlay 摆到中心（1:1 像素），避免 SizeChanged 时序导致停在左上角
+            DispatcherQueue.TryEnqueue(() => ResetPreviewView());
+        };
         _body.SizeChanged += (_, _) =>
         {
             if (!_ratioApplied && _body.ActualWidth > 0)
@@ -613,7 +618,11 @@ public sealed partial class SettingsWindow : Window
         var desc = Math.Abs(_previewZoom - 1) < 0.005
             ? "1:1 像素（与真实屏幕一致）  ·  Ctrl+滚轮缩放 · Ctrl+左键拖动 · Ctrl+0 还原"
             : $"缩放 {_previewZoom:P0}  ·  Ctrl+0 还原";
-        _zoomText.Text = $"实时预览（{_overlayWidth}×{_overlayHeight}）  {desc}";
+        // 诊断信息：overlay 尺寸 / 视口尺寸 / scale / translate，便于排查取景位置
+        var diag = _previewTransform == null
+            ? "未就绪"
+            : $"scale={_previewTransform.ScaleX:0.00} t=({_previewTransform.TranslateX:0.},{_previewTransform.TranslateY:0.})";
+        _zoomText.Text = $"实时预览（{_overlayWidth}×{_overlayHeight} · 视口 {_screenFill.ActualWidth:0.}×{_screenFill.ActualHeight:0.}）  {desc}\n{diag}";
     }
 
     // ==================== 公共操作 ====================
