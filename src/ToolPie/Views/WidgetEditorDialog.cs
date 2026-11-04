@@ -7,6 +7,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using ToolPie.Config;
+using ToolPie.Core.Layout;
 using ToolPie.Services;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
@@ -21,6 +22,7 @@ public sealed class WidgetEditorDialog : ContentDialog
 {
     private readonly AppsConfig _apps;
     private readonly WidgetInstance _widget;
+    private readonly WidgetStyleConfig _style;
     private readonly IntPtr _hwnd;
     private readonly DispatcherQueue _uiQueue;
     private readonly ListView _list;
@@ -36,10 +38,12 @@ public sealed class WidgetEditorDialog : ContentDialog
         IntPtr hwnd,
         DispatcherQueue uiQueue,
         AppsConfig apps,
+        WidgetStyleConfig style,
         WidgetInstance widget)
     {
         _apps = apps;
         _widget = widget;
+        _style = style;
         _hwnd = hwnd;
         _uiQueue = uiQueue;
 
@@ -167,9 +171,8 @@ public sealed class WidgetEditorDialog : ContentDialog
             UiSafe(() =>
             {
                 var added = AddFromPath(file.Path);
-                _status.Text = added
-                    ? $"已添加：{Path.GetFileName(file.Path)}（保存后生效）"
-                    : "未添加（重复，或不支持的类型）";
+                if (added) ApplyCapacityHint($"已添加：{Path.GetFileName(file.Path)}");
+                else _status.Text = "未添加（重复，或不支持的类型）";
             });
         }
         catch (Exception ex)
@@ -193,7 +196,16 @@ public sealed class WidgetEditorDialog : ContentDialog
         if (_widget.Apps.Contains(sel.Id)) return;
         _widget.Apps.Add(sel.Id);
         RefreshList();
-        _status.Text = $"已加入：{sel.Name}（保存后生效）";
+        ApplyCapacityHint($"已加入：{sel.Name}");
+    }
+
+    /// <summary>添加成功后的状态提示：若超过容量，明确告知多出的应用不会显示。</summary>
+    private void ApplyCapacityHint(string prefix)
+    {
+        var capacity = LayoutValidator.Capacity(_widget, _style);
+        _status.Text = _widget.Apps.Count > capacity
+            ? $"{prefix}（此框容量 {capacity}，多出的不会显示——请把框做大）"
+            : prefix + "（保存后生效）";
     }
 
     private void RefreshList()

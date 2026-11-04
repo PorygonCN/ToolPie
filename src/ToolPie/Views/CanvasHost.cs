@@ -36,6 +36,9 @@ public sealed class CanvasHost : UserControl
     /// <summary>编辑模式（设置窗口预览）：布局/内容有改动时触发（用于标记「尚未保存」）。</summary>
     public event Action? Edited;
 
+    /// <summary>编辑模式下的提示（拖放结果、容量警告等），由宿主转接到状态栏。</summary>
+    public event Action<string>? StatusNotified;
+
     /// <summary>
     /// 方格画布。overlay 与设置窗口预览共用同一渲染：传入同一份 widgets 列表，
     /// 视图尺寸不同时格子等比缩放，视觉与 overlay 完全一致。
@@ -276,8 +279,9 @@ public sealed class CanvasHost : UserControl
 
     // ==================== 编辑模式：新建程序框 ====================
 
-    /// <summary>新建一个 2×2 程序框并铺到第一个空位（画布满时放到原点，渲染层会吸附）。</summary>
-    public WidgetInstance AddWidget(int cols = 2, int rows = 2)
+    /// <summary>新建程序框并铺到第一个空位（画布满时放到原点，渲染层会吸附）。
+    /// 默认 6×6 格：当前组件规格下约能放 9 个应用，避免新框很快被塞满。</summary>
+    public WidgetInstance AddWidget(int cols = 6, int rows = 6)
     {
         var id = "w" + Guid.NewGuid().ToString("N")[..6];
         var candidate = new WidgetInstance
@@ -338,13 +342,25 @@ public sealed class CanvasHost : UserControl
             e.Handled = true;
 
             var items = await e.DataView.GetStorageItemsAsync();
-            var target = HitWidget(e.GetPosition(this));
-            if (target == null || !_byUi.TryGetValue(target, out var widget)) return;
+            if (items == null || items.Count == 0) return;
 
+            var target = HitWidget(e.GetPosition(this));
+            if (target == null || !_byUi.TryGetValue(target, out var widget))
+            {
+                StatusNotified?.Invoke("请把 exe / 快捷方式拖到某个程序框上");
+                return;
+            }
+
+            var capacity = LayoutValidator.Capacity(widget, _cfg.Widget);
             var added = false;
             foreach (var item in items)
             {
                 if (item is not Windows.Storage.StorageFile f) continue;
+                if (widget.Apps.Count >= capacity)
+                {
+                    StatusNotified?.Invoke($"程序框已放满 {capacity} 个应用，多出的不会显示——请把框做大或先移除一些应用");
+                    break;
+                }
                 if (AddDroppedFile(widget, f.Path)) added = true;
             }
 

@@ -44,6 +44,7 @@ public sealed partial class SettingsWindow : Window
             _cfg.Window, _cfg.Apps, _cfg.Canvas.Widgets,
             persist: null, editMode: true, widgetClicked: OpenWidgetEditor, backgroundFloor: 0.5);
         _preview.Edited += () => SetStatus("布局已改动（尚未保存）");
+        _preview.StatusNotified += msg => SetStatus(msg);
 
         // 页面只构建一次，切换菜单时换 Content，保留各自的编辑状态
         _layoutPage = BuildLayoutTab();
@@ -87,22 +88,22 @@ public sealed partial class SettingsWindow : Window
             Padding = new Thickness(12),
         };
 
-        // 右侧常驻预览：宽固定、高随窗口，格子按剩余空间等比缩放，切换菜单页不消失
+        // 右侧常驻预览：与左侧设置区对半分配宽度，高随窗口，CanvasHost 按实际
+        // 可用宽高重算格子度量，实现与 overlay 完全一致的等比缩放，切换菜单页不消失
         var previewCard = new Border
         {
             Background = UiColor.Brush("#262626", 1),
             CornerRadius = new CornerRadius(8),
             Margin = new Thickness(0, 0, 14, 14),
             Padding = new Thickness(10),
-            MinWidth = 360,
-            Width = 440,
+            MinWidth = 300,
         };
         previewCard.Child = BuildPreviewColumn();
 
         var body = new Grid();
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });                       // 左列：大分组菜单
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // 左半：设置明细
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // 右半：预览
         Grid.SetColumn(navCard, 0);
         Grid.SetColumn(contentCard, 1);
         Grid.SetColumn(previewCard, 2);
@@ -232,7 +233,7 @@ public sealed partial class SettingsWindow : Window
     {
         try
         {
-            var dlg = new WidgetEditorDialog(Content.XamlRoot, _hwnd, _uiQueue, _cfg.Apps, widget);
+            var dlg = new WidgetEditorDialog(Content.XamlRoot, _hwnd, _uiQueue, _cfg.Apps, _cfg.Window.Widget, widget);
             dlg.Committed += () =>
             {
                 _preview.Render();
@@ -257,13 +258,27 @@ public sealed partial class SettingsWindow : Window
             var issues = LayoutValidator.Validate(_cfg.Canvas.Widgets, _cfg.Window.Widget, _cfg.Apps);
             if (issues.Count == 0)
             {
-                SetStatus("全部设置已保存到 toolpie.json（正在显示的面板即时刷新）");
+                SetStatus("已全部保存到 toolpie.json（正在显示的面板即时刷新）");
             }
             else
             {
-                var note = string.Join("；", issues);
-                Log.Write("layout check: " + note);
-                SetStatus($"全部设置已保存，但有 {issues.Count} 处不匹配：" + note);
+                Log.Write("layout check: " + string.Join("；", issues));
+                SetStatus($"已保存，但有 {issues.Count} 处布局异常（详见弹窗）");
+                _ = new ContentDialog
+                {
+                    XamlRoot = Content.XamlRoot,
+                    Title = $"布局有 {issues.Count} 处异常",
+                    Content = new ScrollViewer
+                    {
+                        MaxHeight = 320,
+                        Content = new TextBlock
+                        {
+                            Text = "· " + string.Join("\n· ", issues),
+                            TextWrapping = TextWrapping.Wrap,
+                        },
+                    },
+                    CloseButtonText = "知道了",
+                }.ShowAsync();
             }
             ConfigSaved?.Invoke();
         }
