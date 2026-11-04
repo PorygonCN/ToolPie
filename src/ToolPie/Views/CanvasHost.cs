@@ -82,7 +82,8 @@ public sealed class CanvasHost : UserControl
 
         var m = GridMetrics.Compute(
             ActualWidth, ActualHeight,
-            _cfg.Canvas.Columns, _cfg.Canvas.CellMinSize, _cfg.Canvas.PaddingMode);
+            _cfg.Canvas.Columns, _cfg.Canvas.CellMinSize, _cfg.Canvas.PaddingMode,
+            Math.Max(0, _cfg.Widget.BoxMargin));
 
         _metrics = m;
         Log.Write($"canvas metrics: avail={ActualWidth:0.}x{ActualHeight:0.} columns={m.Columns} rows={m.Rows} cell={m.CellSize:0.} pad=({m.PadLeft:0.},{m.PadTop:0.})");
@@ -111,16 +112,14 @@ public sealed class CanvasHost : UserControl
             widget.AppsReordered += SaveLayout;
             _byUi[widget] = w;
 
-            // 外边距：每侧缩进一半，相邻框之间的视觉间距正好等于 BoxMargin
-            var inset = Math.Max(0, _cfg.Widget.BoxMargin) / 2;
-
-            Canvas.SetLeft(widget, m.Left(w.Col) + inset);
-            Canvas.SetTop(widget, m.Top(w.Row) + inset);
-            widget.Width = Math.Max(1, m.Width(w.ColSpan) - inset * 2);
-            widget.Height = Math.Max(1, m.Height(w.RowSpan) - inset * 2);
+            // 间距已含在网格几何里：框左缘与格线重合，相邻框间距恒等于 BoxMargin，天然对齐
+            Canvas.SetLeft(widget, m.Left(w.Col));
+            Canvas.SetTop(widget, m.Top(w.Row));
+            widget.Width = Math.Max(1, m.Width(w.ColSpan));
+            widget.Height = Math.Max(1, m.Height(w.RowSpan));
             _stage.Children.Add(widget);
 
-            Log.Write($"placed widget '{w.Id}' {w.ColSpan}x{w.RowSpan} at ({m.Left(w.Col) + inset:0.},{m.Top(w.Row) + inset:0.}) size={widget.Width:0.}x{widget.Height:0.} apps={apps.Count}");
+            Log.Write($"placed widget '{w.Id}' {w.ColSpan}x{w.RowSpan} at ({m.Left(w.Col):0.},{m.Top(w.Row):0.}) size={widget.Width:0.}x{widget.Height:0.} apps={apps.Count}");
         }
     }
 
@@ -158,9 +157,9 @@ public sealed class CanvasHost : UserControl
         var m = _metrics;
         if (m == null || !_byUi.TryGetValue(wig, out var w)) return;
 
-        var inset = Math.Max(0, _cfg.Widget.BoxMargin) / 2;
-        var col = (int)Math.Round((Canvas.GetLeft(wig) - m.PadLeft - inset) / m.CellSize);
-        var row = (int)Math.Round((Canvas.GetTop(wig) - m.PadTop - inset) / m.CellSize);
+        var step = m.CellSize + m.CellGap;
+        var col = (int)Math.Round((Canvas.GetLeft(wig) - m.PadLeft) / step);
+        var row = (int)Math.Round((Canvas.GetTop(wig) - m.PadTop) / step);
 
         if (!m.Fits(col, row, w.ColSpan, w.RowSpan)
             || _widgets.Any(o => !ReferenceEquals(o, w) && Overlaps(col, row, w.ColSpan, w.RowSpan, o)))
@@ -172,8 +171,8 @@ public sealed class CanvasHost : UserControl
 
         w.Col = col;
         w.Row = row;
-        Canvas.SetLeft(wig, m.Left(col) + inset);
-        Canvas.SetTop(wig, m.Top(row) + inset);
+        Canvas.SetLeft(wig, m.Left(col));
+        Canvas.SetTop(wig, m.Top(row));
         SaveLayout();
     }
 

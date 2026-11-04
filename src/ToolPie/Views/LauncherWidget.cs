@@ -84,11 +84,16 @@ public sealed class LauncherWidget : UserControl
 
         _grid.ColumnSpacing = Math.Max(0, _s.CellSpacing);
         _grid.RowSpacing = Math.Max(0, _s.CellSpacing);
-        // 用星号均分：外框的边框厚度就不会把格子挤到框外
+        // 格子固定为「CellSpan × 全局格边长」，与画布网格同尺度：
+        // 各程序框里的格子大小一致、保持正方，不再用星号拉伸导致尺度不一、错位
+        var tileW = Math.Max(1, cellSize * _spanX);
+        var tileH = Math.Max(1, cellSize * _spanY);
+        _grid.HorizontalAlignment = HorizontalAlignment.Left;
+        _grid.VerticalAlignment = VerticalAlignment.Top;
         for (var c = 0; c < cols; c++)
-            _grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            _grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(tileW) });
         for (var r = 0; r < rows; r++)
-            _grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            _grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(tileH) });
 
         var placed = 0;
         foreach (var app in apps.Take(cols * rows))
