@@ -240,12 +240,13 @@ public sealed partial class SettingsWindow : Window
         _screenFill.PointerCanceled += OnPreviewReleased;
         _screenFill.PointerCaptureLost += OnPreviewReleased;
         _screenFill.DoubleTapped += OnPreviewResetTap;
+        _screenFill.SizeChanged += (_, _) => FitPreview();
 
         _screenFill.Children.Add(_screenBox);
 
         var previewHint = new TextBlock
         {
-            Text = "层级边框：红=视口（裁剪窗）· 绿=画布外框 · 黄=CanvasHost · 蓝=Canvas画布边界（2540×1440，四条边都在，只被红框剪裁显示局部）。1:1 屏幕尺寸 · Ctrl+左键拖动浏览 · Ctrl+0 回左上角 · Ctrl+9 跳右下角（看完整四边框）；拖 exe/快捷方式到程序框装入，点程序框编辑，长按图标排序。",
+            Text = "层级边框：红=视口 · 绿=画布外框 · 黄=CanvasHost · 蓝=Canvas画布边界（2540×1440）。预览自动把完整画布收进视口，无裁剪：绿/蓝四条边整圈可见，resize 窗口实时调整。Ctrl+左键平移 · Ctrl+0 重新完整；拖 exe/快捷方式到程序框装入，点程序框编辑，长按图标排序。",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 11,
             Opacity = 0.55,
@@ -361,20 +362,24 @@ public sealed partial class SettingsWindow : Window
         root.Children.Add(_body);
         root.Children.Add(footer);
 
-        // Ctrl+0：回到 1:1 起点（overlay 左上角）；Ctrl 键状态同步预览交互锁定
+        // Ctrl+0：把画布重新完整收进视口（无裁剪）；Ctrl 键状态同步预览交互锁定
         // 不用 KeyboardAccelerator（会自动弹悬停 tooltip “Ctrl+0”），改由按键处理
         root.KeyDown += (_, e) =>
         {
             if (e.Key == Windows.System.VirtualKey.Control) SyncPanLock();
             else if (e.Key == Windows.System.VirtualKey.Number0 && IsDown(Windows.System.VirtualKey.Control)) ResetPreviewView();
-            else if (e.Key == Windows.System.VirtualKey.Number9 && IsDown(Windows.System.VirtualKey.Control)) GoPreviewCorner();
         };
         root.KeyUp += (_, e) =>
         {
             if (e.Key == Windows.System.VirtualKey.Control) SyncPanLock();
         };
 
-        root.Loaded += (_, _) => ApplySplitRatio(UiStateStore.SplitRatio);
+        root.Loaded += (_, _) =>
+        {
+            ApplySplitRatio(UiStateStore.SplitRatio);
+            // 布局一帧后把画布完整收进视口（等视口尺寸就绪）
+            DispatcherQueue.TryEnqueue(FitPreview);
+        };
         _body.SizeChanged += (_, _) =>
         {
             if (_body.ActualWidth <= 0) return;
@@ -600,34 +605,32 @@ public sealed partial class SettingsWindow : Window
         e.Handled = true;
     }
 
-    /// <summary>跳到画布右下角：overlay 右下角对准视口右下角（1:1 负偏移），一眼验证绿/蓝框四边完整渲染。</summary>
-    private void GoPreviewCorner()
+    /// <summary>把画布完整收进视口：等比缩放到 2540×1440 整块都在红框内并居中——无裁剪、无溢出；
+    /// 视口 resize 实时重算。绿/蓝/黄框四条边永远完整可见。</summary>
+    private void FitPreview()
     {
         if (_previewTransform == null) return;
         var fillW = _screenFill.ActualWidth <= 0 ? 800 : _screenFill.ActualWidth;
         var fillH = _screenFill.ActualHeight <= 0 ? 600 : _screenFill.ActualHeight;
-        _previewTransform.TranslateX = fillW - _overlayWidth;
-        _previewTransform.TranslateY = fillH - _overlayHeight;
-    }
-
-    /// <summary>回到 1:1 起点：overlay 左上角对准视口左上角（无缩放、无偏移）。</summary>
-    private void ResetPreviewView()
-    {
-        if (_previewTransform == null) return;
-        _previewTransform.ScaleX = 1;
-        _previewTransform.ScaleY = 1;
-        _previewTransform.TranslateX = 0;
-        _previewTransform.TranslateY = 0;
+        var s = Math.Min(fillW / _overlayWidth, fillH / _overlayHeight);
+        if (!double.IsFinite(s) || s <= 0) s = 1;
+        _previewTransform.ScaleX = s;
+        _previewTransform.ScaleY = s;
+        _previewTransform.TranslateX = (fillW - _overlayWidth * s) / 2;
+        _previewTransform.TranslateY = (fillH - _overlayHeight * s) / 2;
         UpdateZoomLabel();
     }
+
+    /// <summary>Ctrl+0 / 双击：重新把画布完整收进视口。</summary>
+    private void ResetPreviewView() => FitPreview();
 
     private void UpdateZoomLabel()
     {
         if (_zoomText == null) return;
-        _zoomText.Text = $"实时预览（{_overlayWidth}×{_overlayHeight}）  1:1 像素（与真实屏幕一致） · Ctrl+左键拖动浏览 · Ctrl+0 回到起点";
+        _zoomText.Text = $"实时预览（{_overlayWidth}×{_overlayHeight}）  完整显示（无裁剪） · Ctrl+左键平移 · Ctrl+0 重新完整";
         // 只读诊断（不参与交互、单行不改变布局）：overlay 与视口尺寸
         if (_previewDiag != null)
-            _previewDiag.Text = $"overlay {_overlayWidth}×{_overlayHeight}（屏幕 1:1） · 视口={_screenFill.ActualWidth:0}×{_screenFill.ActualHeight:0}";
+            _previewDiag.Text = $"overlay {_overlayWidth}×{_overlayHeight}（屏幕 1:1） · 视口={_screenFill.ActualWidth:0}×{_screenFill.ActualHeight:0} · 完整显示比例={_previewTransform.ScaleX:0.###}";
     }
 
     // ==================== 层级样式 ====================
