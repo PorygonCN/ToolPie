@@ -252,7 +252,7 @@ public sealed partial class SettingsWindow : Window
 
         var previewHint = new TextBlock
         {
-            Text = $"预览是固定为真实屏幕尺寸（{_overlayWidth}×{_overlayHeight}，1:1 像素）的一块 overlay，尺寸不随窗口大小改变。默认显示完整布局全貌；Ctrl+滚轮放大看 1:1 细节，Ctrl+左键拖动漫游，Ctrl+0 还原全貌。拖 exe/快捷方式装入程序框，点程序框编辑，长按图标排序。",
+            Text = "Ctrl+滚轮放大看 1:1 细节 · Ctrl+左键拖动画布 · Ctrl+0 还原全貌；拖 exe/快捷方式到程序框装入，点程序框编辑，长按图标排序。",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 11,
             Opacity = 0.55,
