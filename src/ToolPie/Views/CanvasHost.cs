@@ -75,6 +75,15 @@ public sealed class CanvasHost : UserControl
         }
     }
     private readonly double _bgFloor;
+    private bool _interactionLocked;
+
+    /// <summary>预览平移（Ctrl 按住）期间锁死程序框的指针交互（长按拖动/点击/排序让位给视口平移）。</summary>
+    public void SetInteractionLocked(bool locked)
+    {
+        _interactionLocked = locked;
+        foreach (var wig in _stage.Children.OfType<LauncherWidget>())
+            wig.IsHitTestVisible = !locked;
+    }
 
     public void Render()
     {
@@ -121,6 +130,9 @@ public sealed class CanvasHost : UserControl
 
             Log.Write($"placed widget '{w.Id}' {w.ColSpan}x{w.RowSpan} at ({m.Left(w.Col):0.},{m.Top(w.Row):0.}) size={widget.Width:0.}x{widget.Height:0.} apps={apps.Count}");
         }
+
+        // 重建后恢复平移锁定状态（Ctrl 拖动期间不响应程序框交互）
+        if (_interactionLocked) SetInteractionLocked(true);
     }
 
     // ==================== 长按拖拽组件移动 ====================
