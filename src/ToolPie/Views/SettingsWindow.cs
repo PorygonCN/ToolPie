@@ -65,7 +65,7 @@ public sealed partial class SettingsWindow : Window
     {
         _cfg = cfg;
         _uiQueue = DispatcherQueue.GetForCurrentThread();
-        Title = $"ToolPie 设置  v{BuildInfo.Version} ({BuildInfo.Commit} · {BuildInfo.BuiltAt})";
+        Title = "ToolPie 设置";
         var iconPath = Path.Combine(AppContext.BaseDirectory, "icons", "app.ico");
         if (File.Exists(iconPath)) AppWindow.SetIcon(iconPath);
         _hwnd = WindowNative.GetWindowHandle(this);
@@ -108,9 +108,24 @@ public sealed partial class SettingsWindow : Window
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Padding = new Thickness(0, 0, 14, 0), // 右侧空出滚动条专属位置
         };
+        // 左侧导航底部固定一行版本号（x.y.z-githash），一眼确认 build
+        var navColumn = new Grid();
+        navColumn.RowDefinitions.Add(new RowDefinition());
+        navColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var versionText = new TextBlock
+        {
+            Text = $"v{BuildInfo.Version}-{BuildInfo.Commit}",
+            FontSize = 10,
+            Opacity = 0.5,
+            Margin = new Thickness(8, 8, 0, 2),
+        };
+        Grid.SetRow(navScroll, 0);
+        Grid.SetRow(versionText, 1);
+        navColumn.Children.Add(navScroll);
+        navColumn.Children.Add(versionText);
         var navInner = new Border
         {
-            Child = navScroll,
+            Child = navColumn,
             Background = VerticalGrad("#252525", "#1F1F1F"),
             BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(50, 255, 255, 255)),
             BorderThickness = new Thickness(1),
