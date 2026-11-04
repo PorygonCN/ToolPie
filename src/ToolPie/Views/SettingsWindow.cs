@@ -578,12 +578,19 @@ public sealed partial class SettingsWindow : Window
         UpdateZoomLabel();
     }
 
-    /// <summary>整体还原：缩放回 100%（1:1 像素），overlay 中心对准视口中心。</summary>
+    /// <summary>整体还原：缩放回「全貌」（整个 overlay 收进视口，保持真实布局比例），并居中。
+    /// 打开设置窗口的默认视角与 Ctrl+0 都是这个状态；Ctrl+滚轮放大即回到 1:1 细节。</summary>
     private void ResetPreviewView()
     {
         if (_previewTransform == null) return;
-        _previewTransform.ScaleX = 1;
-        _previewTransform.ScaleY = 1;
+        var fillW = _screenFill.ActualWidth <= 0 ? 800 : _screenFill.ActualWidth;
+        var fillH = _screenFill.ActualHeight <= 0 ? 600 : _screenFill.ActualHeight;
+        _previewZoom = (fillW / _overlayWidth < fillH / _overlayHeight
+            ? fillW / _overlayWidth
+            : fillH / _overlayHeight) * 0.96;
+        if (!double.IsFinite(_previewZoom) || _previewZoom <= 0) _previewZoom = 1;
+        _previewTransform.ScaleX = _previewZoom;
+        _previewTransform.ScaleY = _previewZoom;
         CenterOverlay();
     }
 
@@ -618,13 +625,9 @@ public sealed partial class SettingsWindow : Window
     {
         if (_zoomText == null) return;
         var desc = Math.Abs(_previewZoom - 1) < 0.005
-            ? "1:1 像素（与真实屏幕一致）  ·  Ctrl+滚轮缩放 · Ctrl+左键拖动 · Ctrl+0 还原"
-            : $"缩放 {_previewZoom:P0}  ·  Ctrl+0 还原";
-        // 诊断信息：overlay 尺寸 / 视口尺寸 / scale / translate，便于排查取景位置
-        var diag = _previewTransform == null
-            ? "未就绪"
-            : $"scale={_previewTransform.ScaleX:0.00} t=({_previewTransform.TranslateX:0.},{_previewTransform.TranslateY:0.})";
-        _zoomText.Text = $"实时预览（{_overlayWidth}×{_overlayHeight} · 视口 {_screenFill.ActualWidth:0.}×{_screenFill.ActualHeight:0.}）  {desc}\n{diag}";
+            ? "1:1 像素（与真实屏幕一致）  ·  Ctrl+滚轮缩放 · Ctrl+左键拖动 · Ctrl+0 还原全貌"
+            : $"缩放 {_previewZoom:P0}  ·  Ctrl+滚轮调整 · Ctrl+0 还原全貌";
+        _zoomText.Text = $"实时预览（{_overlayWidth}×{_overlayHeight}）  {desc}";
     }
 
     // ==================== 公共操作 ====================
