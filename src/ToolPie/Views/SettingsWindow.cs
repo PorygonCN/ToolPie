@@ -40,6 +40,8 @@ public sealed partial class SettingsWindow : Window
     private TextBlock _zoomText = null!;
     private double _previewZoom = 1.0;
     private bool _previewFit = true; // 「全貌跟随」：视口变化自动重取全貌（视口始终完整显示整个 overlay），缩放/拖动后退出
+    private bool _fitOnceApplied;    // 首次真实布局尺寸就绪时已取过一次全貌
+    private TextBlock _previewDiag = null!; // 只读诊断：fit 计算结果与视口/变换数值，排障用
     private int _overlayWidth = 2560;
     private int _overlayHeight = 1440;
     private bool _splitDragging;
@@ -240,12 +242,21 @@ public sealed partial class SettingsWindow : Window
         previewColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         previewColumn.RowDefinitions.Add(new RowDefinition());
         previewColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _previewDiag = new TextBlock
+        {
+            FontSize = 10,
+            Opacity = 0.55,
+            Margin = new Thickness(2, 2, 2, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
         Grid.SetRow(previewHead, 0);
         Grid.SetRow(_screenFill, 1);
         Grid.SetRow(previewHint, 2);
+        Grid.SetRow(_previewDiag, 3);
         previewColumn.Children.Add(previewHead);
         previewColumn.Children.Add(_screenFill);
         previewColumn.Children.Add(previewHint);
+        previewColumn.Children.Add(_previewDiag);
         previewCard.Child = previewColumn;
 
         // ============ 顶栏布局 ============
@@ -359,10 +370,18 @@ public sealed partial class SettingsWindow : Window
         };
         _body.SizeChanged += (_, _) =>
         {
-            if (!_ratioApplied && _body.ActualWidth > 0)
+            if (_body.ActualWidth <= 0) return;
+            if (!_ratioApplied)
             {
                 _ratioApplied = true;
                 ApplySplitRatio(UiStateStore.SplitRatio);
+            }
+            // 首次真实布局尺寸就绪：默认处于全貌跟随（缩放/拖动过则是 false），
+            // 此刻强制取一次全貌，补上 _screenFill 尺寸事件早于布局、fit 始终未执行的路径
+            if (_previewFit && !_fitOnceApplied && _screenFill.ActualWidth > 0)
+            {
+                _fitOnceApplied = true;
+                ResetPreviewView();
             }
         };
 
@@ -693,6 +712,9 @@ public sealed partial class SettingsWindow : Window
             ? "1:1 像素（与真实屏幕一致）  ·  Ctrl+滚轮缩放 · Ctrl+左键拖动 · Ctrl+0 还原全貌"
             : $"缩放 {_previewZoom:P0}  ·  Ctrl+滚轮调整 · Ctrl+0 还原全貌";
         _zoomText.Text = $"实时预览（{_overlayWidth}×{_overlayHeight}）  {desc}";
+        // 只读诊断（不参与交互、单行不改变布局）：显示全貌比例/当前放大倍数/偏移/视口尺寸
+        if (_previewDiag != null)
+            _previewDiag.Text = $"fit={FitZoom():0.###} scale={_previewTransform.ScaleX:0.###} 位置=({_previewTransform.TranslateX:0},{_previewTransform.TranslateY:0}) 视口={_screenFill.ActualWidth:0}×{_screenFill.ActualHeight:0}";
     }
 
     // ==================== 层级样式 ====================
