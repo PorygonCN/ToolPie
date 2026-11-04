@@ -39,6 +39,7 @@ public sealed partial class SettingsWindow : Window
     private CompositeTransform _previewTransform = null!;
     private TextBlock _zoomText = null!;
     private double _previewZoom = 1.0;
+    private bool _previewFit = true; // 「全貌跟随」：视口变化自动重取全貌（视口始终完整显示整个 overlay），缩放/拖动后退出
     private int _overlayWidth = 2560;
     private int _overlayHeight = 1440;
     private bool _splitDragging;
@@ -98,9 +99,20 @@ public sealed partial class SettingsWindow : Window
         // ============ 左侧导航：按「默认入口 / 程序框 / 设置分组」聚合 ============
         _navStack = new StackPanel { Spacing = 2 };
         RebuildNav(null);
+        // 导航列表再嵌一层内衬：比卡片暗一档、加细描边，滚动条贴内衬右缘，层级更清楚
+        var navScroll = new ScrollViewer { Content = _navStack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var navInner = new Border
+        {
+            Child = navScroll,
+            Background = VerticalGrad("#252525", "#1F1F1F"),
+            BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(50, 255, 255, 255)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(4),
+        };
         var navCard = new Border
         {
-            Child = new ScrollViewer { Content = _navStack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+            Child = navInner,
             Background = VerticalGrad("#343434", "#262626"),
             BorderBrush = VerticalGrad("#4C4C4C", "#2B2B2B"),
             BorderThickness = new Thickness(1),
@@ -111,9 +123,18 @@ public sealed partial class SettingsWindow : Window
         };
 
         // ============ 中间内容 ============
-        var contentCard = new Border
+        // 设置内容同样嵌一层内衬：比卡片暗一档、加细描边，滚动条贴内衬右缘而不是卡片外缘
+        var contentInner = new Border
         {
             Child = _contentHost,
+            Background = VerticalGrad("#252525", "#1F1F1F"),
+            BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(50, 255, 255, 255)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+        };
+        var contentCard = new Border
+        {
+            Child = contentInner,
             Background = VerticalGrad("#313131", "#242424"),
             BorderBrush = VerticalGrad("#4A4A4A", "#2A2A2A"),
             BorderThickness = new Thickness(1),
@@ -521,8 +542,9 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
-    /// <summary>视口尺寸变化：更新裁剪矩形；overlay 尺寸永远固定（真实屏幕像素 1:1），
-    /// 处于「全貌」视角时跟随视口重新取全貌（完整居中），已放大看细节时保持缩放不打扰。</summary>
+    /// <summary>视口尺寸变化：更新裁剪矩形；overlay 尺寸永远固定（真实屏幕像素 1:1）。
+    /// 处于「全貌跟随」状态时无视口如何变，都重新把整个 overlay 完整放进视口——视口里始终是完整的它；
+    /// 一旦滚轮缩放 / 拖动过就退出跟随，之后 resize 完全不再打扰当前取景。</summary>
     private void OnPreviewViewportChanged(object sender, SizeChangedEventArgs e)
     {
         var w = e.NewSize.Width;
@@ -532,15 +554,11 @@ public sealed partial class SettingsWindow : Window
         if (_screenFill.Clip is RectangleGeometry rg)
             rg.Rect = new Windows.Foundation.Rect(0, 0, w, h);
 
-        var fit = FitZoom();
-        if (Math.Abs(_previewZoom - fit) < 0.01)
-        {
-            // 全貌视角：视口变 → 全貌重新适配，overlay 始终完整可见且居中
-            _previewZoom = fit;
-            _previewTransform.ScaleX = fit;
-            _previewTransform.ScaleY = fit;
-        }
-        // 已放大（或平移到局部）时保持缩放，只把 overlay 重新居中，不打断当前取景
+        if (!_previewFit) return;
+        // 全貌跟随：重新取全貌并居中，保证完整 overlay 始终可见
+        _previewZoom = FitZoom();
+        _previewTransform.ScaleX = _previewZoom;
+        _previewTransform.ScaleY = _previewZoom;
         CenterOverlay();
     }
 
@@ -558,6 +576,7 @@ public sealed partial class SettingsWindow : Window
         var pt = e.GetCurrentPoint(_screenFill).Position;
         var delta = e.GetCurrentPoint(_screenFill).Properties.MouseWheelDelta;
         SetPreviewZoom(_previewZoom * Math.Pow(1.2, delta / 120.0), pt);
+        _previewFit = false;
         e.Handled = true;
     }
 
@@ -581,6 +600,7 @@ public sealed partial class SettingsWindow : Window
         var cur = e.GetCurrentPoint(_screenFill).Position;
         _previewTransform.TranslateX = _panStartTx + (cur.X - _panStart.X);
         _previewTransform.TranslateY = _panStartTy + (cur.Y - _panStart.Y);
+        _previewFit = false;
         e.Handled = true;
     }
 
@@ -617,6 +637,7 @@ public sealed partial class SettingsWindow : Window
         _previewZoom = FitZoom();
         _previewTransform.ScaleX = _previewZoom;
         _previewTransform.ScaleY = _previewZoom;
+        _previewFit = true;
         CenterOverlay();
     }
 
