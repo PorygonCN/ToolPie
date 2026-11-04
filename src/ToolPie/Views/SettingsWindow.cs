@@ -230,6 +230,21 @@ public sealed partial class SettingsWindow : Window
 
         _screenFill.Children.Add(_screenBox);
 
+        // 只读诊断浮层：钉在视口右上角（不参与网格布局、单行不改变尺寸），
+        // 显示 overlay 真实尺寸 / 全貌比例 / 当前缩放 / 偏移 / 视口尺寸
+        _previewDiag = new TextBlock
+        {
+            FontSize = 10,
+            Foreground = UiColor.Brush("#FFFFFF", 0.85),
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(170, 0, 0, 0)),
+            Padding = new Thickness(6, 3, 6, 3),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 8, 8, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        _screenFill.Children.Add(_previewDiag);
+
         var previewHint = new TextBlock
         {
             Text = $"预览是固定为真实屏幕尺寸（{_overlayWidth}×{_overlayHeight}，1:1 像素）的一块 overlay，尺寸不随窗口大小改变。默认显示完整布局全貌；Ctrl+滚轮放大看 1:1 细节，Ctrl+左键拖动漫游，Ctrl+0 还原全貌。拖 exe/快捷方式装入程序框，点程序框编辑，长按图标排序。",
@@ -241,22 +256,12 @@ public sealed partial class SettingsWindow : Window
         var previewColumn = new Grid();
         previewColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         previewColumn.RowDefinitions.Add(new RowDefinition());
-        previewColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        _previewDiag = new TextBlock
-        {
-            FontSize = 10,
-            Opacity = 0.55,
-            Margin = new Thickness(2, 2, 2, 0),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        };
         Grid.SetRow(previewHead, 0);
         Grid.SetRow(_screenFill, 1);
         Grid.SetRow(previewHint, 2);
-        Grid.SetRow(_previewDiag, 3);
         previewColumn.Children.Add(previewHead);
         previewColumn.Children.Add(_screenFill);
         previewColumn.Children.Add(previewHint);
-        previewColumn.Children.Add(_previewDiag);
         previewCard.Child = previewColumn;
 
         // ============ 顶栏布局 ============
@@ -714,7 +719,7 @@ public sealed partial class SettingsWindow : Window
         _zoomText.Text = $"实时预览（{_overlayWidth}×{_overlayHeight}）  {desc}";
         // 只读诊断（不参与交互、单行不改变布局）：显示全貌比例/当前放大倍数/偏移/视口尺寸
         if (_previewDiag != null)
-            _previewDiag.Text = $"fit={FitZoom():0.###} scale={_previewTransform.ScaleX:0.###} 位置=({_previewTransform.TranslateX:0},{_previewTransform.TranslateY:0}) 视口={_screenFill.ActualWidth:0}×{_screenFill.ActualHeight:0}";
+            _previewDiag.Text = $"overlay {_overlayWidth}×{_overlayHeight} · fit={FitZoom():0.###} · scale={_previewTransform.ScaleX:0.###} · 位置=({_previewTransform.TranslateX:0},{_previewTransform.TranslateY:0}) · 视口={_screenFill.ActualWidth:0}×{_screenFill.ActualHeight:0}";
     }
 
     // ==================== 层级样式 ====================
