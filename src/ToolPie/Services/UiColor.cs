@@ -50,6 +50,9 @@ public static class UiColor
     public static Microsoft.UI.Xaml.Media.SolidColorBrush Brush(string? hex, double opacity)
         => new(Parse(hex, opacity));
 
+    /// <summary>把颜色转成配置串 "#RRGGBB"。</summary>
+    public static string ToHex(Windows.UI.Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+
     // ==================== 主题（深色 / 浅色 / 跟随系统）====================
 
     /// <summary>主题即浅色（light）；dark / system 都按深色渲染（跟随系统在 Windows 深色下是深色）。</summary>

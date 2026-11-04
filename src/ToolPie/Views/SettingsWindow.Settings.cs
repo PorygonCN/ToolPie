@@ -72,7 +72,7 @@ public sealed partial class SettingsWindow
             stack.Children.Add(ChoiceBlock("界面主题（overlay 与设置窗口的明暗风格）",
                 new[] { "深色", "浅色", "跟随系统" },
                 _cfg.Window.Theme switch { "light" => 1, "system" => 2, _ => 0 },
-                i => { _cfg.Window.Theme = i switch { 1 => "light", 2 => "system", _ => "dark" }; ApplyThemePreview(); }));
+                i => { _cfg.Window.Theme = i switch { 1 => "light", 2 => "system", _ => "dark" }; SetStatus("主题已改（设置窗口固定深色，overlay 本体保存后生效）"); }));
 
             stack.Children.Add(Section("外观：面板"));
             stack.Children.Add(Check("启用毛玻璃（Acrylic）", o.Acrylic, v => o.Acrylic = v));
@@ -224,18 +224,6 @@ public sealed partial class SettingsWindow
         return sp;
     }
 
-    /// <summary>主题选择立即预览：设置窗口自身切明暗（overlay 本体靠保存热加载生效）。</summary>
-    private void ApplyThemePreview()
-    {
-        if (Content is FrameworkElement frame)
-            frame.RequestedTheme = _cfg.Window.Theme switch
-            {
-                "light" => ElementTheme.Light,
-                "system" => ElementTheme.Default,
-                _ => ElementTheme.Dark,
-            };
-    }
-
     private UIElement Check(string label, bool current, Action<bool> setter)
     {
         var box = new CheckBox { Content = label, IsChecked = current };
@@ -243,8 +231,8 @@ public sealed partial class SettingsWindow
         return box;
     }
 
-    /// <summary>颜色 + 浓度一行：文本框写十六进制色，滑块调不透明度，右侧实时预览。</summary>
-    private static UIElement ColorRow(
+    /// <summary>颜色 + 浓度一行：点色块弹调色盘取色（含 hex 精确输入），滑块调不透明度。</summary>
+    private UIElement ColorRow(
         string label,
         Func<string> getColor, Action<string> setColor,
         Func<double> getOpacity, Action<double> setOpacity)
@@ -252,29 +240,72 @@ public sealed partial class SettingsWindow
         var preview = new Microsoft.UI.Xaml.Shapes.Rectangle
         {
             Width = 28, Height = 18, RadiusX = 3, RadiusY = 3,
-            Margin = new Thickness(8, 0, 0, 0),
             Stroke = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(90, 255, 255, 255)),
             StrokeThickness = 1,
         };
+        var hexText = new TextBlock
+        {
+            Text = getColor(),
+            VerticalAlignment = VerticalAlignment.Center,
+            Opacity = 0.8,
+            MinWidth = 60,
+        };
+        void Refresh()
+        {
+            preview.Fill = UiColor.Brush(getColor(), getOpacity());
+            hexText.Text = getColor();
+        }
 
-        void Refresh() => preview.Fill = UiColor.Brush(getColor(), getOpacity());
-
-        var box = new TextBox { Text = getColor(), Width = 110 };
-        box.TextChanged += (_, _) => { setColor(box.Text); Refresh(); };
+        var button = new Button
+        {
+            Content = preview,
+            Padding = new Thickness(2),
+            Margin = new Thickness(0, 0, 10, 0),
+            Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0)),
+            BorderThickness = new Thickness(0),
+        };
+        button.Click += async (_, _) =>
+        {
+            var picker = new ColorPicker
+            {
+                Color = UiColor.Parse(getColor(), 1),
+                ColorSpectrumShape = ColorSpectrumShape.Ring,
+                ColorSpectrumComponents = ColorSpectrumComponents.HueValue,
+                IsColorChannelTextInputVisible = true,
+                IsHexInputVisible = true,
+                IsAlphaEnabled = false,
+                IsAlphaSliderVisible = false,
+                Width = 380,
+            };
+            var dlg = new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot,
+                Title = label,
+                Content = picker,
+                PrimaryButtonText = "应用",
+                CloseButtonText = "取消",
+                DefaultButton = ContentDialogButton.Primary,
+            };
+            if (await dlg.ShowAsync() == ContentDialogResult.Primary)
+            {
+                setColor(UiColor.ToHex(picker.Color));
+                Refresh();
+            }
+        };
 
         var slider = new Slider
         {
             Minimum = 0, Maximum = 1, StepFrequency = 0.01,
-            Value = getOpacity(), Width = 170, Margin = new Thickness(8, 0, 0, 0),
+            Value = getOpacity(), Width = 170,
         };
         slider.ValueChanged += (_, e) => { setOpacity(e.NewValue); Refresh(); };
 
         Refresh();
 
         var host = new StackPanel { Orientation = Orientation.Horizontal };
-        host.Children.Add(box);
+        host.Children.Add(button);
+        host.Children.Add(hexText);
         host.Children.Add(slider);
-        host.Children.Add(preview);
 
         return Row(label, host);
     }

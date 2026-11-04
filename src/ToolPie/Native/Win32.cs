@@ -41,6 +41,8 @@ public static class Win32
     public const int WS_EX_TRANSPARENT = 0x00000020;
 
     public const uint WS_POPUP = 0x80000000;
+    public const uint WS_THICKFRAME = 0x00040000;
+    public const uint WS_MAXIMIZEBOX = 0x00010000;
 
     // ---- SetWindowPos ----
     public static readonly IntPtr HWND_TOP = IntPtr.Zero;

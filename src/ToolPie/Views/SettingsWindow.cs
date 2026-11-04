@@ -208,8 +208,23 @@ public sealed partial class SettingsWindow : Window
         root.Children.Add(_body);
         root.Children.Add(footer);
 
+        // 设置窗口固定深色外观：内部全部是手工硬编码的深色层级样式，
+        // 不跟随浅色系统主题，避免深底黑字不可读（overlay 本体才跟随主题渲染）。
+        root.RequestedTheme = ElementTheme.Dark;
+
         Content = root;
+        // 固定窗口尺寸：去掉边框拉伸（WS_THICKFRAME）与最大化（WS_MAXIMIZEBOX），
+        // 拖到屏幕边缘也不会被 Aero snap 自动改尺寸。
+        Win32.SetWindowLongPtrSafe(_hwnd, Win32.GWL_STYLE,
+            new nint((uint)Win32.GetWindowLongPtrSafe(_hwnd, Win32.GWL_STYLE)
+                & ~(uint)(Win32.WS_THICKFRAME | Win32.WS_MAXIMIZEBOX)));
         AppWindow.Resize(new SizeInt32(1420, 820));
+        // 兜底：任何来源把尺寸改掉（DPI 变更、跨屏等）都立刻拉回固定值
+        AppWindow.Changed += (_, e) =>
+        {
+            if (e.DidSizeChange && (AppWindow.Size.Width != 1420 || AppWindow.Size.Height != 820))
+                AppWindow.Resize(new SizeInt32(1420, 820));
+        };
         Activate();
     }
 
