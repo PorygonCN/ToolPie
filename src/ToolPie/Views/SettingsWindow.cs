@@ -36,6 +36,9 @@ public sealed partial class SettingsWindow : Window
     private ColumnDefinition _contentCol = null!;
     private Grid _screenFill = null!;
     private Border _screenBox = null!;
+    private CompositeTransform _previewTransform = null!;
+    private TextBlock _zoomText = null!;
+    private double _previewZoom = 1.0;
     private double _screenRatio = 16.0 / 9.0;
     private bool _splitDragging;
     private double _splitStartX;
@@ -124,12 +127,13 @@ public sealed partial class SettingsWindow : Window
         };
 
         var previewHead = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 0, 2, 10) };
-        previewHead.Children.Add(new TextBlock
+        _zoomText = new TextBlock
         {
-            Text = $"实时预览（屏幕比例 {_screenRatio:0.00} · 与面板一致）",
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
-        });
+        };
+        UpdateZoomLabel();
+        previewHead.Children.Add(_zoomText);
         var addBtn = new Button
         {
             Content = "＋ 新建程序框",
@@ -157,12 +161,19 @@ public sealed partial class SettingsWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
+        // Ctrl+滚轮放大缩小看细节 / 全貌；双击还原
+        _previewTransform = new CompositeTransform();
+        _screenBox.RenderTransform = _previewTransform;
+        _screenFill.PointerWheelChanged += OnPreviewWheel;
+        _screenFill.DoubleTapped += OnPreviewResetTap;
+        SetPreviewZoom(UiStateStore.PreviewZoom, new Windows.Foundation.Point(0, 0), save: false);
+
         _screenFill.Children.Add(_screenBox);
         _screenFill.SizeChanged += (_, e) => UpdateScreenBox(e.NewSize.Width, e.NewSize.Height);
 
         var previewHint = new TextBlock
         {
-            Text = "提示：拖 exe / 快捷方式到程序框上装入；点程序框打开编辑窗；长按框内图标可排序。",
+            Text = "提示：拖 exe / 快捷方式到程序框上装入；点程序框打开编辑窗；长按框内图标可排序；Ctrl+滚轮缩放预览，双击还原。",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 11,
             Opacity = 0.55,
@@ -466,6 +477,77 @@ public sealed partial class SettingsWindow : Window
         }
         _screenBox.Width = Math.Max(1, bw);
         _screenBox.Height = Math.Max(1, bh);
+
+        // 预览区尺寸变了：保留缩放倍数但回到居中，避免内容跑到看不见的地方
+        if (_previewTransform != null && Math.Abs(_previewTransform.ScaleX - 1) > 0.005)
+        {
+            _previewTransform.TranslateX = 0;
+            _previewTransform.TranslateY = 0;
+        }
+    }
+
+    // ==================== 预览缩放 ====================
+
+    private void OnPreviewWheel(object sender, PointerRoutedEventArgs e)
+    {
+        // 只有按住 Ctrl 才接管滚轮，否则不打断其他操作
+        if (!IsDown(Windows.System.VirtualKey.Control)) return;
+        var pt = e.GetCurrentPoint(_screenFill).Position;
+        var delta = e.GetCurrentPoint(_screenFill).Properties.MouseWheelDelta;
+        SetPreviewZoom(_previewZoom * Math.Pow(1.2, delta / 120.0), pt);
+        e.Handled = true;
+    }
+
+    private void OnPreviewResetTap(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        var pt = new Windows.Foundation.Point(_screenFill.ActualWidth / 2, _screenFill.ActualHeight / 2);
+        SetPreviewZoom(1.0, pt);
+        e.Handled = true;
+    }
+
+    /// <summary>以 <paramref name="anchor"/>（相对预览区的指针坐标）为锚点缩放：锚点下的内容保持不动。</summary>
+    private void SetPreviewZoom(double zoom, Windows.Foundation.Point anchor, bool save = true)
+    {
+        zoom = Math.Clamp(zoom, 0.3, 4.0);
+        if (Math.Abs(zoom - _previewZoom) < 0.001) return;
+        if (_previewTransform == null)
+        {
+            _previewZoom = zoom;
+            return;
+        }
+
+        var oldS = _previewTransform.ScaleX <= 0 ? 1 : _previewTransform.ScaleX;
+        var boxW = Math.Max(1, _screenBox.Width);
+        var boxH = Math.Max(1, _screenBox.Height);
+        var fillW = _screenFill.ActualWidth <= 0 ? 800 : _screenFill.ActualWidth;
+        var fillH = _screenFill.ActualHeight <= 0 ? 600 : _screenFill.ActualHeight;
+        var cx = (fillW - boxW) / 2;
+        var cy = (fillH - boxH) / 2;
+        // 锚点在屏幕盒局部坐标系里的位置（叠加当前变换反解），缩放后保持该点不动
+        var localX = (anchor.X - cx - _previewTransform.TranslateX) / oldS;
+        var localY = (anchor.Y - cy - _previewTransform.TranslateY) / oldS;
+
+        _previewTransform.ScaleX = zoom;
+        _previewTransform.ScaleY = zoom;
+        _previewTransform.TranslateX = anchor.X - cx - localX * zoom;
+        _previewTransform.TranslateY = anchor.Y - cy - localY * zoom;
+        _previewZoom = zoom;
+
+        UpdateZoomLabel();
+        if (save)
+        {
+            UiStateStore.PreviewZoom = zoom;
+            UiStateStore.Save();
+        }
+    }
+
+    private void UpdateZoomLabel()
+    {
+        if (_zoomText == null) return;
+        var zoomDesc = Math.Abs(_previewZoom - 1) < 0.005
+            ? ""
+            : $"    缩放 {_previewZoom:P0}（Ctrl+滚轮调整 · 双击还原）";
+        _zoomText.Text = $"实时预览（屏幕比例 {_screenRatio:0.00} · 与面板一致）{zoomDesc}";
     }
 
     // ==================== 公共操作 ====================
