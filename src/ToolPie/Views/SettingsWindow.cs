@@ -48,7 +48,6 @@ public sealed partial class SettingsWindow : Window
         _hwnd = WindowNative.GetWindowHandle(this);
 
         UiStateStore.Load();
-        LoadScreenSize();
 
         // 页面只构建一次，切换菜单时换 Content，保留各自的编辑状态
         _layoutPage = BuildLayoutTab();
