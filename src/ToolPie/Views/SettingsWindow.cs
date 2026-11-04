@@ -39,7 +39,7 @@ public sealed partial class SettingsWindow : Window
     private CompositeTransform _previewTransform = null!;
     private TextBlock _zoomText = null!;
     private double _previewZoom = 1.0;
-    private bool _previewFit = true; // 「全貌跟随」：视口变化自动重取全貌（视口始终完整显示整个 overlay），缩放/拖动后退出
+    private bool _previewFit = true; // 当前处于「全貌视角」（打开默认/Ctrl+0）：视口变化仅保持居中、不重算缩放；手动缩放/拖动后退出
     private bool _fitOnceApplied;    // 首次真实布局尺寸就绪时已取过一次全貌
     private TextBlock _previewDiag = null!; // 只读诊断：fit 计算结果与视口/变换数值，排障用
     private int _overlayWidth = 2560;
@@ -576,12 +576,10 @@ public sealed partial class SettingsWindow : Window
         if (_screenFill.Clip is RectangleGeometry rg)
             rg.Rect = new Windows.Foundation.Rect(0, 0, w, h);
 
-        if (!_previewFit) return;
-        // 全貌跟随：重新取全貌并居中，保证完整 overlay 始终可见
-        _previewZoom = FitZoom();
-        _previewTransform.ScaleX = _previewZoom;
-        _previewTransform.ScaleY = _previewZoom;
-        CenterOverlay();
+        // 放大镜模型：视口变化只更新裁切区域，不重算缩放——overlay 的显示尺寸固定为
+        // 真屏幕尺寸的等比缩放，不被绑定成“视口×比例”。全貌由打开时/Ctrl+0 取一次；
+        // 全貌视角下 resize 仅重新把 overlay 居中（缩放不动），其余情况连位置都不动。
+        if (_previewFit) CenterOverlay();
     }
 
     // ==================== 预览缩放与平移 ====================
@@ -712,7 +710,7 @@ public sealed partial class SettingsWindow : Window
         _zoomText.Text = $"实时预览（{_overlayWidth}×{_overlayHeight}）  {desc}";
         // 只读诊断（不参与交互、单行不改变布局）：显示全貌比例/当前放大倍数/偏移/视口尺寸
         if (_previewDiag != null)
-            _previewDiag.Text = $"overlay {_overlayWidth}×{_overlayHeight} · fit={FitZoom():0.###} · scale={_previewTransform.ScaleX:0.###} · 位置=({_previewTransform.TranslateX:0},{_previewTransform.TranslateY:0}) · 视口={_screenFill.ActualWidth:0}×{_screenFill.ActualHeight:0}";
+            _previewDiag.Text = $"overlay {_overlayWidth}×{_overlayHeight} · fit基准={FitZoom():0.###} · scale={_previewTransform.ScaleX:0.###} · 位置=({_previewTransform.TranslateX:0},{_previewTransform.TranslateY:0}) · 视口={_screenFill.ActualWidth:0}×{_screenFill.ActualHeight:0}";
     }
 
     // ==================== 层级样式 ====================
