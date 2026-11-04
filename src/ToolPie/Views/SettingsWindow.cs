@@ -217,7 +217,6 @@ public sealed partial class SettingsWindow : Window
             BorderBrush = UiColor.Brush("#F04A3A", 1),
             BorderThickness = new Thickness(2),
             CornerRadius = new CornerRadius(6),
-            Clip = new RectangleGeometry(),
         };
         // overlay：1:1 像素，与真实屏幕同尺寸；变换（缩放+平移）完全由视口控制
         // 边框颜色 = 绿色，标记【画布外框 _screenBox】边界
@@ -241,7 +240,6 @@ public sealed partial class SettingsWindow : Window
         _screenFill.PointerCanceled += OnPreviewReleased;
         _screenFill.PointerCaptureLost += OnPreviewReleased;
         _screenFill.DoubleTapped += OnPreviewResetTap;
-        _screenFill.SizeChanged += OnPreviewViewportChanged;
 
         _screenFill.Children.Add(_screenBox);
 
@@ -557,17 +555,6 @@ public sealed partial class SettingsWindow : Window
         // 结论生效后再决定接回真实屏幕尺寸的取值方式。
         _overlayWidth = 2540;
         _overlayHeight = 1440;
-    }
-
-    /// <summary>视口尺寸变化：overlay 固定 1:1 屏幕尺寸，只需更新裁剪矩形；视口再变也只是裁切，不重算不缩放。</summary>
-    private void OnPreviewViewportChanged(object sender, SizeChangedEventArgs e)
-    {
-        var w = e.NewSize.Width;
-        var h = e.NewSize.Height;
-        if (w <= 0 || h <= 0) return;
-
-        if (_screenFill.Clip is RectangleGeometry rg)
-            rg.Rect = new Windows.Foundation.Rect(0, 0, w, h);
     }
 
     // ==================== 预览平移（固定 1:1，无缩放） ====================
