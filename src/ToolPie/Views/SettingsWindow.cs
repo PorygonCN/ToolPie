@@ -210,18 +210,22 @@ public sealed partial class SettingsWindow : Window
         previewHead.Children.Add(addBtn);
 
         // 视口：深色底 + 裁剪（overlay 真实尺寸，远大于视口，溢出部分不可见）
+        // 边框颜色 = 红色，标记【视口】边界，认层级用
         _screenFill = new Grid
         {
             Background = UiColor.Brush("#0B0B0B", 1),
-            BorderBrush = UiColor.Brush("#3A3A3A", 1),
-            BorderThickness = new Thickness(1),
+            BorderBrush = UiColor.Brush("#F04A3A", 1),
+            BorderThickness = new Thickness(2),
             CornerRadius = new CornerRadius(6),
             Clip = new RectangleGeometry(),
         };
         // overlay：1:1 像素，与真实屏幕同尺寸；变换（缩放+平移）完全由视口控制
+        // 边框颜色 = 绿色，标记【画布外框 _screenBox】边界
         _screenBox = new Border
         {
             Background = UiColor.Brush("#000000", 1),
+            BorderBrush = UiColor.Brush("#46C56C", 1),
+            BorderThickness = new Thickness(2),
             CornerRadius = new CornerRadius(4),
             Child = _preview,
             Width = _overlayWidth,
@@ -243,7 +247,7 @@ public sealed partial class SettingsWindow : Window
 
         var previewHint = new TextBlock
         {
-            Text = "打开即 1:1 真实屏幕尺寸 · Ctrl+左键拖动浏览 · Ctrl+0 回到起点；拖 exe/快捷方式到程序框装入，点程序框编辑，长按图标排序。",
+            Text = "层级边框：红=视口 · 绿=画布外框 · 黄=CanvasHost · 蓝=Canvas画布边界（2540×1440）。打开即 1:1 屏幕尺寸 · Ctrl+左键拖动浏览 · Ctrl+0 回到起点；拖 exe/快捷方式到程序框装入，点程序框编辑，长按图标排序。",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 11,
             Opacity = 0.55,

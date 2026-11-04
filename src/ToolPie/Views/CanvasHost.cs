@@ -68,7 +68,10 @@ public sealed class CanvasHost : UserControl
 
         if (_editMode)
         {
-            // 编辑模式：允许把 exe/快捷方式拖到某个程序框上
+            // 编辑模式（仅预览）：黄色边框标记 CanvasHost 本体，帮认层级；真实 overlay 不加
+            BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 224, 224, 68));
+            BorderThickness = new Thickness(2);
+            // 允许把 exe/快捷方式拖到某个程序框上
             AllowDrop = true;
             DragOver += OnDragOver;
             Drop += OnDrop;
@@ -102,6 +105,19 @@ public sealed class CanvasHost : UserControl
 
         _stage.Children.Clear();
         _byUi.Clear();
+
+        if (_editMode)
+        {
+            // 仅预览：蓝色细框标记 Canvas（_stage）边界，认层级用；真实 overlay 不加
+            _stage.Children.Add(new Rectangle
+            {
+                Width = ActualWidth,
+                Height = ActualHeight,
+                Stroke = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 80, 150, 255)),
+                StrokeThickness = 3,
+                IsHitTestVisible = false,
+            });
+        }
 
         if (_cfg.Overlay.ShowGridLines) DrawGridLines(m);
 
