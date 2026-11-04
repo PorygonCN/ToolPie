@@ -45,7 +45,6 @@ public sealed partial class SettingsWindow : Window
     private double _splitStartX;
     private double _splitStartWidth;
     private bool _ratioApplied;
-    private bool _viewReady;
     private bool _panDragging;
     private Windows.Foundation.Point _panStart;
     private double _panStartTx;
@@ -510,11 +509,8 @@ public sealed partial class SettingsWindow : Window
         if (_screenFill.Clip is RectangleGeometry rg)
             rg.Rect = new Windows.Foundation.Rect(0, 0, w, h);
 
-        if (!_viewReady)
-        {
-            _viewReady = true;
-            ResetPreviewView();
-        }
+        // 视口尺寸变化 → overlay 重新居中（保持当前缩放）；首次布局也走这里
+        CenterOverlay();
     }
 
     // ==================== 预览缩放与平移 ====================
@@ -571,18 +567,24 @@ public sealed partial class SettingsWindow : Window
         e.Handled = true;
     }
 
-    /// <summary>整体还原：缩放回 100%（1:1 像素），overlay 中心对准视口中心。</summary>
-    private void ResetPreviewView()
+    /// <summary>overlay 中心对准视口中心（保持当前缩放倍数）。</summary>
+    private void CenterOverlay()
     {
         if (_previewTransform == null) return;
         var fillW = _screenFill.ActualWidth <= 0 ? 800 : _screenFill.ActualWidth;
         var fillH = _screenFill.ActualHeight <= 0 ? 600 : _screenFill.ActualHeight;
+        _previewTransform.TranslateX = (fillW - _overlayWidth * _previewTransform.ScaleX) / 2;
+        _previewTransform.TranslateY = (fillH - _overlayHeight * _previewTransform.ScaleY) / 2;
+        UpdateZoomLabel();
+    }
+
+    /// <summary>整体还原：缩放回 100%（1:1 像素），overlay 中心对准视口中心。</summary>
+    private void ResetPreviewView()
+    {
+        if (_previewTransform == null) return;
         _previewTransform.ScaleX = 1;
         _previewTransform.ScaleY = 1;
-        _previewTransform.TranslateX = (fillW - _overlayWidth) / 2;
-        _previewTransform.TranslateY = (fillH - _overlayHeight) / 2;
-        _previewZoom = 1;
-        UpdateZoomLabel();
+        CenterOverlay();
     }
 
     /// <summary>以 <paramref name="anchor"/>（相对预览区的指针坐标）为锚点缩放：锚点下的内容保持不动。
