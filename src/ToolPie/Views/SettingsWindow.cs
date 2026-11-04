@@ -86,7 +86,14 @@ public sealed partial class SettingsWindow : Window
         _layoutPage = BuildLayoutTab();
         _settingsSections = BuildSettingsSections();
 
-        _contentHost = new ContentControl { Content = _layoutPage };
+        // 内容必须填满面板宽度（ContentControl 默认 Left 对齐会让 ScrollViewer 收缩到内容宽度，
+        // 滚动条跟着贴在内容右缘而不是面板右缘），改 Stretch 后滚动条贴到面板最右侧
+        _contentHost = new ContentControl
+        {
+            Content = _layoutPage,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+        };
 
         // ============ 左侧导航：按「默认入口 / 程序框 / 设置分组」聚合 ============
         _navStack = new StackPanel { Spacing = 2 };
