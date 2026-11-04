@@ -39,7 +39,7 @@ public sealed partial class SettingsWindow : Window
     private CompositeTransform _previewTransform = null!;
     private TextBlock _zoomText = null!;
     private double _previewZoom = 1.0;
-    private bool _previewFit = true; // 当前处于「全貌视角」（打开默认/Ctrl+0）：视口变化仅保持居中、不重算缩放；手动缩放/拖动后退出
+    private bool _previewFit; // 当前处于「全貌视角」（Ctrl+0）：视口变化仅保持居中、不重算缩放；打开默认 1:1 真实屏幕尺寸，手动缩放/拖动后退出
     private bool _fitOnceApplied;    // 首次真实布局尺寸就绪时已取过一次全貌
     private TextBlock _previewDiag = null!; // 只读诊断：fit 计算结果与视口/变换数值，排障用
     private int _overlayWidth = 2560;
@@ -247,7 +247,7 @@ public sealed partial class SettingsWindow : Window
 
         var previewHint = new TextBlock
         {
-            Text = "Ctrl+滚轮放大看 1:1 细节 · Ctrl+左键拖动画布 · Ctrl+0 还原全貌；拖 exe/快捷方式到程序框装入，点程序框编辑，长按图标排序。",
+            Text = "打开即 1:1 真实屏幕尺寸，可拖动浏览 · Ctrl+滚轮缩放 · Ctrl+左键拖动画布 · Ctrl+0 看全貌；拖 exe/快捷方式到程序框装入，点程序框编辑，长按图标排序。",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 11,
             Opacity = 0.55,
