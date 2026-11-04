@@ -39,7 +39,7 @@ public sealed partial class SettingsWindow : Window
     private CompositeTransform _previewTransform = null!;
     private TextBlock _zoomText = null!;
     private TextBlock _previewDiag = null!; // 只读诊断：overlay/视口尺寸，排障用
-    private int _overlayWidth = 2560;
+    private int _overlayWidth = 2540;
     private int _overlayHeight = 1440;
     private bool _splitDragging;
     private double _splitStartX;
@@ -548,22 +548,10 @@ public sealed partial class SettingsWindow : Window
 
     private void LoadScreenSize()
     {
-        try
-        {
-            // 固定为屏幕整屏（物理像素），不随 BoundsSource/workArea/DPI 变化：
-            // 预览画布恒等于屏幕尺寸，此前用 DIP 逻辑尺寸在高 DPI 屏被缩成 1920×1048
-            // 导致预览丢格子（“部分 overlay”）。
-            var rect = OverlayWindow.GetMonitorRect(_hwnd, false);
-            if (rect.Width > 0 && rect.Height > 0)
-            {
-                _overlayWidth = rect.Width;
-                _overlayHeight = rect.Height;
-            }
-        }
-        catch
-        {
-            // 获取失败时保持默认 2560×1440
-        }
+        // 测试阶段：画布先固定 2540×1440，不再读显示器/视口（读显示器一直拿到视口逻辑尺寸）。
+        // 结论生效后再决定接回真实屏幕尺寸的取值方式。
+        _overlayWidth = 2540;
+        _overlayHeight = 1440;
     }
 
     /// <summary>视口尺寸变化：overlay 固定 1:1 屏幕尺寸，只需更新裁剪矩形；视口再变也只是裁切，不重算不缩放。</summary>
