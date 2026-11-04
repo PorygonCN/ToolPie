@@ -593,9 +593,18 @@ public sealed partial class SettingsWindow : Window
         if (_screenFill.Clip is RectangleGeometry rg)
             rg.Rect = new Windows.Foundation.Rect(0, 0, w, h);
 
-        // 全貌视角下：保证 overlay 完整收进视口（见 EnsureOverview），
-        // 其余（用户已手动缩放/拖动）则保持放大镜行为，视口只裁切不改缩放。
-        if (_previewFit) EnsureOverview();
+        // 全貌视角下：优先保证 overlay 完整收进视口。
+        // 第一条真实视口尺寸一旦可用，就强制用真实尺寸取一次全貌——Loaded 前兜底 fit
+        // 可能拿的是假视口（800×600），scale 从此错到位再无机会修正；此分支幂等，谁先
+        // 到达真实尺寸谁设 _fitOnceApplied。之后视口再变走 EnsureOverview（只居中/越界修正）。
+        if (!_previewFit) return;
+        if (!_fitOnceApplied && _screenFill.ActualWidth > 0)
+        {
+            _fitOnceApplied = true;
+            ResetPreviewView();
+            return;
+        }
+        EnsureOverview();
     }
 
     /// <summary>全貌守卫（不依赖事件时序）：处于全貌视角时，若 overlay 的视觉尺寸超出视口
@@ -810,6 +819,7 @@ public sealed partial class SettingsWindow : Window
         {
             SaveWindowConfig();                                                     // 收集设置页控件 → 内存
             ConfigService.SaveAll(_cfg.Window, _cfg.Apps, _cfg.Canvas);             // 三合一落盘
+            if (_preview.ActualWidth > 0) _preview.Render();                        // 深浅/外观改动即时反映到预览（overlay 本体走热加载）
             var issues = LayoutValidator.Validate(_cfg.Canvas.Widgets, _cfg.Window.Widget, _cfg.Apps);
             if (issues.Count == 0)
             {

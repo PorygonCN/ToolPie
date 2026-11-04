@@ -89,6 +89,9 @@ public sealed class CanvasHost : UserControl
     {
         if (ActualWidth <= 0 || ActualHeight <= 0) return;
 
+        // 面板底色随主题/配置实时刷新（构造只设过一次，主题切换后必须重绘）
+        Background = BuildBackground();
+
         var m = GridMetrics.Compute(
             ActualWidth, ActualHeight,
             _cfg.Canvas.Columns, _cfg.Canvas.CellMinSize, _cfg.Canvas.PaddingMode,
