@@ -65,7 +65,7 @@ public sealed partial class SettingsWindow : Window
     {
         _cfg = cfg;
         _uiQueue = DispatcherQueue.GetForCurrentThread();
-        Title = "ToolPie 设置";
+        Title = $"ToolPie 设置  v{BuildInfo.Version} ({BuildInfo.Commit} · {BuildInfo.BuiltAt})";
         var iconPath = Path.Combine(AppContext.BaseDirectory, "icons", "app.ico");
         if (File.Exists(iconPath)) AppWindow.SetIcon(iconPath);
         _hwnd = WindowNative.GetWindowHandle(this);

@@ -6,3 +6,4 @@ artifacts/
 publish/
 publish-fd/
 publish-mix/
+src/ToolPie/BuildInfo.cs
