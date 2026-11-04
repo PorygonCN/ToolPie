@@ -354,9 +354,8 @@ public sealed partial class SettingsWindow : Window
         root.Loaded += (_, _) =>
         {
             ApplySplitRatio(UiStateStore.SplitRatio);
-            // 兜底：布局稳定前 SizeChanged 里可能拿到 0 尺寸，多帧重试强制取全貌，
-            // 保证打开后视口里一定是完整的 overlay（等比）
-            FitRetry();
+            // 兜底：布局一帧后强制把 overlay 摆到中心（等比全貌），避免 SizeChanged 时序导致停在左上角
+            DispatcherQueue.TryEnqueue(() => ResetPreviewView());
         };
         _body.SizeChanged += (_, _) =>
         {
@@ -658,22 +657,7 @@ public sealed partial class SettingsWindow : Window
         return fit;
     }
 
-    /// <summary>布局稳定前持续重试取全貌：迟到的视口尺寸会在后续几帧校正缩放与居中。</summary>
-    private void FitRetry(int attempt = 0)
-    {
-        ResetPreviewView();
-        if (attempt < 4)
-        {
-            var t = _uiQueue.CreateTimer();
-            t.Interval = TimeSpan.FromMilliseconds(80);
-            t.Tick += (s, _) =>
-            {
-                ((DispatcherQueueTimer)s).Stop();
-                FitRetry(attempt + 1);
-            };
-            t.Start();
-        }
-    }
+    
 
     /// <summary>以 <paramref name="anchor"/>（相对预览区的指针坐标）为锚点缩放：锚点下的内容保持不动。
     /// overlay 的布局位置是视口原点，变换直接用 Scale+Translate。</summary>
