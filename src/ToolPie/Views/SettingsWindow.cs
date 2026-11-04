@@ -101,7 +101,9 @@ public sealed partial class SettingsWindow : Window
         var navCard = new Border
         {
             Child = new ScrollViewer { Content = _navStack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-            Background = UiColor.Brush("#2B2B2B", 1),
+            Background = VerticalGrad("#343434", "#262626"),
+            BorderBrush = VerticalGrad("#4C4C4C", "#2B2B2B"),
+            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
             Margin = new Thickness(14, 0, 11, 14),
             Padding = new Thickness(6, 8, 6, 8),
@@ -112,7 +114,9 @@ public sealed partial class SettingsWindow : Window
         var contentCard = new Border
         {
             Child = _contentHost,
-            Background = UiColor.Brush("#262626", 1),
+            Background = VerticalGrad("#313131", "#242424"),
+            BorderBrush = VerticalGrad("#4A4A4A", "#2A2A2A"),
+            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
             Margin = new Thickness(0, 0, 0, 14),
             Padding = new Thickness(12),
@@ -134,7 +138,9 @@ public sealed partial class SettingsWindow : Window
         // ============ 右侧预览：真实屏幕大小的 overlay + 视口 ============
         var previewCard = new Border
         {
-            Background = UiColor.Brush("#262626", 1),
+            Background = VerticalGrad("#313131", "#242424"),
+            BorderBrush = VerticalGrad("#4A4A4A", "#2A2A2A"),
+            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
             Margin = new Thickness(0, 0, 14, 14),
             Padding = new Thickness(10),
@@ -167,6 +173,8 @@ public sealed partial class SettingsWindow : Window
         _screenFill = new Grid
         {
             Background = UiColor.Brush("#0B0B0B", 1),
+            BorderBrush = UiColor.Brush("#3A3A3A", 1),
+            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(6),
             Clip = new RectangleGeometry(),
         };
@@ -221,14 +229,18 @@ public sealed partial class SettingsWindow : Window
         _body.ColumnDefinitions.Add(_contentCol);
         _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SplitWidth) });          // 2 拖动条
         _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // 3 预览
-        Grid.SetColumn(navCard, 0);
-        Grid.SetColumn(contentCard, 1);
+        // 每张卡片垫一片错位投影，从最深背景中“浮”起来
+        var navHost = LiftCard(navCard);
+        var contentHost = LiftCard(contentCard);
+        var previewHost = LiftCard(previewCard);
+        Grid.SetColumn(navHost, 0);
+        Grid.SetColumn(contentHost, 1);
         Grid.SetColumn(splitter, 2);
-        Grid.SetColumn(previewCard, 3);
-        _body.Children.Add(navCard);
-        _body.Children.Add(contentCard);
+        Grid.SetColumn(previewHost, 3);
+        _body.Children.Add(navHost);
+        _body.Children.Add(contentHost);
         _body.Children.Add(splitter);
-        _body.Children.Add(previewCard);
+        _body.Children.Add(previewHost);
 
         var header = new Grid { Margin = new Thickness(14, 12, 14, 10) };
         var hint = new TextBlock
@@ -275,13 +287,16 @@ public sealed partial class SettingsWindow : Window
         var footer = new Border
         {
             Child = footerBar,
-            Background = UiColor.Brush("#2B2B2B", 1),
+            Background = VerticalGrad("#323232", "#242424"),
+            BorderBrush = VerticalGrad("#4A4A4A", "#2E2E2E"),
+            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
             Margin = new Thickness(14, 0, 14, 14),
             Padding = new Thickness(14, 8, 14, 8),
         };
 
-        var root = new Grid { Background = UiColor.Brush("#1C1C1C", 1) };
+        // 窗口最底层最深，卡片以渐变 + 投影浮起，形成层级
+        var root = new Grid { Background = VerticalGrad("#232323", "#161616") };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition());
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -635,6 +650,37 @@ public sealed partial class SettingsWindow : Window
             ? "1:1 像素（与真实屏幕一致）  ·  Ctrl+滚轮缩放 · Ctrl+左键拖动 · Ctrl+0 还原全貌"
             : $"缩放 {_previewZoom:P0}  ·  Ctrl+滚轮调整 · Ctrl+0 还原全貌";
         _zoomText.Text = $"实时预览（{_overlayWidth}×{_overlayHeight}）  {desc}";
+    }
+
+    // ==================== 层级样式 ====================
+
+    /// <summary>从上到下的线性渐变画刷：顶部略亮（受光）、底部略暗（背光），比纯色更有体积感。</summary>
+    private static LinearGradientBrush VerticalGrad(string top, string bottom)
+    {
+        var b = new LinearGradientBrush
+        {
+            StartPoint = new Windows.Foundation.Point(0, 0),
+            EndPoint = new Windows.Foundation.Point(0, 1),
+        };
+        b.GradientStops.Add(new GradientStop { Color = UiColor.Parse(top, 1), Offset = 0 });
+        b.GradientStops.Add(new GradientStop { Color = UiColor.Parse(bottom, 1), Offset = 1 });
+        return b;
+    }
+
+    /// <summary>给卡片垫一层错位半透明黑影：卡片压住阴影大片，只露出右/下 3px，
+    /// 形成“卡片从深背景里浮起”的立体投影。投影层不参与点击命中。</summary>
+    private static Grid LiftCard(Border card)
+    {
+        var host = new Grid();
+        host.Children.Add(new Border
+        {
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(100, 0, 0, 0)),
+            CornerRadius = new CornerRadius(9),
+            Margin = new Thickness(2, 3, -3, -3),
+            IsHitTestVisible = false,
+        });
+        host.Children.Add(card);
+        return host;
     }
 
     // ==================== 公共操作 ====================
