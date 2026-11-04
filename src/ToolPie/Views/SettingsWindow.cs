@@ -380,6 +380,8 @@ public sealed partial class SettingsWindow : Window
             ApplySplitRatio(UiStateStore.SplitRatio);
             // 兜底：布局一帧后强制把 overlay 摆到中心（等比全貌），避免 SizeChanged 时序导致停在左上角
             DispatcherQueue.TryEnqueue(() => ResetPreviewView());
+            // 再校验一帧：Reset 若因视口尺寸未就绪误用兜底尺寸，守卫会用真实视口修正
+            DispatcherQueue.TryEnqueue(EnsureOverview);
         };
         _body.SizeChanged += (_, _) =>
         {
@@ -591,10 +593,29 @@ public sealed partial class SettingsWindow : Window
         if (_screenFill.Clip is RectangleGeometry rg)
             rg.Rect = new Windows.Foundation.Rect(0, 0, w, h);
 
-        // 放大镜模型：视口变化只更新裁切区域，不重算缩放——overlay 的显示尺寸固定为
-        // 真屏幕尺寸的等比缩放，不被绑定成“视口×比例”。全貌由打开时/Ctrl+0 取一次；
-        // 全貌视角下 resize 仅重新把 overlay 居中（缩放不动），其余情况连位置都不动。
-        if (_previewFit) CenterOverlay();
+        // 全貌视角下：保证 overlay 完整收进视口（见 EnsureOverview），
+        // 其余（用户已手动缩放/拖动）则保持放大镜行为，视口只裁切不改缩放。
+        if (_previewFit) EnsureOverview();
+    }
+
+    /// <summary>全貌守卫（不依赖事件时序）：处于全貌视角时，若 overlay 的视觉尺寸超出视口
+    /// （fit 之前漏算/算错都会留下 1:1 局部），就用当前真实视口尺寸重算等比全貌并居中；
+    /// 已完整收进则仅保持居中。任何时刻“打开必见完整 overlay”由这里兜底。</summary>
+    private void EnsureOverview()
+    {
+        if (_previewTransform == null || !_previewFit) return;
+        var fillW = _screenFill.ActualWidth <= 0 ? 800 : _screenFill.ActualWidth;
+        var fillH = _screenFill.ActualHeight <= 0 ? 600 : _screenFill.ActualHeight;
+        var viewW = _overlayWidth * _previewTransform.ScaleX;
+        var viewH = _overlayHeight * _previewTransform.ScaleY;
+        if (viewW > fillW * 1.02 || viewH > fillH * 1.02)
+        {
+            _previewZoom = FitZoom();
+            _previewTransform.ScaleX = _previewZoom;
+            _previewTransform.ScaleY = _previewZoom;
+        }
+        CenterOverlay();
+        UpdateZoomLabel();
     }
 
     // ==================== 预览缩放与平移 ====================
