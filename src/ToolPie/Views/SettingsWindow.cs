@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -19,11 +18,10 @@ using WinRT.Interop;
 
 namespace ToolPie.Views;
 
-/// <summary>普通设置窗口：布局可视化编辑 / 参数设置，右侧常驻与 overlay 同构的实时预览。</summary>
+/// <summary>普通设置窗口：布局/参数编辑，内容切换走左侧导航。</summary>
 public sealed partial class SettingsWindow : Window
 {
     private readonly ConfigService _cfg;
-    private readonly CanvasHost _preview;
     private readonly TextBlock _status = new() { Margin = new Thickness(12, 6, 12, 10) };
     private readonly IntPtr _hwnd;
     private readonly DispatcherQueue _uiQueue;
@@ -33,27 +31,9 @@ public sealed partial class SettingsWindow : Window
     private ContentControl _contentHost = null!;
     private StackPanel _navStack = null!;
     private Grid _body = null!;
-    private ColumnDefinition _contentCol = null!;
-    private Grid _screenFill = null!;
-    private Border _screenBox = null!;
-    private CompositeTransform _previewTransform = null!;
-    private TextBlock _zoomText = null!;
-    private TextBlock _previewDiag = null!; // 只读诊断：overlay/视口尺寸，排障用
-    private int _overlayWidth = 2540;
-    private int _overlayHeight = 1440;
-    private bool _splitDragging;
-    private double _splitStartX;
-    private double _splitStartWidth;
-    private bool _ratioApplied;
-    private bool _panDragging;
-    private Windows.Foundation.Point _panStart;
-    private double _panStartTx;
-    private double _panStartTy;
 
     private const double NavWidth = 190;
-    private const double SplitWidth = 6;
     private const double ContentMin = 340;
-    private const double PreviewMin = 300;
 
     public event Action? ConfigSaved;
     public event Action? ConfigDismissed;
@@ -69,18 +49,6 @@ public sealed partial class SettingsWindow : Window
 
         UiStateStore.Load();
         LoadScreenSize();
-
-        // 预览与 overlay 共用同一渲染组件：同列数格子等比缩小，点击 / 拖放走编辑模式
-        _preview = new CanvasHost(
-            _cfg.Window, _cfg.Apps, _cfg.Canvas.Widgets,
-            persist: null, editMode: true,
-            widgetClicked: w => { RebuildNav(w.Id); OpenWidgetEditor(w); },
-            backgroundFloor: 0.5);
-        _preview.Edited += () => SetStatus("布局已改动（尚未保存）");
-        _preview.StatusNotified += msg => SetStatus(msg);
-        // 预览的 overlay 与真实屏幕同尺寸：CanvasHost 按同样像素布局，所见即所得
-        _preview.Width = _overlayWidth;
-        _preview.Height = _overlayHeight;
 
         // 页面只构建一次，切换菜单时换 Content，保留各自的编辑状态
         _layoutPage = BuildLayoutTab();
@@ -163,138 +131,17 @@ public sealed partial class SettingsWindow : Window
             MinWidth = ContentMin,
         };
 
-        // ============ 可拖分栏：拖动改变内容列宽度，释放后记住比例 ============
-        var splitter = new SplitterBar
-        {
-            Width = SplitWidth,
-            Background = UiColor.Brush("#000000", 0),
-            Margin = new Thickness(0, 0, 0, 14),
-        };
-        splitter.PointerPressed += OnSplitPressed;
-        splitter.PointerMoved += OnSplitMoved;
-        splitter.PointerReleased += OnSplitReleased;
-        splitter.PointerCaptureLost += OnSplitReleased;
-
-        // ============ 右侧预览：真实屏幕大小的 overlay + 视口 ============
-        var previewCard = new Border
-        {
-            Background = VerticalGrad("#313131", "#242424"),
-            BorderBrush = VerticalGrad("#4A4A4A", "#2A2A2A"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Margin = new Thickness(0, 0, 14, 14),
-            Padding = new Thickness(10),
-            MinWidth = PreviewMin,
-        };
-
-        var previewHead = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 0, 2, 10) };
-        _zoomText = new TextBlock
-        {
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        UpdateZoomLabel();
-        previewHead.Children.Add(_zoomText);
-        var addBtn = new Button
-        {
-            Content = "＋ 新建程序框",
-            Margin = new Thickness(10, 0, 0, 0),
-            Padding = new Thickness(10, 4, 10, 4),
-        };
-        addBtn.Click += (_, _) =>
-        {
-            var w = _preview.AddWidget();
-            RebuildNav(w.Id);
-            SetStatus($"已新建程序框「{w.Id}」，记得保存");
-        };
-        previewHead.Children.Add(addBtn);
-
-        // 视口容器：完整画布收进其中（fit），不再有裁剪窗——显示内容与容器尺寸无关
-        // 边框颜色 = 红色，标记容器边界，认层级用
-        _screenFill = new Grid
-        {
-            Background = UiColor.Brush("#0B0B0B", 1),
-            BorderBrush = UiColor.Brush("#F04A3A", 1),
-            BorderThickness = new Thickness(2),
-            CornerRadius = new CornerRadius(6),
-        };
-        // overlay：1:1 像素，与真实屏幕同尺寸；变换（缩放+平移）完全由视口控制
-        // 边框颜色 = 绿色，标记【画布外框 _screenBox】边界
-        _screenBox = new Border
-        {
-            Background = UiColor.Brush("#000000", 1),
-            BorderBrush = UiColor.Brush("#46C56C", 1),
-            BorderThickness = new Thickness(2),
-            CornerRadius = new CornerRadius(4),
-            Child = _preview,
-            Width = _overlayWidth,
-            Height = _overlayHeight,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top,
-        };
-        _previewTransform = new CompositeTransform();
-        _screenBox.RenderTransform = _previewTransform;
-        _screenFill.PointerPressed += OnPreviewPressed;
-        _screenFill.PointerMoved += OnPreviewMoved;
-        _screenFill.PointerReleased += OnPreviewReleased;
-        _screenFill.PointerCanceled += OnPreviewReleased;
-        _screenFill.PointerCaptureLost += OnPreviewReleased;
-        _screenFill.DoubleTapped += OnPreviewResetTap;
-        _screenFill.SizeChanged += (_, _) => FitPreview();
-
-        _screenFill.Children.Add(_screenBox);
-
-        var previewHint = new TextBlock
-        {
-            Text = "层级边框：红=视口 · 绿=画布外框 · 黄=CanvasHost · 蓝=Canvas画布边界（2540×1440）。预览自动把完整画布收进视口，无裁剪：绿/蓝四条边整圈可见，resize 窗口实时调整。Ctrl+左键平移 · Ctrl+0 重新完整；拖 exe/快捷方式到程序框装入，点程序框编辑，长按图标排序。",
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = 11,
-            Opacity = 0.55,
-            Margin = new Thickness(2, 8, 2, 0),
-        };
-        var previewColumn = new Grid();
-        previewColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        previewColumn.RowDefinitions.Add(new RowDefinition());
-        previewColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        previewColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        // 只读诊断：预览卡底部独立一行（视口外，不遮挡 overlay、不与提示文字重叠）
-        _previewDiag = new TextBlock
-        {
-            FontSize = 10,
-            Opacity = 0.5,
-            Margin = new Thickness(2, 2, 2, 0),
-            MaxWidth = 430,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        };
-        Grid.SetRow(previewHead, 0);
-        Grid.SetRow(_screenFill, 1);
-        Grid.SetRow(previewHint, 2);
-        Grid.SetRow(_previewDiag, 3);
-        previewColumn.Children.Add(previewHead);
-        previewColumn.Children.Add(_screenFill);
-        previewColumn.Children.Add(previewHint);
-        previewColumn.Children.Add(_previewDiag);
-        previewCard.Child = previewColumn;
-
         // ============ 顶栏布局 ============
         _body = new Grid();
         _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(NavWidth) });            // 0 左侧导航
-        _contentCol = new ColumnDefinition { Width = new GridLength(480) };                                // 1 内容区（分栏控制）
-        _body.ColumnDefinitions.Add(_contentCol);
-        _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SplitWidth) });          // 2 拖动条
-        _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // 3 预览
+        _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // 1 内容区
         // 每张卡片垫一片错位投影，从最深背景中“浮”起来
         var navHost = LiftCard(navCard);
         var contentHost = LiftCard(contentCard);
-        var previewHost = LiftCard(previewCard);
         Grid.SetColumn(navHost, 0);
         Grid.SetColumn(contentHost, 1);
-        Grid.SetColumn(splitter, 2);
-        Grid.SetColumn(previewHost, 3);
         _body.Children.Add(navHost);
         _body.Children.Add(contentHost);
-        _body.Children.Add(splitter);
-        _body.Children.Add(previewHost);
 
         var header = new Grid { Margin = new Thickness(14, 12, 14, 10) };
         var hint = new TextBlock
@@ -361,34 +208,6 @@ public sealed partial class SettingsWindow : Window
         root.Children.Add(header);
         root.Children.Add(_body);
         root.Children.Add(footer);
-
-        // Ctrl+0：把画布重新完整收进视口（无裁剪）；Ctrl 键状态同步预览交互锁定
-        // 不用 KeyboardAccelerator（会自动弹悬停 tooltip “Ctrl+0”），改由按键处理
-        root.KeyDown += (_, e) =>
-        {
-            if (e.Key == Windows.System.VirtualKey.Control) SyncPanLock();
-            else if (e.Key == Windows.System.VirtualKey.Number0 && IsDown(Windows.System.VirtualKey.Control)) ResetPreviewView();
-        };
-        root.KeyUp += (_, e) =>
-        {
-            if (e.Key == Windows.System.VirtualKey.Control) SyncPanLock();
-        };
-
-        root.Loaded += (_, _) =>
-        {
-            ApplySplitRatio(UiStateStore.SplitRatio);
-            // 布局一帧后把完整画布收进容器（等视口尺寸就绪；容器尺寸再变也会自动重排）
-            DispatcherQueue.TryEnqueue(FitPreview);
-        };
-        _body.SizeChanged += (_, _) =>
-        {
-            if (_body.ActualWidth <= 0) return;
-            if (!_ratioApplied)
-            {
-                _ratioApplied = true;
-                ApplySplitRatio(UiStateStore.SplitRatio);
-            }
-        };
 
         Content = root;
         AppWindow.Resize(new SizeInt32(1420, 820));
@@ -459,7 +278,7 @@ public sealed partial class SettingsWindow : Window
         tips.Children.Add(new TextBlock { Text = $"已放 {widget.Apps.Count} 个应用（容量 {capacity}）", Opacity = 0.8 });
         tips.Children.Add(new TextBlock
         {
-            Text = "· 右侧预览里拖动本框可换位，长按框内图标可排序",
+            Text = "· 点「编辑应用列表」增删本框的应用；也可以直接改 toolpie.json",
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.75,
         });
@@ -488,9 +307,10 @@ public sealed partial class SettingsWindow : Window
             };
             if (await confirm.ShowAsync() == ContentDialogResult.Primary)
             {
-                _preview.RemoveWidget(widget);
+                _cfg.Canvas.Widgets.Remove(widget);
                 _contentHost.Content = _layoutPage;
                 RebuildNav(null);
+                SetStatus($"已删除程序框「{widget.Id}」，记得保存");
             }
         };
         var row = new StackPanel { Orientation = Orientation.Horizontal };
@@ -498,139 +318,6 @@ public sealed partial class SettingsWindow : Window
         row.Children.Add(del);
         sp.Children.Add(row);
         return sp;
-    }
-
-    // ==================== 分栏拖动 ====================
-
-    private void OnSplitPressed(object sender, PointerRoutedEventArgs e)
-    {
-        if (!e.GetCurrentPoint(_body).Properties.IsLeftButtonPressed) return;
-        _splitDragging = true;
-        _splitStartX = e.GetCurrentPoint(_body).Position.X;
-        _splitStartWidth = _contentCol.Width.Value;
-        ((UIElement)sender).CapturePointer(e.Pointer);
-    }
-
-    private void OnSplitMoved(object sender, PointerRoutedEventArgs e)
-    {
-        if (!_splitDragging) return;
-        var delta = e.GetCurrentPoint(_body).Position.X - _splitStartX;
-        ApplyContentWidth(_splitStartWidth + delta);
-    }
-
-    private void OnSplitReleased(object sender, PointerRoutedEventArgs e)
-    {
-        if (!_splitDragging) return;
-        _splitDragging = false;
-        var release = (UIElement)sender;
-        release.ReleasePointerCapture(e.Pointer);
-        SaveSplitRatio();
-    }
-
-    /// <summary>把内容列设为像素宽度，并夹在上下限之间。</summary>
-    private void ApplyContentWidth(double px)
-    {
-        if (_body.ActualWidth <= 0) return;
-        var avail = _body.ActualWidth - NavWidth - SplitWidth;
-        px = Math.Clamp(px, ContentMin, avail - PreviewMin);
-        _contentCol.Width = new GridLength(Math.Max(ContentMin, px));
-    }
-
-    /// <summary>按记忆比例恢复分栏（avail 可能随窗口变化）。</summary>
-    private void ApplySplitRatio(double ratio)
-    {
-        if (_body.ActualWidth <= 0) return;
-        var avail = _body.ActualWidth - NavWidth - SplitWidth;
-        ApplyContentWidth(avail * ratio);
-    }
-
-    private void SaveSplitRatio()
-    {
-        var content = _contentCol.Width.Value;
-        var preview = Math.Max(1, _body.ActualWidth - NavWidth - SplitWidth - content);
-        UiStateStore.SplitRatio = content / (content + preview);
-        UiStateStore.Save();
-    }
-
-    // ==================== 预览视口：真实屏幕大小的 overlay ====================
-
-    private void LoadScreenSize()
-    {
-        // 测试阶段：画布先固定 2540×1440，不再读显示器/视口（读显示器一直拿到视口逻辑尺寸）。
-        // 结论生效后再决定接回真实屏幕尺寸的取值方式。
-        _overlayWidth = 2540;
-        _overlayHeight = 1440;
-    }
-
-    // ==================== 预览平移（固定 1:1，无缩放） ====================
-
-    /// <summary>Ctrl 状态 → 预览交互锁：程序框让位，保证 Ctrl+左键平移不被框内交互抢走。</summary>
-    private void SyncPanLock()
-        => _preview.SetInteractionLocked(IsDown(Windows.System.VirtualKey.Control));
-
-    private void OnPreviewPressed(object sender, PointerRoutedEventArgs e)
-    {
-        SyncPanLock();
-        if (!IsDown(Windows.System.VirtualKey.Control)) return;
-        if (!e.GetCurrentPoint(_screenFill).Properties.IsLeftButtonPressed) return;
-
-        _panDragging = true;
-        _panStart = e.GetCurrentPoint(_screenFill).Position;
-        _panStartTx = _previewTransform.TranslateX;
-        _panStartTy = _previewTransform.TranslateY;
-        _screenFill.CapturePointer(e.Pointer);
-        e.Handled = true;
-    }
-
-    private void OnPreviewMoved(object sender, PointerRoutedEventArgs e)
-    {
-        if (!_panDragging) return;
-        var cur = e.GetCurrentPoint(_screenFill).Position;
-        _previewTransform.TranslateX = _panStartTx + (cur.X - _panStart.X);
-        _previewTransform.TranslateY = _panStartTy + (cur.Y - _panStart.Y);
-        e.Handled = true;
-    }
-
-    private void OnPreviewReleased(object sender, PointerRoutedEventArgs e)
-    {
-        if (!_panDragging) return;
-        _panDragging = false;
-        _screenFill.ReleasePointerCapture(e.Pointer);
-        e.Handled = true;
-    }
-
-    private void OnPreviewResetTap(object sender, DoubleTappedRoutedEventArgs e)
-    {
-        ResetPreviewView();
-        e.Handled = true;
-    }
-
-    /// <summary>把画布完整收进视口：等比缩放到 2540×1440 整块都在红框内并居中——无裁剪、无溢出；
-    /// 视口 resize 实时重算。绿/蓝/黄框四条边永远完整可见。</summary>
-    private void FitPreview()
-    {
-        if (_previewTransform == null) return;
-        var fillW = _screenFill.ActualWidth <= 0 ? 800 : _screenFill.ActualWidth;
-        var fillH = _screenFill.ActualHeight <= 0 ? 600 : _screenFill.ActualHeight;
-        var s = Math.Min(fillW / _overlayWidth, fillH / _overlayHeight);
-        if (!double.IsFinite(s) || s <= 0) s = 1;
-        _previewTransform.ScaleX = s;
-        _previewTransform.ScaleY = s;
-        _previewTransform.TranslateX = (fillW - _overlayWidth * s) / 2;
-        _previewTransform.TranslateY = (fillH - _overlayHeight * s) / 2;
-        UpdateZoomLabel();
-    }
-
-    /// <summary>Ctrl+0 / 双击：重新把画布完整收进视口。</summary>
-    private void ResetPreviewView() => FitPreview();
-
-    private void UpdateZoomLabel()
-    {
-        if (_zoomText == null) return;
-        _zoomText.Text = $"实时预览（{_overlayWidth}×{_overlayHeight}）  完整显示（无裁剪） · Ctrl+左键平移 · Ctrl+0 重新完整";
-        // 只读诊断（不参与交互、单行不改变布局）：overlay 与视口尺寸
-        if (_previewDiag != null)
-            _previewDiag.Text = $"overlay {_overlayWidth}×{_overlayHeight}（屏幕 1:1） · 视口={_screenFill.ActualWidth:0}×{_screenFill.ActualHeight:0} · 完整显示比例={_previewTransform.ScaleX:0.###}";
     }
 
     // ==================== 层级样式 ====================
@@ -666,7 +353,7 @@ public sealed partial class SettingsWindow : Window
 
     // ==================== 公共操作 ====================
 
-    /// <summary>点击预览中的程序框：弹出该框的编辑对话框（增删程序、提示尺寸）。</summary>
+    /// <summary>打开某个程序框的编辑对话框（增删程序、提示尺寸）。</summary>
     private void OpenWidgetEditor(WidgetInstance widget)
     {
         try
@@ -674,7 +361,6 @@ public sealed partial class SettingsWindow : Window
             var dlg = new WidgetEditorDialog(Content.XamlRoot, _hwnd, _uiQueue, _cfg.Apps, _cfg.Window.Widget, widget);
             dlg.Committed += () =>
             {
-                _preview.Render();
                 RebuildNav(widget.Id);
                 SetStatus($"程序框「{widget.Id}」已更新（保存后生效）");
             };
@@ -694,7 +380,6 @@ public sealed partial class SettingsWindow : Window
         {
             SaveWindowConfig();                                                     // 收集设置页控件 → 内存
             ConfigService.SaveAll(_cfg.Window, _cfg.Apps, _cfg.Canvas);             // 三合一落盘
-            if (_preview.ActualWidth > 0) _preview.Render();                        // 深浅/外观改动即时反映到预览（overlay 本体走热加载）
             var issues = LayoutValidator.Validate(_cfg.Canvas.Widgets, _cfg.Window.Widget, _cfg.Apps);
             if (issues.Count == 0)
             {
@@ -758,6 +443,20 @@ public sealed partial class SettingsWindow : Window
     {
         var panel = new StackPanel { Spacing = 14, Margin = new Thickness(6, 4, 6, 4) };
 
+        var add = new Button
+        {
+            Content = "＋ 新建程序框（6×6 格）",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(10, 6, 10, 6),
+        };
+        add.Click += (_, _) =>
+        {
+            var w = NewWidget();
+            RebuildNav(w.Id);
+            SetStatus($"已新建程序框「{w.Id}」，记得保存");
+        };
+        panel.Children.Add(add);
+
         var card = new Border
         {
             Background = UiColor.Brush("#1E1E1E", 1),
@@ -773,25 +472,13 @@ public sealed partial class SettingsWindow : Window
         });
         tips.Children.Add(new TextBlock
         {
-            Text = "· 右侧是真实屏幕大小的 overlay 实时预览：视口只见一部分（正常），Ctrl+滚轮缩放看全貌，Ctrl+左键拖动查看任意位置",
+            Text = "· 左侧「程序框 wxxxx」可编辑各框：增删应用、删除程序框",
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.75,
         });
         tips.Children.Add(new TextBlock
         {
-            Text = "· 把 exe 或快捷方式直接拖到某个程序框上，即可装入该框",
-            TextWrapping = TextWrapping.Wrap,
-            Opacity = 0.75,
-        });
-        tips.Children.Add(new TextBlock
-        {
-            Text = "· 点击程序框或左侧「程序框 wxxxx」可编辑该框：增删应用、删除程序框",
-            TextWrapping = TextWrapping.Wrap,
-            Opacity = 0.75,
-        });
-        tips.Children.Add(new TextBlock
-        {
-            Text = "· 拖动中间分隔条可调节左右占比，自动记住；Ctrl+0 还原预览到中心",
+            Text = "· 程序框的屏幕位置与尺寸直接改 toolpie.json 的 Canvas.Widgets",
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.75,
         });
@@ -807,28 +494,20 @@ public sealed partial class SettingsWindow : Window
         return panel;
     }
 
-    /// <summary>分栏拖动条：悬停显示「左右拉扯」光标（ProtectedCursor 只能在子类里访问）。</summary>
-    private sealed class SplitterBar : ContentControl
+    /// <summary>新建程序框并加入配置（默认 6×6 格、放原点）。</summary>
+    private WidgetInstance NewWidget()
     {
-        private readonly InputSystemCursor _cursor =
-            InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
-
-        public SplitterBar()
+        var candidate = new WidgetInstance
         {
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(1, 0, 0, 0));
-        }
-
-        protected override void OnPointerEntered(PointerRoutedEventArgs e)
-        {
-            ProtectedCursor = _cursor;
-            base.OnPointerEntered(e);
-        }
-
-        protected override void OnPointerExited(PointerRoutedEventArgs e)
-        {
-            ProtectedCursor = null;
-            base.OnPointerExited(e);
-        }
+            Id = "w" + Guid.NewGuid().ToString("N")[..6],
+            Col = 0,
+            Row = 0,
+            ColSpan = 6,
+            RowSpan = 6,
+            Apps = new List<string>(),
+        };
+        _cfg.Canvas.Widgets.Add(candidate);
+        return candidate;
     }
 
     /// <summary>

@@ -224,8 +224,7 @@ public sealed partial class SettingsWindow
         return sp;
     }
 
-    /// <summary>主题选择立即预览：设置窗口自身切明暗，并让预览画布按同一主题重绘
-    /// （CanvasHost 实时读 _cfg.Theme，Render 即换深浅；overlay 本体靠保存热加载生效）。</summary>
+    /// <summary>主题选择立即预览：设置窗口自身切明暗（overlay 本体靠保存热加载生效）。</summary>
     private void ApplyThemePreview()
     {
         if (Content is FrameworkElement frame)
@@ -235,8 +234,6 @@ public sealed partial class SettingsWindow
                 "system" => ElementTheme.Default,
                 _ => ElementTheme.Dark,
             };
-        if (_preview.ActualWidth > 0) _preview.Render();
-        UpdateZoomLabel();
     }
 
     private UIElement Check(string label, bool current, Action<bool> setter)
