@@ -710,7 +710,7 @@ public sealed partial class SettingsWindow : Window
         _zoomText.Text = $"实时预览（{_overlayWidth}×{_overlayHeight}）  {desc}";
         // 只读诊断（不参与交互、单行不改变布局）：显示全貌比例/当前放大倍数/偏移/视口尺寸
         if (_previewDiag != null)
-            _previewDiag.Text = $"overlay {_overlayWidth}×{_overlayHeight} · fit基准={FitZoom():0.###} · scale={_previewTransform.ScaleX:0.###} · 位置=({_previewTransform.TranslateX:0},{_previewTransform.TranslateY:0}) · 视口={_screenFill.ActualWidth:0}×{_screenFill.ActualHeight:0}";
+            _previewDiag.Text = $"overlay {_overlayWidth}×{_overlayHeight} · scale={_previewTransform.ScaleX:0.###} · 视觉={_overlayWidth * _previewTransform.ScaleX:0}×{_overlayHeight * _previewTransform.ScaleY:0}(=屏幕×scale) · 视口={_screenFill.ActualWidth:0}×{_screenFill.ActualHeight:0}";
     }
 
     // ==================== 层级样式 ====================
