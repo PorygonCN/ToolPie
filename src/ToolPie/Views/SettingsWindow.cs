@@ -571,7 +571,7 @@ public sealed partial class SettingsWindow : Window
             // 与真实 overlay 同源：Win32 物理像素工作区/整屏（按 BoundsSource 对齐）。
             // 之前用 DisplayArea.WorkArea 拿到的是 DIP 逻辑尺寸，高 DPI 屏（如 2540×1440@133%）
             // 会缩成 1920×1048，预览按它排网格就把真实布局里超出的格子丢掉 → 「部分 overlay」。
-            var rect = OverlayWindow.GetMonitorRect(_hwnd, _cfg.Canvas.BoundsSource == "workArea");
+            var rect = OverlayWindow.GetMonitorRect(_hwnd, _cfg.Window.Canvas.BoundsSource == "workArea");
             if (rect.Width > 0 && rect.Height > 0)
             {
                 _overlayWidth = rect.Width;
