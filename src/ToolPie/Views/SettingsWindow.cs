@@ -14,19 +14,16 @@ using WinRT.Interop;
 
 namespace ToolPie.Views;
 
-/// <summary>普通设置窗口：布局可视化编辑 / 应用管理 / JSON 文本编辑 / 参数设置。</summary>
+/// <summary>普通设置窗口：布局可视化编辑 / 参数设置，右侧常驻与 overlay 同构的实时预览。</summary>
 public sealed partial class SettingsWindow : Window
 {
-    private const double PreviewScale = 0.5; // 预览相对真实屏幕的比例
-
     private readonly ConfigService _cfg;
-    private readonly CanvasEditor _editor;
+    private readonly CanvasHost _preview;
     private readonly TextBlock _status = new() { Margin = new Thickness(12, 6, 12, 10) };
     private readonly IntPtr _hwnd;
     private readonly DispatcherQueue _uiQueue;
 
     private readonly UIElement _layoutPage;
-    private readonly UIElement _appsPage;
     private readonly UIElement _settingsPage;
     private ContentControl _contentHost = null!;
 
@@ -42,22 +39,24 @@ public sealed partial class SettingsWindow : Window
         if (File.Exists(iconPath)) AppWindow.SetIcon(iconPath);
         _hwnd = WindowNative.GetWindowHandle(this);
 
-        _editor = new CanvasEditor(_cfg.Window, _cfg.Apps, _cfg.Canvas, PreviewScale);
-        _editor.SomethingChanged += () => SetStatus("布局已改动（尚未保存）");
+        // 预览与 overlay 共用同一渲染组件：同列数格子等比缩小，点击 / 拖放走编辑模式
+        _preview = new CanvasHost(
+            _cfg.Window, _cfg.Apps, _cfg.Canvas.Widgets,
+            persist: null, editMode: true, widgetClicked: OpenWidgetEditor, backgroundFloor: 0.5);
+        _preview.Edited += () => SetStatus("布局已改动（尚未保存）");
 
-        // 三个页面只构建一次，切换菜单时换 Content，保留各自的编辑状态
+        // 页面只构建一次，切换菜单时换 Content，保留各自的编辑状态
         _layoutPage = BuildLayoutTab();
-        _appsPage = BuildAppsTab();
         _settingsPage = BuildSettingsTab();
 
         _contentHost = new ContentControl { Content = _layoutPage };
 
-        // 仿 Windows Terminal：左侧圆角导航卡片 + 右侧内容卡片，浮在深灰底上形成层级
+        // 仿 Windows Terminal：左侧圆角导航卡片 + 中间内容卡片，右侧常驻预览
         var menu = new ListView
         {
             Width = 180,
             Background = null,
-            ItemsSource = new[] { "布局", "应用", "设置" },
+            ItemsSource = new[] { "布局", "设置" },
             SelectedIndex = 0,
         };
         menu.SelectionChanged += (_, e) =>
@@ -65,7 +64,6 @@ public sealed partial class SettingsWindow : Window
             _contentHost.Content = menu.SelectedIndex switch
             {
                 0 => _layoutPage,
-                1 => _appsPage,
                 _ => _settingsPage,
             };
         };
@@ -85,17 +83,32 @@ public sealed partial class SettingsWindow : Window
             Child = _contentHost,
             Background = UiColor.Brush("#262626", 1),
             CornerRadius = new CornerRadius(8),
-            Margin = new Thickness(0, 0, 14, 14),
+            Margin = new Thickness(0, 0, 11, 14),
             Padding = new Thickness(12),
         };
+
+        // 右侧常驻预览：宽固定、高随窗口，格子按剩余空间等比缩放，切换菜单页不消失
+        var previewCard = new Border
+        {
+            Background = UiColor.Brush("#262626", 1),
+            CornerRadius = new CornerRadius(8),
+            Margin = new Thickness(0, 0, 14, 14),
+            Padding = new Thickness(10),
+            MinWidth = 360,
+            Width = 440,
+        };
+        previewCard.Child = BuildPreviewColumn();
 
         var body = new Grid();
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(navCard, 0);
         Grid.SetColumn(contentCard, 1);
+        Grid.SetColumn(previewCard, 2);
         body.Children.Add(navCard);
         body.Children.Add(contentCard);
+        body.Children.Add(previewCard);
 
         // 顶部标题行：说明文字
         var header = new Grid { Margin = new Thickness(14, 12, 14, 10) };
@@ -163,8 +176,75 @@ public sealed partial class SettingsWindow : Window
         root.Children.Add(footer);
 
         Content = root;
-        AppWindow.Resize(new SizeInt32(1180, 780));
+        AppWindow.Resize(new SizeInt32(1420, 820));
         Activate();
+    }
+
+    /// <summary>右侧常驻预览列：标题 + 新建按钮 + 与 overlay 同构的 CanvasHost。</summary>
+    private UIElement BuildPreviewColumn()
+    {
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 0, 2, 10) };
+        var title = new TextBlock
+        {
+            Text = "实时预览（与面板一致）",
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var add = new Button
+        {
+            Content = "＋ 新建程序框",
+            Margin = new Thickness(0, 0, 0, 0),
+            Padding = new Thickness(10, 4, 10, 4),
+        };
+        add.Click += (_, _) => { _preview.AddWidget(); SetStatus("已新建程序框，记得保存"); };
+        head.Children.Add(title);
+        head.Children.Add(add);
+
+        // 预览占满余下高度，尺寸变化时 CanvasHost 自动重算格子等比缩放
+        var column = new Grid();
+        column.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        column.RowDefinitions.Add(new RowDefinition());
+        Grid.SetRow(head, 0);
+        Grid.SetRow(_preview, 1);
+        column.Children.Add(head);
+        column.Children.Add(_preview);
+
+        var hint = new TextBlock
+        {
+            Text = "提示：把 exe / 快捷方式直接拖到某个程序框上即可装入；点击程序框可编辑应用列表。",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 11,
+            Opacity = 0.55,
+            Margin = new Thickness(2, 8, 2, 0),
+        };
+        var result = new Grid();
+        result.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        result.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(column, 0);
+        Grid.SetRow(hint, 1);
+        result.Children.Add(column);
+        result.Children.Add(hint);
+        return result;
+    }
+
+    /// <summary>点击预览中的程序框：弹出该框的编辑对话框（增删程序、提示尺寸）。</summary>
+    private void OpenWidgetEditor(WidgetInstance widget)
+    {
+        try
+        {
+            var dlg = new WidgetEditorDialog(Content.XamlRoot, _hwnd, _uiQueue, _cfg.Apps, widget);
+            dlg.Committed += () =>
+            {
+                _preview.Render();
+                SetStatus($"程序框「{widget.Id}」已更新（保存后生效）");
+            };
+            _ = dlg.ShowAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("open widget editor failed: " + ex);
+            SetStatus("打开程序框编辑失败：" + ex.Message);
+        }
     }
 
     /// <summary>右下角「保存」：设置页控件 + 应用库 + 画布布局全部写入单个 toolpie.json。</summary>
@@ -221,43 +301,49 @@ public sealed partial class SettingsWindow : Window
 
     private UIElement BuildLayoutTab()
     {
-        var grid = new Grid();
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.RowDefinitions.Add(new RowDefinition());
+        var panel = new StackPanel { Spacing = 14, Margin = new Thickness(6, 4, 6, 4) };
 
-        var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12) };
-        var add = new Button { Content = "新建程序框" };
-        var tip = new TextBlock
+        var card = new Border
         {
-            Text = "拖动预览中的程序框可调整位置与尺寸；改动在右下角「保存」时写入",
-            Margin = new Thickness(10, 6, 0, 0),
-            Opacity = 0.7,
-            VerticalAlignment = VerticalAlignment.Center,
+            Background = UiColor.Brush("#1E1E1E", 1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(14, 12, 14, 12),
         };
-
-        add.Click += (_, _) => { _editor.AddWidget(); SetStatus("已新建组件，记得保存"); };
-
-        add.Margin = new Thickness(0, 0, 8, 0);
-        bar.Children.Add(add);
-        bar.Children.Add(tip);
-
-        Grid.SetRow(bar, 0);
-        grid.Children.Add(bar);
-
-        var preview = new Grid
+        var tips = new StackPanel { Spacing = 8 };
+        tips.Children.Add(new TextBlock
         {
-            Margin = new Thickness(12),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top,
-            Width = Math.Round(Native.Win32.GetSystemMetrics(0) * PreviewScale),
-            Height = Math.Round(Native.Win32.GetSystemMetrics(1) * PreviewScale),
-        };
-        preview.Children.Add(_editor);
+            Text = "布局操作",
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            FontSize = 15,
+        });
+        tips.Children.Add(new TextBlock
+        {
+            Text = "· 右侧预览就是面板的等比缩小版：拖动程序框可换位，长按拖动可排序",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.75,
+        });
+        tips.Children.Add(new TextBlock
+        {
+            Text = "· 把 exe 或快捷方式直接拖到某个程序框上，即可装入该框",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.75,
+        });
+        tips.Children.Add(new TextBlock
+        {
+            Text = "· 点击程序框弹出编辑窗：增删该框的应用、调整尺寸说明",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.75,
+        });
+        tips.Children.Add(new TextBlock
+        {
+            Text = "· 以上改动都要点右下角「保存」才会写入 toolpie.json",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.75,
+        });
+        card.Child = tips;
 
-        Grid.SetRow(preview, 1);
-        grid.Children.Add(preview);
-
-        return grid;
+        panel.Children.Add(card);
+        return panel;
     }
 
     

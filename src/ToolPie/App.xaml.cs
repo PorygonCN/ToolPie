@@ -72,6 +72,12 @@ public partial class App : Application
             else _overlay.Show();
         });
         _msgWindow.TrayMouseEvent += msg => Log.Write($"tray mouse msg=0x{msg:X}");
+        // 单例：第二个实例启动时，这里被通知唤出面板
+        _msgWindow.ShowRequested += () => Ui(() =>
+        {
+            Log.Write("activate requested from second instance");
+            _overlay?.Show();
+        });
         _msgWindow.HotkeyReloadRequested += () =>
         {
             // 必须在消息线程内调用 RegisterHotKey

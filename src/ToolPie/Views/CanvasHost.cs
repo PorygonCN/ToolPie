@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Path = System.IO.Path;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -9,6 +10,7 @@ using Microsoft.UI.Xaml.Shapes;
 using ToolPie.Config;
 using ToolPie.Core.Layout;
 using ToolPie.Services;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace ToolPie.Views;
 
@@ -18,8 +20,10 @@ public sealed class CanvasHost : UserControl
 {
     private readonly WindowConfig _cfg;
     private readonly AppsConfig _apps;
-    private readonly IReadOnlyList<WidgetInstance> _widgets;
+    private readonly List<WidgetInstance> _widgets;
     private readonly Action? _persist;
+    private readonly bool _editMode;
+    private readonly Action<WidgetInstance>? _widgetClicked;
     private readonly Canvas _stage = new();
     private readonly Dictionary<LauncherWidget, WidgetInstance> _byUi = new();
     private GridMetrics? _metrics;
@@ -29,19 +33,45 @@ public sealed class CanvasHost : UserControl
     public event Action? CloseRequested;
     public event Action? WidgetClicked;
 
-    public CanvasHost(WindowConfig cfg, AppsConfig apps, IReadOnlyList<WidgetInstance> widgets, Action? persist = null)
+    /// <summary>编辑模式（设置窗口预览）：布局/内容有改动时触发（用于标记「尚未保存」）。</summary>
+    public event Action? Edited;
+
+    /// <summary>
+    /// 方格画布。overlay 与设置窗口预览共用同一渲染：传入同一份 widgets 列表，
+    /// 视图尺寸不同时格子等比缩放，视觉与 overlay 完全一致。
+    /// </summary>
+    public CanvasHost(
+        WindowConfig cfg,
+        AppsConfig apps,
+        List<WidgetInstance> widgets,
+        Action? persist = null,
+        bool editMode = false,
+        Action<WidgetInstance>? widgetClicked = null,
+        double? backgroundFloor = null)
     {
         _cfg = cfg;
         _apps = apps;
         _widgets = widgets;
         _persist = persist;
+        _editMode = editMode;
+        _widgetClicked = widgetClicked;
+        _bgFloor = backgroundFloor ?? 0;
 
         Content = _stage;
         // 面板底色：盖在毛玻璃之上，颜色与浓度都来自配置（0 = 只剩毛玻璃）
         Background = BuildBackground();
         SizeChanged += (_, _) => Render();
         Loaded += (_, _) => Render();
+
+        if (_editMode)
+        {
+            // 编辑模式：允许把 exe/快捷方式拖到某个程序框上
+            AllowDrop = true;
+            DragOver += OnDragOver;
+            Drop += OnDrop;
+        }
     }
+    private readonly double _bgFloor;
 
     public void Render()
     {
@@ -68,7 +98,9 @@ public sealed class CanvasHost : UserControl
             }
 
             var apps = ResolveApps(w);
-            var widget = new LauncherWidget(w, apps, m.CellSize, _cfg, () => CloseRequested?.Invoke());
+            var widget = new LauncherWidget(w, apps, m.CellSize, _cfg,
+                () => CloseRequested?.Invoke(),
+                _editMode ? () => _widgetClicked?.Invoke(w) : null);
 
             // 长按拖动：实时吸附网格移动，释放后落盘
             widget.MoveDrag += OnMoveDrag;
@@ -142,7 +174,11 @@ public sealed class CanvasHost : UserControl
         SaveLayout();
     }
 
-    private void SaveLayout() => _persist?.Invoke();
+    private void SaveLayout()
+    {
+        _persist?.Invoke();
+        if (_editMode) Edited?.Invoke();
+    }
 
     private static bool Overlaps(int col, int row, int spanX, int spanY, WidgetInstance other)
         => col < other.Col + other.ColSpan
@@ -187,12 +223,14 @@ public sealed class CanvasHost : UserControl
     private Brush BuildBackground()
     {
         var o = _cfg.Overlay;
-        var inner = UiColor.Parse(o.Background, o.BackgroundOpacity);
+        // 编辑模式（设置窗口预览）下强制底色不透明度至少一个下限，浅色背景下也能看清格子
+        var opacity = Math.Max(o.BackgroundOpacity, _bgFloor);
+        var inner = UiColor.Parse(o.Background, opacity);
 
         if (!o.Vignette || o.VignetteStrength <= 0)
             return new SolidColorBrush(inner);
 
-        var edge = UiColor.Parse(o.Background, Math.Min(1, o.BackgroundOpacity + o.VignetteStrength));
+        var edge = UiColor.Parse(o.Background, Math.Min(1, opacity + o.VignetteStrength));
 
         var brush = new RadialGradientBrush
         {
@@ -234,5 +272,144 @@ public sealed class CanvasHost : UserControl
             };
             _stage.Children.Add(line);
         }
+    }
+
+    // ==================== 编辑模式：新建程序框 ====================
+
+    /// <summary>新建一个 2×2 程序框并铺到第一个空位（画布满时放到原点，渲染层会吸附）。</summary>
+    public WidgetInstance AddWidget(int cols = 2, int rows = 2)
+    {
+        var id = "w" + Guid.NewGuid().ToString("N")[..6];
+        var candidate = new WidgetInstance
+        {
+            Id = id,
+            Col = 0,
+            Row = 0,
+            ColSpan = Math.Max(1, cols),
+            RowSpan = Math.Max(1, rows),
+            Apps = new List<string>(),
+        };
+
+        var m = _metrics;
+        if (m != null)
+        {
+            var slot = FindFreeSlot(0, 0, candidate.ColSpan, candidate.RowSpan, candidate);
+            if (slot != null)
+            {
+                candidate.Col = slot.Value.col;
+                candidate.Row = slot.Value.row;
+            }
+        }
+
+        _widgets.Add(candidate);
+        Render();
+        Edited?.Invoke();
+        return candidate;
+    }
+
+    /// <summary>移除某个程序框（编辑模式：设置窗口删除）。</summary>
+    public bool RemoveWidget(WidgetInstance w)
+    {
+        var removed = _widgets.Remove(w);
+        if (removed)
+        {
+            Render();
+            Edited?.Invoke();
+        }
+        return removed;
+    }
+
+    // ==================== 编辑模式：拖入 exe / 快捷方式到程序框 ====================
+
+    private void OnDragOver(object sender, DragEventArgs e)
+    {
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        var target = HitWidget(e.GetPosition(this));
+        if (e.DragUIOverride != null) e.DragUIOverride.Caption = target != null ? "放入此程序框" : "拖到某个程序框上";
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.Handled = true;
+    }
+
+    private async void OnDrop(object sender, DragEventArgs e)
+    {
+        try
+        {
+            if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+            e.Handled = true;
+
+            var items = await e.DataView.GetStorageItemsAsync();
+            var target = HitWidget(e.GetPosition(this));
+            if (target == null || !_byUi.TryGetValue(target, out var widget)) return;
+
+            var added = false;
+            foreach (var item in items)
+            {
+                if (item is not Windows.Storage.StorageFile f) continue;
+                if (AddDroppedFile(widget, f.Path)) added = true;
+            }
+
+            if (added)
+            {
+                Render();
+                Edited?.Invoke();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write("canvas drop failed: " + ex);
+        }
+    }
+
+    private bool AddDroppedFile(WidgetInstance w, string path)
+    {
+        var ext = Path.GetExtension(path);
+        if (!string.Equals(ext, ".exe", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(ext, ".lnk", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        try
+        {
+            var full = Path.GetFullPath(path);
+            var existing = _apps.Apps.FirstOrDefault(a => string.Equals(a.Path, full, StringComparison.OrdinalIgnoreCase));
+            if (existing != null)
+            {
+                if (!w.Apps.Contains(existing.Id))
+                {
+                    w.Apps.Add(existing.Id);
+                    return true;
+                }
+                return false;
+            }
+
+            var app = new AppEntry
+            {
+                Id = Guid.NewGuid().ToString("N")[..8],
+                Name = Path.GetFileNameWithoutExtension(full),
+                Path = full,
+                Icon = null,
+            };
+            _apps.Apps.Add(app);
+            w.Apps.Add(app.Id);
+            Log.Write($"dropped app added: {app.Name} ({app.Path})");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("add dropped file failed: " + ex.Message);
+            return false;
+        }
+    }
+
+    /// <summary>按画布坐标命中最上层程序框。</summary>
+    private LauncherWidget? HitWidget(Windows.Foundation.Point p)
+    {
+        foreach (var wig in _stage.Children.OfType<LauncherWidget>())
+        {
+            var pos = wig.TransformToVisual(this).TransformPoint(new Windows.Foundation.Point(0, 0));
+            if (p.X >= pos.X && p.X <= pos.X + wig.ActualWidth
+                && p.Y >= pos.Y && p.Y <= pos.Y + wig.ActualHeight)
+                return wig;
+        }
+        return null;
     }
 }

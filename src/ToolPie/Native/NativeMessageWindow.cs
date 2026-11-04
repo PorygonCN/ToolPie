@@ -28,8 +28,22 @@ public sealed class NativeMessageWindow : IDisposable
     /// <summary>收到「请在消息线程内重注册热键」的内部消息。</summary>
     public event Action? HotkeyReloadRequested;
 
+    /// <summary>第二实例启动时的「唤出面板」请求（消息线程触发，订阅方需切回 UI 线程）。</summary>
+    public event Action? ShowRequested;
+
     /// <summary>请求在消息线程内重注册热键。</summary>
     public void RequestHotkeyReload() => PostMessage(_hwnd, WM_RELOAD_HOTKEY, IntPtr.Zero, IntPtr.Zero);
+
+    /// <summary>
+    /// 单例唤醒：若已有实例正在运行，找到它的消息窗口并投递「唤出面板」消息。
+    /// 返回 true 表示已通知到已有实例。
+    /// </summary>
+    public static bool ActivateExisting()
+    {
+        var hwnd = FindWindowEx(HWND_MESSAGE, IntPtr.Zero, ClassName, null);
+        if (hwnd == IntPtr.Zero) return false;
+        return PostMessage(hwnd, WM_ACTIVATE_APP, IntPtr.Zero, IntPtr.Zero);
+    }
 
     /// <summary>自测用：把 WM_HOTKEY 直接投进消息窗口，走与真实热键完全相同的处理路径。
     /// 合成按键（keybd_event）在锁屏/RDP/某些驱动下投递不到，这条用来稳定验证链路。</summary>
@@ -132,6 +146,9 @@ public sealed class NativeMessageWindow : IDisposable
                 return IntPtr.Zero;
             case WM_RELOAD_HOTKEY:
                 self.HotkeyReloadRequested?.Invoke();
+                return IntPtr.Zero;
+            case WM_ACTIVATE_APP:
+                self.ShowRequested?.Invoke();
                 return IntPtr.Zero;
         }
 

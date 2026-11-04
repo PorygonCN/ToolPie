@@ -27,6 +27,7 @@ public sealed class LauncherWidget : UserControl
     private readonly int _spanY = 1;
     private readonly WidgetInstance _widget;
     private readonly IReadOnlyList<AppEntry> _apps;
+    private readonly Action? _onCellClick;
     private readonly Grid _grid = new();
     private Border _frame = null!;      // 程序框本体：拖拽时对它做浮动
     private FrameworkElement _root = null!;
@@ -46,17 +47,23 @@ public sealed class LauncherWidget : UserControl
     public event Action<LauncherWidget>? MoveEnd;
     public event Action? AppsReordered;
 
+    /// <summary>编辑模式下点击内部程序触发的回调（设置窗口用它打开程序框设置）。</summary>
+    public WidgetInstance Model => _widget;
+    public IReadOnlyList<AppEntry> AppsList => _apps;
+
     public LauncherWidget(
         WidgetInstance widget,
         IReadOnlyList<AppEntry> apps,
         double cellSize,
         WindowConfig cfg,
-        Action closeOverlay)
+        Action closeOverlay,
+        Action? onCellClick = null)
     {
         _s = cfg.Widget;
         _animMs = Math.Clamp(cfg.Overlay.AnimationMs, 0, 1000);
         _widget = widget;
         _apps = apps;
+        _onCellClick = onCellClick;
 
         // 单个组件的大小以「格子数」表达：占 N 格 → 框内行列数相应变少，每个组件随之变大
         _spanX = Math.Max(1, (int)Math.Round(_s.CellSpanX));
@@ -86,7 +93,7 @@ public sealed class LauncherWidget : UserControl
         var placed = 0;
         foreach (var app in apps.Take(cols * rows))
         {
-            var cell = CreateCell(app, cellSize, cfg.Behavior, closeOverlay);
+            var cell = CreateCell(app, cellSize, cfg.Behavior, closeOverlay, _onCellClick);
             Grid.SetColumn(cell, placed % cols);
             Grid.SetRow(cell, placed / cols);
             _grid.Children.Add(cell);
@@ -198,7 +205,7 @@ public sealed class LauncherWidget : UserControl
 
     // ==================== 内部按钮拖动排序 ====================
 
-    private FrameworkElement CreateCell(AppEntry app, double cellSize, BehaviorConfig behavior, Action closeOverlay)
+    private FrameworkElement CreateCell(AppEntry app, double cellSize, BehaviorConfig behavior, Action closeOverlay, Action? onCellClick)
     {
         var showLabel = _s.CellShowLabel;
         var ratio = Math.Clamp(_s.CellLabelHeightRatio, 0.05, 0.45);
@@ -320,6 +327,11 @@ public sealed class LauncherWidget : UserControl
         button.Click += (_, _) =>
         {
             if (_suppressClick || _sortActive) return;
+            if (onCellClick != null)
+            {
+                onCellClick(); // 编辑模式：交给设置窗口打开程序框设置
+                return;
+            }
             AppLauncher.Launch(app, behavior, behavior.CloseAfterLaunch ? closeOverlay : null);
         };
 

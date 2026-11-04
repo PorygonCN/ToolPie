@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace ToolPie.Native;
 
@@ -21,6 +22,12 @@ public static class Win32
 
     /// <summary>内部消息：在消息线程内执行热键重新注册（RegisterHotKey 必须在窗口所属线程调用）。</summary>
     public const int WM_RELOAD_HOTKEY = WM_APP + 10;
+
+    /// <summary>内部消息：第二个实例启动时要求已有实例唤出面板（单例激活）。</summary>
+    public const int WM_ACTIVATE_APP = WM_APP + 11;
+
+    /// <summary>所有消息窗口（HWND_MESSAGE）共同挂在的伪父句柄。</summary>
+    public static readonly IntPtr HWND_MESSAGE = new(-3);
 
     // ---- GetWindowLong / SetWindowLong ----
     public const int GWL_EXSTYLE = -20;
@@ -321,6 +328,71 @@ public static class Win32
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     public static extern IntPtr SHGetFileInfo(string pszPath, uint dwFileAttributes, ref SHFILEINFO psfi, int cbFileInfo, uint uFlags);
+
+    // ---- 单例唤醒：按类名找消息窗口并投递 WM_APP 消息 ----
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindWindowEx(IntPtr hwndParent, IntPtr hwndChildAfter, string lpszClass, string? lpszWindow);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    // ---- 高清图标提取（SHGetImageList，256px）----
+    public const uint SHGFI_SYSICONINDEX = 0x00004000;
+    public const int SHIL_JUMBO = 4;
+    public const uint ILD_TRANSPARENT = 0x0001;
+
+    [ComImport, Guid("46EB5926-582E-4017-9FDF-E8998DAA0950"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IImageList
+    {
+        void GetIcon(int i, uint flags, out IntPtr hIcon);
+    }
+
+    [DllImport("shell32.dll", EntryPoint = "#727")]
+    public static extern int SHGetImageList(int iImageList, ref Guid riid, out IImageList ppv);
+
+    // ---- 快捷方式解析（去左下角小箭头）----
+    public const uint SLGP_RAWPATH = 0x4;
+    public const uint SLGP_SHORTPATH = 0x1;
+
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+    public class ShellLink
+    {
+    }
+
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+    public interface IShellLinkW
+    {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszFile, int cch, IntPtr pfd, uint fFlags);
+        void GetIDList(out IntPtr ppidl);
+        void SetIDList(IntPtr pidl);
+        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszName, int cch);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszDir, int cch);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string pszDir);
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszArgs, int cch);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string pszArgs);
+        void GetHotkey(out ushort pwHotkey);
+        void SetHotkey(ushort wHotkey);
+        void GetShowCmd(out int piShowCmd);
+        void SetShowCmd(int iShowCmd);
+        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszIconPath, int cch, out int piIcon);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string pszIconPath, int iIcon);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string pszPathRel, uint dwReserved);
+        void Resolve(IntPtr hwnd, uint fFlags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string pszFile);
+    }
+
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("0000010B-0000-0000-C000-000000000046")]
+    public interface IPersistFile
+    {
+        void GetClassID(out Guid pClassID);
+        void IsDirty();
+        void Load([MarshalAs(UnmanagedType.LPWStr)] string pszFileName, uint dwMode);
+        void Save([MarshalAs(UnmanagedType.LPWStr)] string pszFileName, [MarshalAs(UnmanagedType.Bool)] bool fRemember);
+        void SaveCompleted([MarshalAs(UnmanagedType.LPWStr)] string pszFileName);
+        void GetCurFile([MarshalAs(UnmanagedType.LPWStr)] out string ppszFileName);
+    }
 
     public static nint GetWindowLongPtrSafe(IntPtr hWnd, int index)
         => IntPtr.Size == 8
