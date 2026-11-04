@@ -38,10 +38,7 @@ public sealed partial class SettingsWindow : Window
     private Border _screenBox = null!;
     private CompositeTransform _previewTransform = null!;
     private TextBlock _zoomText = null!;
-    private double _previewZoom = 1.0;
-    private bool _previewFit; // 当前处于「全貌视角」（Ctrl+0）：视口变化仅保持居中、不重算缩放；打开默认 1:1 真实屏幕尺寸，手动缩放/拖动后退出
-    private bool _fitOnceApplied;    // 首次真实布局尺寸就绪时已取过一次全貌
-    private TextBlock _previewDiag = null!; // 只读诊断：fit 计算结果与视口/变换数值，排障用
+    private TextBlock _previewDiag = null!; // 只读诊断：overlay/视口尺寸，排障用
     private int _overlayWidth = 2560;
     private int _overlayHeight = 1440;
     private bool _splitDragging;
@@ -234,7 +231,6 @@ public sealed partial class SettingsWindow : Window
         };
         _previewTransform = new CompositeTransform();
         _screenBox.RenderTransform = _previewTransform;
-        _screenFill.PointerWheelChanged += OnPreviewWheel;
         _screenFill.PointerPressed += OnPreviewPressed;
         _screenFill.PointerMoved += OnPreviewMoved;
         _screenFill.PointerReleased += OnPreviewReleased;
@@ -247,7 +243,7 @@ public sealed partial class SettingsWindow : Window
 
         var previewHint = new TextBlock
         {
-            Text = "打开即 1:1 真实屏幕尺寸，可拖动浏览 · Ctrl+滚轮缩放 · Ctrl+左键拖动画布 · Ctrl+0 看全貌；拖 exe/快捷方式到程序框装入，点程序框编辑，长按图标排序。",
+            Text = "打开即 1:1 真实屏幕尺寸 · Ctrl+左键拖动浏览 · Ctrl+0 回到起点；拖 exe/快捷方式到程序框装入，点程序框编辑，长按图标排序。",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 11,
             Opacity = 0.55,
@@ -363,7 +359,7 @@ public sealed partial class SettingsWindow : Window
         root.Children.Add(_body);
         root.Children.Add(footer);
 
-        // Ctrl+0：还原预览缩放与平移位置到中心；Ctrl 键状态同步预览交互锁定
+        // Ctrl+0：回到 1:1 起点（overlay 左上角）；Ctrl 键状态同步预览交互锁定
         // 不用 KeyboardAccelerator（会自动弹悬停 tooltip “Ctrl+0”），改由按键处理
         root.KeyDown += (_, e) =>
         {
@@ -375,14 +371,7 @@ public sealed partial class SettingsWindow : Window
             if (e.Key == Windows.System.VirtualKey.Control) SyncPanLock();
         };
 
-        root.Loaded += (_, _) =>
-        {
-            ApplySplitRatio(UiStateStore.SplitRatio);
-            // 兜底：布局一帧后强制把 overlay 摆到中心（等比全貌），避免 SizeChanged 时序导致停在左上角
-            DispatcherQueue.TryEnqueue(() => ResetPreviewView());
-            // 再校验一帧：Reset 若因视口尺寸未就绪误用兜底尺寸，守卫会用真实视口修正
-            DispatcherQueue.TryEnqueue(EnsureOverview);
-        };
+        root.Loaded += (_, _) => ApplySplitRatio(UiStateStore.SplitRatio);
         _body.SizeChanged += (_, _) =>
         {
             if (_body.ActualWidth <= 0) return;
@@ -390,13 +379,6 @@ public sealed partial class SettingsWindow : Window
             {
                 _ratioApplied = true;
                 ApplySplitRatio(UiStateStore.SplitRatio);
-            }
-            // 首次真实布局尺寸就绪：默认处于全貌跟随（缩放/拖动过则是 false），
-            // 此刻强制取一次全貌，补上 _screenFill 尺寸事件早于布局、fit 始终未执行的路径
-            if (_previewFit && !_fitOnceApplied && _screenFill.ActualWidth > 0)
-            {
-                _fitOnceApplied = true;
-                ResetPreviewView();
             }
         };
 
@@ -584,9 +566,7 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
-    /// <summary>视口尺寸变化：更新裁剪矩形；overlay 尺寸永远固定（真实屏幕像素 1:1）。
-    /// 处于「全貌跟随」状态时无视口如何变，都重新把整个 overlay 完整放进视口——视口里始终是完整的它；
-    /// 一旦滚轮缩放 / 拖动过就退出跟随，之后 resize 完全不再打扰当前取景。</summary>
+    /// <summary>视口尺寸变化：overlay 固定 1:1 屏幕尺寸，只需更新裁剪矩形；视口再变也只是裁切，不重算不缩放。</summary>
     private void OnPreviewViewportChanged(object sender, SizeChangedEventArgs e)
     {
         var w = e.NewSize.Width;
@@ -595,58 +575,13 @@ public sealed partial class SettingsWindow : Window
 
         if (_screenFill.Clip is RectangleGeometry rg)
             rg.Rect = new Windows.Foundation.Rect(0, 0, w, h);
-
-        // 全貌视角下：优先保证 overlay 完整收进视口。
-        // 第一条真实视口尺寸一旦可用，就强制用真实尺寸取一次全貌——Loaded 前兜底 fit
-        // 可能拿的是假视口（800×600），scale 从此错到位再无机会修正；此分支幂等，谁先
-        // 到达真实尺寸谁设 _fitOnceApplied。之后视口再变走 EnsureOverview（只居中/越界修正）。
-        if (!_previewFit) return;
-        if (!_fitOnceApplied && _screenFill.ActualWidth > 0)
-        {
-            _fitOnceApplied = true;
-            ResetPreviewView();
-            return;
-        }
-        EnsureOverview();
     }
 
-    /// <summary>全貌守卫（不依赖事件时序）：处于全貌视角时，若 overlay 的视觉尺寸超出视口
-    /// （fit 之前漏算/算错都会留下 1:1 局部），就用当前真实视口尺寸重算等比全貌并居中；
-    /// 已完整收进则仅保持居中。任何时刻“打开必见完整 overlay”由这里兜底。</summary>
-    private void EnsureOverview()
-    {
-        if (_previewTransform == null || !_previewFit) return;
-        var fillW = _screenFill.ActualWidth <= 0 ? 800 : _screenFill.ActualWidth;
-        var fillH = _screenFill.ActualHeight <= 0 ? 600 : _screenFill.ActualHeight;
-        var viewW = _overlayWidth * _previewTransform.ScaleX;
-        var viewH = _overlayHeight * _previewTransform.ScaleY;
-        if (viewW > fillW * 1.02 || viewH > fillH * 1.02)
-        {
-            _previewZoom = FitZoom();
-            _previewTransform.ScaleX = _previewZoom;
-            _previewTransform.ScaleY = _previewZoom;
-        }
-        CenterOverlay();
-        UpdateZoomLabel();
-    }
-
-    // ==================== 预览缩放与平移 ====================
+    // ==================== 预览平移（固定 1:1，无缩放） ====================
 
     /// <summary>Ctrl 状态 → 预览交互锁：程序框让位，保证 Ctrl+左键平移不被框内交互抢走。</summary>
     private void SyncPanLock()
         => _preview.SetInteractionLocked(IsDown(Windows.System.VirtualKey.Control));
-
-    private void OnPreviewWheel(object sender, PointerRoutedEventArgs e)
-    {
-        SyncPanLock();
-        // 只有按住 Ctrl 才接管滚轮，否则不打断其他操作
-        if (!IsDown(Windows.System.VirtualKey.Control)) return;
-        var pt = e.GetCurrentPoint(_screenFill).Position;
-        var delta = e.GetCurrentPoint(_screenFill).Properties.MouseWheelDelta;
-        SetPreviewZoom(_previewZoom * Math.Pow(1.2, delta / 120.0), pt);
-        _previewFit = false;
-        e.Handled = true;
-    }
 
     private void OnPreviewPressed(object sender, PointerRoutedEventArgs e)
     {
@@ -668,7 +603,6 @@ public sealed partial class SettingsWindow : Window
         var cur = e.GetCurrentPoint(_screenFill).Position;
         _previewTransform.TranslateX = _panStartTx + (cur.X - _panStart.X);
         _previewTransform.TranslateY = _panStartTy + (cur.Y - _panStart.Y);
-        _previewFit = false;
         e.Handled = true;
     }
 
@@ -686,79 +620,24 @@ public sealed partial class SettingsWindow : Window
         e.Handled = true;
     }
 
-    /// <summary>overlay 中心对准视口中心（保持当前缩放倍数）。</summary>
-    private void CenterOverlay()
-    {
-        if (_previewTransform == null) return;
-        var fillW = _screenFill.ActualWidth <= 0 ? 800 : _screenFill.ActualWidth;
-        var fillH = _screenFill.ActualHeight <= 0 ? 600 : _screenFill.ActualHeight;
-        _previewTransform.TranslateX = (fillW - _overlayWidth * _previewTransform.ScaleX) / 2;
-        _previewTransform.TranslateY = (fillH - _overlayHeight * _previewTransform.ScaleY) / 2;
-        UpdateZoomLabel();
-    }
-
-    /// <summary>整体还原：缩放回「全貌」（整个 overlay 收进视口，保持真实布局比例），并居中。
-    /// 打开设置窗口的默认视角与 Ctrl+0 都是这个状态；Ctrl+滚轮放大即回到 1:1 细节。</summary>
+    /// <summary>回到 1:1 起点：overlay 左上角对准视口左上角（无缩放、无偏移）。</summary>
     private void ResetPreviewView()
     {
         if (_previewTransform == null) return;
-        _previewZoom = FitZoom();
-        _previewTransform.ScaleX = _previewZoom;
-        _previewTransform.ScaleY = _previewZoom;
-        _previewFit = true;
-        CenterOverlay();
-    }
-
-    /// <summary>「全貌」缩放倍数：整个 overlay（真实屏幕尺寸）收进当前视口并留 4% 边距。</summary>
-    private double FitZoom()
-    {
-        var fillW = _screenFill.ActualWidth <= 0 ? 800 : _screenFill.ActualWidth;
-        var fillH = _screenFill.ActualHeight <= 0 ? 600 : _screenFill.ActualHeight;
-        // 全貌 = 整个 overlay（真实屏幕尺寸）收进当前视口的等比缩放，再留 4% 边距
-        var fit = Math.Min(fillW / _overlayWidth, fillH / _overlayHeight) * 0.96;
-        if (!double.IsFinite(fit) || fit <= 0) fit = 1;
-        return fit;
-    }
-
-    
-
-    /// <summary>以 <paramref name="anchor"/>（相对预览区的指针坐标）为锚点缩放：锚点下的内容保持不动。
-    /// overlay 的布局位置是视口原点，变换直接用 Scale+Translate。</summary>
-    private void SetPreviewZoom(double zoom, Windows.Foundation.Point anchor)
-    {
-        if (_previewTransform == null) return;
-
-        var fillW = _screenFill.ActualWidth <= 0 ? 800 : _screenFill.ActualWidth;
-        var fillH = _screenFill.ActualHeight <= 0 ? 600 : _screenFill.ActualHeight;
-        // 最小缩放 = 刚好把整个 overlay 收进视口（再留一点），最大 8x 看细节
-        var fit = Math.Min(fillW / _overlayWidth, fillH / _overlayHeight);
-        var min = Math.Max(0.05, fit * 0.98);
-        zoom = Math.Clamp(zoom, min, 8.0);
-        if (Math.Abs(zoom - _previewZoom) < 0.001) return;
-
-        var oldS = _previewTransform.ScaleX <= 0 ? 1 : _previewTransform.ScaleX;
-        var localX = (anchor.X - _previewTransform.TranslateX) / oldS;
-        var localY = (anchor.Y - _previewTransform.TranslateY) / oldS;
-
-        _previewTransform.ScaleX = zoom;
-        _previewTransform.ScaleY = zoom;
-        _previewTransform.TranslateX = anchor.X - localX * zoom;
-        _previewTransform.TranslateY = anchor.Y - localY * zoom;
-        _previewZoom = zoom;
-
+        _previewTransform.ScaleX = 1;
+        _previewTransform.ScaleY = 1;
+        _previewTransform.TranslateX = 0;
+        _previewTransform.TranslateY = 0;
         UpdateZoomLabel();
     }
 
     private void UpdateZoomLabel()
     {
         if (_zoomText == null) return;
-        var desc = Math.Abs(_previewZoom - 1) < 0.005
-            ? "1:1 像素（与真实屏幕一致）  ·  Ctrl+滚轮缩放 · Ctrl+左键拖动 · Ctrl+0 还原全貌"
-            : $"缩放 {_previewZoom:P0}  ·  Ctrl+滚轮调整 · Ctrl+0 还原全貌";
-        _zoomText.Text = $"实时预览（{_overlayWidth}×{_overlayHeight}）  {desc}";
-        // 只读诊断（不参与交互、单行不改变布局）：显示全貌比例/当前放大倍数/偏移/视口尺寸
+        _zoomText.Text = $"实时预览（{_overlayWidth}×{_overlayHeight}）  1:1 像素（与真实屏幕一致） · Ctrl+左键拖动浏览 · Ctrl+0 回到起点";
+        // 只读诊断（不参与交互、单行不改变布局）：overlay 与视口尺寸
         if (_previewDiag != null)
-            _previewDiag.Text = $"overlay {_overlayWidth}×{_overlayHeight} · scale={_previewTransform.ScaleX:0.###} · 视觉={_overlayWidth * _previewTransform.ScaleX:0}×{_overlayHeight * _previewTransform.ScaleY:0}(=屏幕×scale) · 视口={_screenFill.ActualWidth:0}×{_screenFill.ActualHeight:0}";
+            _previewDiag.Text = $"overlay {_overlayWidth}×{_overlayHeight}（屏幕 1:1） · 视口={_screenFill.ActualWidth:0}×{_screenFill.ActualHeight:0}";
     }
 
     // ==================== 层级样式 ====================

@@ -236,7 +236,6 @@ public sealed partial class SettingsWindow
                 _ => ElementTheme.Dark,
             };
         if (_preview.ActualWidth > 0) _preview.Render();
-        if (_previewFit) EnsureOverview();
         UpdateZoomLabel();
     }
 
