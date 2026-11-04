@@ -58,7 +58,8 @@ public static class UiColor
     /// <summary>overlay 面板/程序框在浅色主题下的文字颜色，保证浅底上可读。</summary>
     public static Windows.UI.Color LabelText(string theme, double opacity)
         => Parse(IsLight(theme) ? "#1A1D21" : "#FFFFFF", opacity);
-}
+
+    private static int Hex(char c)
     {
         var v = Uri.FromHex(c);
         return v;
