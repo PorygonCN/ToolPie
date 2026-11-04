@@ -230,26 +230,6 @@ public sealed partial class SettingsWindow : Window
 
         _screenFill.Children.Add(_screenBox);
 
-        // 只读诊断浮层：钉在视口右上角（不参与网格布局、单行不改变尺寸），
-        // 显示 overlay 真实尺寸 / 全貌比例 / 当前缩放 / 偏移 / 视口尺寸
-        _previewDiag = new TextBlock
-        {
-            FontSize = 10,
-            Foreground = UiColor.Brush("#FFFFFF", 0.85),
-            Padding = new Thickness(6, 3, 6, 3),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        };
-        var diagHost = new Border
-        {
-            Child = _previewDiag,
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(170, 0, 0, 0)),
-            CornerRadius = new CornerRadius(4),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 8, 8, 0),
-        };
-        _screenFill.Children.Add(diagHost);
-
         var previewHint = new TextBlock
         {
             Text = "Ctrl+滚轮放大看 1:1 细节 · Ctrl+左键拖动画布 · Ctrl+0 还原全貌；拖 exe/快捷方式到程序框装入，点程序框编辑，长按图标排序。",
@@ -261,12 +241,25 @@ public sealed partial class SettingsWindow : Window
         var previewColumn = new Grid();
         previewColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         previewColumn.RowDefinitions.Add(new RowDefinition());
+        previewColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        previewColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        // 只读诊断：预览卡底部独立一行（视口外，不遮挡 overlay、不与提示文字重叠）
+        _previewDiag = new TextBlock
+        {
+            FontSize = 10,
+            Opacity = 0.5,
+            Margin = new Thickness(2, 2, 2, 0),
+            MaxWidth = 430,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
         Grid.SetRow(previewHead, 0);
         Grid.SetRow(_screenFill, 1);
         Grid.SetRow(previewHint, 2);
+        Grid.SetRow(_previewDiag, 3);
         previewColumn.Children.Add(previewHead);
         previewColumn.Children.Add(_screenFill);
         previewColumn.Children.Add(previewHint);
+        previewColumn.Children.Add(_previewDiag);
         previewCard.Child = previewColumn;
 
         // ============ 顶栏布局 ============
@@ -356,16 +349,11 @@ public sealed partial class SettingsWindow : Window
         root.Children.Add(footer);
 
         // Ctrl+0：还原预览缩放与平移位置到中心；Ctrl 键状态同步预览交互锁定
-        var resetAccel = new KeyboardAccelerator
-        {
-            Modifiers = Windows.System.VirtualKeyModifiers.Control,
-            Key = Windows.System.VirtualKey.Number0,
-        };
-        resetAccel.Invoked += (_, _) => ResetPreviewView();
-        root.KeyboardAccelerators.Add(resetAccel);
+        // 不用 KeyboardAccelerator（会自动弹悬停 tooltip “Ctrl+0”），改由按键处理
         root.KeyDown += (_, e) =>
         {
             if (e.Key == Windows.System.VirtualKey.Control) SyncPanLock();
+            else if (e.Key == Windows.System.VirtualKey.Number0 && IsDown(Windows.System.VirtualKey.Control)) ResetPreviewView();
         };
         root.KeyUp += (_, e) =>
         {
