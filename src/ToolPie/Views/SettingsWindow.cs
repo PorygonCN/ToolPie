@@ -12,6 +12,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using ToolPie.Config;
 using ToolPie.Core.Layout;
+using ToolPie.Native;
 using ToolPie.Services;
 using Windows.Graphics;
 using WinRT.Interop;
