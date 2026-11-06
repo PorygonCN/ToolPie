@@ -55,9 +55,12 @@ public static class IconService
         }
     }
 
-    /// <summary>从系统 256px 图标列表里取文件图标，PNG 落到 outFile。成功返回 true。</summary>
+    /// <summary>提取 256px 图标：优先 IShellItemImageFactory（官方口径，资源管理器同款），
+    /// 失败再回退系统图片列表 32px（不糊但清晰度有限，至少不会空白）。</summary>
     private static bool ExtractJumbo(string path, string outFile)
     {
+        if (TryShellItemIcon(path, outFile)) return true;
+
         var info = new SHFILEINFO { szDisplayName = "", szTypeName = "" };
         var size = Marshal.SizeOf<SHFILEINFO>();
 
@@ -78,6 +81,36 @@ public static class IconService
             bmp.Save(outFile, System.Drawing.Imaging.ImageFormat.Png);
         }
         return true;
+    }
+
+    /// <summary>
+    /// 用 IShellItemImageFactory 取 256×256 高清图标（资源管理器提取图标的官方路径）。
+    /// 旧方案（SHGFI_LARGEICON 索引 + SHIL_JUMBO）的 32px 列表索引与 256px 列表经常对不上，
+    /// 对 256 尺寸图标会拿到空白 hIcon——这个接口直接从 shell item 出 256px HBITMAP，索引天然正确。
+    /// </summary>
+    private static bool TryShellItemIcon(string path, string outFile)
+    {
+        try
+        {
+            var iid = new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"); // IID_IShellItemImageFactory
+            if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out var factory) != 0 || factory == null)
+                return false;
+
+            var hbm = IntPtr.Zero;
+            var hr = factory.GetImage(new POINT { X = 256, Y = 256 }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, out hbm);
+            Marshal.ReleaseComObject(factory);
+            if (hr != 0 || hbm == IntPtr.Zero) return false;
+
+            using (var bmp = System.Drawing.Bitmap.FromHbitmap(hbm))
+                bmp.Save(outFile, System.Drawing.Imaging.ImageFormat.Png);
+            DeleteObject(hbm);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("shell item icon failed: " + ex.Message);
+            return false;
+        }
     }
 
     /// <summary>解析 .lnk 的目标路径（最多递归 3 层，防快捷方式套快捷方式）。</summary>

@@ -368,6 +368,24 @@ public static class Win32
     [DllImport("shell32.dll", EntryPoint = "#727")]
     public static extern int SHGetImageList(int iImageList, ref Guid riid, out IImageList ppv);
 
+    // ---- IShellItemImageFactory（官方 256px 高清图标：资源管理器同款路径，索引不再错位）----
+    public const int SIIGBF_ICONONLY = 0x4;
+    public const int SIIGBF_BIGGERSIZEOK = 0x1;
+
+    [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IShellItemImageFactory
+    {
+        [PreserveSig]
+        int GetImage(POINT size, int flags, out IntPtr hbm);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+    public static extern int SHCreateItemFromParsingName(string pszPath, IntPtr pbc, ref Guid riid, out IShellItemImageFactory ppv);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DeleteObject(IntPtr hObject);
+
     // ---- 快捷方式解析（去左下角小箭头）----
     public const uint SLGP_RAWPATH = 0x4;
     public const uint SLGP_SHORTPATH = 0x1;

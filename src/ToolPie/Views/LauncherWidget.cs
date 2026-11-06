@@ -240,15 +240,44 @@ public sealed class LauncherWidget : UserControl
         var approxH = cellSize * _spanY;
         var labelHeight = showLabel ? approxH * ratio : 0;
 
-        var image = new Image
+        var source = IconService.GetBitmap(app.Path);
+        var initialSide = Math.Max(8, approxH - labelHeight);
+        var iconBox = new Grid
         {
-            Width = Math.Max(8, approxH - labelHeight),
-            Height = Math.Max(8, approxH - labelHeight),
-            Stretch = Stretch.Uniform,
+            Width = initialSide,
+            Height = initialSide,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            Source = IconService.GetBitmap(app.Path) ?? null,
         };
+        TextBlock? letterText = null;
+        if (source != null)
+        {
+            iconBox.Children.Add(new Image
+            {
+                Stretch = Stretch.Uniform,
+                Source = source,
+            });
+        }
+        else
+        {
+            // 图标提取失败（如 256 尺寸图标解析不出）时的占位：圆形底 + 名称首字母，避免整格空白
+            var letter = string.IsNullOrWhiteSpace(app.Name) ? "?" : app.Name[..1].ToUpperInvariant();
+            var lightTheme = UiColor.IsLight(_theme);
+            letterText = new TextBlock
+            {
+                Text = letter,
+                FontSize = Math.Max(10, initialSide * 0.5),
+                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                Foreground = UiColor.Brush(lightTheme ? "#FFFFFF" : "#0C1320", 0.95),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            iconBox.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse
+            {
+                Fill = UiColor.Brush(lightTheme ? "#2E3A48" : "#8FA3C4", 0.95),
+            });
+            iconBox.Children.Add(letterText);
+        }
 
         var content = new Grid();
         TextBlock? name = null;
@@ -276,15 +305,15 @@ public sealed class LauncherWidget : UserControl
                 Foreground = UiColor.Brush(UiColor.IsLight(_theme) ? "#1A1D21" : "#FFFFFF", 0.9),
             };
 
-            Grid.SetRow(image, 0);
+            Grid.SetRow(iconBox, 0);
             Grid.SetRow(name, 1);
-            content.Children.Add(image);
+            content.Children.Add(iconBox);
             content.Children.Add(name);
         }
         else
         {
             // 不显示名称：图标独占整格
-            content.Children.Add(image);
+            content.Children.Add(iconBox);
         }
 
         // 一切按「组件真实高度」等比推导：名称区高度、字号、行高、图标边长
@@ -303,8 +332,9 @@ public sealed class LauncherWidget : UserControl
             var availH = Math.Max(0, h - lh);
             var side = Math.Min(e.NewSize.Width, availH);   // 占满可用区域（去掉内边距后），不再额外缩水
             if (side < 4) return;
-            image.Width = side;
-            image.Height = side;
+            iconBox.Width = side;
+            iconBox.Height = side;
+            if (letterText != null) letterText.FontSize = Math.Max(10, side * 0.45);
         };
 
         // 浅色主题：格子白底、边框降到半透明淡灰（玻璃处理，不再显硬线），高亮用强调蓝
