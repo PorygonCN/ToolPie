@@ -526,15 +526,20 @@ public sealed class LauncherWidget : UserControl
         sb.Begin();
     }
 
-    /// <summary>柔光外圈：在实线边框外再套一层很淡的粗边，把锐利硬线化成软边。</summary>
+    /// <summary>柔光外圈：在实线边框外再套一层很淡的粗边，把锐利硬线化成软边。
+    /// 浅色主题下强制淡化并换浅蓝灰（白柔光在浅底上会糊成浓重的白圈）。</summary>
     private FrameworkElement BuildOuter(Border frame)
     {
         if (!_s.Glow || _s.GlowThickness <= 0) return frame;
 
+        var light = UiColor.IsLight(_theme);
+        var glowColor = light ? "#8FA3C4" : _s.GlowColor;
+        var glowOpacity = light ? Math.Min(_s.GlowOpacity, 0.30) : _s.GlowOpacity;
+
         return new Border
         {
             Child = frame,
-            BorderBrush = UiColor.Brush(_s.GlowColor, _s.GlowOpacity),
+            BorderBrush = UiColor.Brush(glowColor, glowOpacity),
             BorderThickness = new Thickness(_s.GlowThickness),
             CornerRadius = new CornerRadius(_s.CornerRadius + _s.GlowThickness),
             Background = UiColor.Brush("#000000", 0),
