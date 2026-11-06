@@ -69,8 +69,8 @@ public sealed class WidgetStyleConfig
     /// <summary>柔光外圈：在实线边框外再套一层很淡的粗边，把锐利的硬线化成软边。</summary>
     public bool Glow { get; set; } = true;
     public string GlowColor { get; set; } = "#5C7FB2";
-    public double GlowOpacity { get; set; } = 0.08;
-    public double GlowThickness { get; set; } = 6;
+    public double GlowOpacity { get; set; } = 0.06;
+    public double GlowThickness { get; set; } = 3;
 
     // ---- 内部程序（框里每一个应用格）----
     public bool CellShowBorder { get; set; } = true;
@@ -118,7 +118,7 @@ public sealed class WidgetStyleConfig
     public double HoverBackgroundOpacity { get; set; } = 0.55;
 
     /// <summary>内部程序格圆角。</summary>
-    public int CornerRadius { get; set; } = 14;
+    public int CornerRadius { get; set; } = 20;
 }
 
 public sealed class BehaviorConfig

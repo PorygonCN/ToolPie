@@ -111,10 +111,10 @@ public sealed class LauncherWidget : UserControl
             placed++;
         }
 
-        // 浅色主题下程序框用浅色卡片：白底 + 深灰描边（浅底上白边不可读），
+        // 浅色主题下程序框用浅色玻璃卡片：白底 + 极淡深灰细描边（透光不显硬线），
         // 悬停蓝描边、底色微深（与格子白底统一，不再出现黑底+浅 hover 的反差）
         var light = UiColor.IsLight(_theme);
-        var frameBorder = light ? UiColor.Brush("#1A1F26", Math.Max(_s.BorderOpacity, 0.30))
+        var frameBorder = light ? UiColor.Brush("#2E3A48", Math.Min(Math.Max(_s.BorderOpacity, 0.15), 0.35))
             : UiColor.Brush(_s.BorderColor, _s.BorderOpacity);
         var frameBg = light ? UiColor.Brush("#FFFFFF", Math.Max(_s.BackgroundOpacity, 0.80))
             : UiColor.Brush(_s.Background, _s.BackgroundOpacity);
@@ -307,10 +307,10 @@ public sealed class LauncherWidget : UserControl
             image.Height = side;
         };
 
-        // 浅色主题：格子用白底深边，高亮用强调蓝，保证图标/名称可读
+        // 浅色主题：格子白底、边框降到半透明淡灰（玻璃处理，不再显硬线），高亮用强调蓝
         var light = UiColor.IsLight(_theme);
         var flat = light ? UiColor.Brush("#FFFFFF", 0.92) : UiColor.Brush(_s.CellBackground, _s.CellBackgroundOpacity);
-        var flatBorder = light ? UiColor.Brush("#9AA1AA", 0.80) : UiColor.Brush(_s.CellBorderColor, _s.CellBorderOpacity);
+        var flatBorder = light ? UiColor.Brush("#9AA1AA", 0.30) : UiColor.Brush(_s.CellBorderColor, _s.CellBorderOpacity);
         var hover = light ? UiColor.Brush("#FFFFFF", 1.00) : UiColor.Brush(_s.HoverBackground, _s.HoverBackgroundOpacity);
         var hoverBorder = light ? UiColor.Brush("#3B82F6", 1.00) : UiColor.Brush(_s.HoverBorderColor, _s.HoverBorderOpacity);
 
@@ -534,7 +534,7 @@ public sealed class LauncherWidget : UserControl
 
         var light = UiColor.IsLight(_theme);
         var glowColor = light ? "#8FA3C4" : _s.GlowColor;
-        var glowOpacity = light ? Math.Min(_s.GlowOpacity, 0.30) : _s.GlowOpacity;
+        var glowOpacity = light ? Math.Min(_s.GlowOpacity, 0.15) : _s.GlowOpacity;
 
         return new Border
         {
