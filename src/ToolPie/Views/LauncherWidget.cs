@@ -111,15 +111,16 @@ public sealed class LauncherWidget : UserControl
             placed++;
         }
 
-        // 浅色主题下程序框用深色描边/低透黑底、亮底高亮，替代默认白边（浅底上白边不可读）
+        // 浅色主题下程序框用浅色卡片：白底 + 深灰描边（浅底上白边不可读），
+        // 悬停蓝描边、底色微深（与格子白底统一，不再出现黑底+浅 hover 的反差）
         var light = UiColor.IsLight(_theme);
         var frameBorder = light ? UiColor.Brush("#1A1F26", Math.Max(_s.BorderOpacity, 0.30))
             : UiColor.Brush(_s.BorderColor, _s.BorderOpacity);
-        var frameBg = light ? UiColor.Brush("#101318", Math.Max(_s.BackgroundOpacity, 0.10))
+        var frameBg = light ? UiColor.Brush("#FFFFFF", Math.Max(_s.BackgroundOpacity, 0.80))
             : UiColor.Brush(_s.Background, _s.BackgroundOpacity);
-        var frameHoverBorder = light ? UiColor.Brush("#2E3A48", 0.95)
+        var frameHoverBorder = light ? UiColor.Brush("#1A5CD6", 1.0)
             : UiColor.Brush(_s.HoverBorderColor, _s.HoverBorderOpacity * 0.6);
-        var frameHoverBg = light ? UiColor.Brush("#FFFFFF", Math.Max(_s.HoverBackgroundOpacity, 0.35))
+        var frameHoverBg = light ? UiColor.Brush("#DEE8F7", 1.0)
             : UiColor.Brush(_s.HoverBackground, _s.HoverBackgroundOpacity * 0.5);
         _frameBorder = frameBorder;
         _frameBg = frameBg;
