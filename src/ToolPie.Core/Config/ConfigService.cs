@@ -59,6 +59,13 @@ public sealed class ConfigService
         try
         {
             var json = File.ReadAllText(file);
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                // 文件被清空：自动恢复默认主题并写回（热加载时同样生效，用户看到的文件即为默认）
+                var restored = DefaultRoot();
+                WriteAtomic(file, restored, Header);
+                return restored;
+            }
             return JsonSerializer.Deserialize<ToolPieConfig>(json, Read);
         }
         catch (JsonException ex)

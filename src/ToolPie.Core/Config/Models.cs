@@ -27,22 +27,22 @@ public sealed class OverlayConfig
 {
     public bool Acrylic { get; set; } = true;
 
-    /// <summary>雾面玻璃的色调：冷灰，避免原先纯黑偏"实"。</summary>
-    public string AcrylicTint { get; set; } = "#242A33";
+    /// <summary>雾面玻璃的色调：冷蓝玻璃，避免纯黑偏"实"。</summary>
+    public string AcrylicTint { get; set; } = "#1C2635";
 
-    /// <summary>雾面浓度：越低越透（能看见桌面），0.62 兼顾对比度与通透感。</summary>
-    public double AcrylicOpacity { get; set; } = 0.62;
+    /// <summary>雾面浓度：越低越透（能看见桌面），0.66 兼顾对比度与通透感。</summary>
+    public double AcrylicOpacity { get; set; } = 0.66;
 
     /// <summary>毛玻璃之上的面板底色（十六进制 #RRGGBB）。</summary>
-    public string Background { get; set; } = "#0B0F14";
+    public string Background { get; set; } = "#0C1320";
 
     /// <summary>底色不透明度：0=完全透明（只剩毛玻璃），1=纯色不透明。</summary>
-    public double BackgroundOpacity { get; set; } = 0.18;
+    public double BackgroundOpacity { get; set; } = 0.20;
 
-    public string GridLineColor { get; set; } = "#FFFFFF";
+    public string GridLineColor { get; set; } = "#88A7D6";
 
     /// <summary>网格线不透明度（仅 ShowGridLines 打开时可见）。</summary>
-    public double GridLineOpacity { get; set; } = 0.06;
+    public double GridLineOpacity { get; set; } = 0.07;
 
     /// <summary>边缘晕影：中心保持通透、四周渐深，避免整屏是一块死板的平色。</summary>
     public bool Vignette { get; set; } = true;
@@ -60,24 +60,24 @@ public sealed class WidgetStyleConfig
 {
     // ---- 程序框（整个框）----
     public bool ShowBorder { get; set; } = true;
-    public string BorderColor { get; set; } = "#FFFFFF";
-    public double BorderOpacity { get; set; } = 0.14;
+    public string BorderColor { get; set; } = "#7FA3D9";
+    public double BorderOpacity { get; set; } = 0.20;
     public double BorderThickness { get; set; } = 1;
-    public string Background { get; set; } = "#FFFFFF";
-    public double BackgroundOpacity { get; set; } = 0.04;
+    public string Background { get; set; } = "#12203A";
+    public double BackgroundOpacity { get; set; } = 0.30;
 
     /// <summary>柔光外圈：在实线边框外再套一层很淡的粗边，把锐利的硬线化成软边。</summary>
     public bool Glow { get; set; } = true;
-    public string GlowColor { get; set; } = "#FFFFFF";
-    public double GlowOpacity { get; set; } = 0.06;
+    public string GlowColor { get; set; } = "#5C7FB2";
+    public double GlowOpacity { get; set; } = 0.08;
     public double GlowThickness { get; set; } = 6;
 
     // ---- 内部程序（框里每一个应用格）----
     public bool CellShowBorder { get; set; } = true;
-    public string CellBorderColor { get; set; } = "#FFFFFF";
-    public double CellBorderOpacity { get; set; } = 0.12;
-    public string CellBackground { get; set; } = "#FFFFFF";
-    public double CellBackgroundOpacity { get; set; } = 0.11;
+    public string CellBorderColor { get; set; } = "#9DBBEA";
+    public double CellBorderOpacity { get; set; } = 0.15;
+    public string CellBackground { get; set; } = "#162746";
+    public double CellBackgroundOpacity { get; set; } = 0.42;
 
     // ---- 内部程序：名称 ----
     /// <summary>是否在图标下方显示应用名称；关闭则图标占满整格。</summary>
@@ -112,10 +112,10 @@ public sealed class WidgetStyleConfig
     // ---- 悬停（hover）----
     public bool HoverAnimation { get; set; } = true;
     public double HoverScale { get; set; } = 1.04;
-    public string HoverBorderColor { get; set; } = "#FFFFFF";
-    public double HoverBorderOpacity { get; set; } = 0.55;
-    public string HoverBackground { get; set; } = "#FFFFFF";
-    public double HoverBackgroundOpacity { get; set; } = 0.20;
+    public string HoverBorderColor { get; set; } = "#66A6FF";
+    public double HoverBorderOpacity { get; set; } = 0.60;
+    public string HoverBackground { get; set; } = "#1E3F6E";
+    public double HoverBackgroundOpacity { get; set; } = 0.55;
 
     /// <summary>内部程序格圆角。</summary>
     public int CornerRadius { get; set; } = 14;
