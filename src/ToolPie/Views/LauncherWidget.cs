@@ -24,10 +24,7 @@ public sealed class LauncherWidget : UserControl
     private readonly WidgetStyleConfig _s;
     private readonly string _theme;
     private readonly int _animMs;
-    private Brush _frameBorder = null!;        // 程序框常态画笔（主题感知，供拖拽松手恢复用）
-    private Brush _frameBg = null!;
-    private Brush _frameHoverBorder = null!;
-    private Brush _frameHoverBg = null!;
+    // 程序框常态/悬停画笔字段已移除：程序框本身不做悬停变色
     private readonly int _spanX = 1;
     private readonly int _spanY = 1;
     private readonly WidgetInstance _widget;
@@ -111,21 +108,13 @@ public sealed class LauncherWidget : UserControl
             placed++;
         }
 
-        // 浅色主题下程序框用浅色玻璃卡片：白底 + 极淡深灰细描边（透光不显硬线），
-        // 悬停蓝描边、底色微深（与格子白底统一，不再出现黑底+浅 hover 的反差）
+        // 浅色主题下程序框用浅色玻璃卡片：白底 + 极淡深灰细描边（透光不显硬线）。
+        // 程序框本身不做悬停变色，反馈交给内部格子；深色主题仍用配置里的描边/底色。
         var light = UiColor.IsLight(_theme);
         var frameBorder = light ? UiColor.Brush("#2E3A48", Math.Min(Math.Max(_s.BorderOpacity, 0.15), 0.35))
             : UiColor.Brush(_s.BorderColor, _s.BorderOpacity);
         var frameBg = light ? UiColor.Brush("#FFFFFF", Math.Max(_s.BackgroundOpacity, 0.80))
             : UiColor.Brush(_s.Background, _s.BackgroundOpacity);
-        var frameHoverBorder = light ? UiColor.Brush("#1A5CD6", 1.0)
-            : UiColor.Brush(_s.HoverBorderColor, _s.HoverBorderOpacity * 0.6);
-        var frameHoverBg = light ? UiColor.Brush("#DEE8F7", 1.0)
-            : UiColor.Brush(_s.HoverBackground, _s.HoverBackgroundOpacity * 0.5);
-        _frameBorder = frameBorder;
-        _frameBg = frameBg;
-        _frameHoverBorder = frameHoverBorder;
-        _frameHoverBg = frameHoverBg;
 
         var frame = new Border
         {
@@ -140,17 +129,10 @@ public sealed class LauncherWidget : UserControl
 
         _frame = frame;
 
-        // 悬停只高亮，不浮动；浮动（缩放浮起）留给长按进入拖拽时
-        frame.PointerEntered += (_, _) =>
-        {
-            frame.BorderBrush = frameHoverBorder;
-            frame.Background = frameHoverBg;
-        };
+        // 程序框不做悬停变色；只保留拖拽浮动的缩放复位
         frame.PointerExited += (_, _) =>
         {
             if (!_dragActive) AnimateScale(frame, 1);   // 拖拽中移出框不取消浮动
-            frame.BorderBrush = frameBorder;
-            frame.Background = frameBg;
         };
 
         _root = BuildOuter(frame);
@@ -200,13 +182,6 @@ public sealed class LauncherWidget : UserControl
             _dragActive = false;
             _root.ReleasePointerCaptures();
             AnimateScale(_frame, 1);   // 松手取消浮动
-
-            // 拖拽中鼠标可能移出又移回，Exited/Entered 已随风乱记，松手时按真实悬停状态定色
-            var p = e.GetCurrentPoint(_root).Position;
-            var over = p.X >= 0 && p.Y >= 0 && p.X <= _root.ActualWidth && p.Y <= _root.ActualHeight;
-            _frame.Background = over ? _frameHoverBg : _frameBg;
-            _frame.BorderBrush = over ? _frameHoverBorder : _frameBorder;
-
             MoveEnd?.Invoke(this);
             return;
         }
