@@ -96,21 +96,80 @@ public static class IconService
             if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out var factory) != 0 || factory == null)
                 return false;
 
-            var hbm = IntPtr.Zero;
+var hbm = IntPtr.Zero;
             var hr = factory.GetImage(new POINT { X = 256, Y = 256 }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, out hbm);
             Marshal.ReleaseComObject(factory);
             if (hr != 0 || hbm == IntPtr.Zero) return false;
 
-            using (var bmp = System.Drawing.Bitmap.FromHbitmap(hbm))
-                bmp.Save(outFile, System.Drawing.Imaging.ImageFormat.Png);
-            DeleteObject(hbm);
-            return true;
+            try
+            {
+                // FromHbitmap 会丢掉 HBITMAP 的 alpha → 透明区变纯黑（图标黑边的根因）。
+                // 用 GetDIBits 读原始 32bpp BGRA（top-down），逐字节搬进 ARGB 位图，保住 alpha。
+                using (var bmp = BitmapFromHbmAlpha(hbm))
+                    bmp.Save(outFile, System.Drawing.Imaging.ImageFormat.Png);
+                return true;
+            }
+            finally
+            {
+                DeleteObject(hbm);
+            }
         }
         catch (Exception ex)
         {
             Log.Write("shell item icon failed: " + ex.Message);
             return false;
         }
+    }
+
+    /// <summary>从 HBITMAP 读取带 alpha 的 32bpp 像素，返回 System.Drawing.Bitmap。</summary>
+    private static System.Drawing.Bitmap BitmapFromHbmAlpha(IntPtr hbm)
+    {
+        var bm = new BITMAP();
+        if (GetObject(hbm, Marshal.SizeOf<BITMAP>(), out bm) == 0 || bm.bmWidth <= 0 || bm.bmHeight <= 0)
+            return System.Drawing.Bitmap.FromHbitmap(hbm);
+
+        var w = bm.bmWidth;
+        var h = bm.bmHeight;
+        var bi = new BITMAPINFO
+        {
+            bmiHeader = new BITMAPINFOHEADER
+            {
+                biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
+                biWidth = w,
+                biHeight = -h,   // 负数 = top-down，行序与 GDI+ LockBits 一致
+                biPlanes = 1,
+                biBitCount = 32,
+                biCompression = 0, // BI_RGB
+            },
+        };
+        var pixels = new byte[w * h * 4];
+        var dc = GetDC(IntPtr.Zero);
+        int read;
+        try
+        {
+            read = GetDIBits(dc, hbm, 0, (uint)h, pixels, ref bi, 0);
+        }
+        finally
+        {
+            ReleaseDC(IntPtr.Zero, dc);
+        }
+        if (read <= 0) return System.Drawing.Bitmap.FromHbitmap(hbm);
+
+        var result = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        var data = result.LockBits(
+            new System.Drawing.Rectangle(0, 0, w, h),
+            System.Drawing.Imaging.ImageLockMode.WriteOnly,
+            System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        try
+        {
+            // DIB 32bpp 是 BGRA，与 Format32bppArgb 在内存中的字节序相同，直接拷贝
+            Marshal.Copy(pixels, 0, data.Scan0, pixels.Length);
+        }
+        finally
+        {
+            result.UnlockBits(data);
+        }
+        return result;
     }
 
     /// <summary>解析 .lnk 的目标路径（最多递归 3 层，防快捷方式套快捷方式）。</summary>
