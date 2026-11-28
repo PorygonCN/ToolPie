@@ -16,7 +16,8 @@ Get-ChildItem $PublishDir -File -Filter "*.dll" -Force | Where-Object {
     [IO.File]::Copy($root, $dest, $true)
     Remove-Item $root -Force
     New-Item -ItemType SymbolicLink -Path $root -Target $dest | Out-Null
-    (Get-Item $root -Force).Attributes = (Get-Item $root -Force).Attributes -bor [IO.FileAttributes]::Hidden
+    # Hidden+System：连"显示隐藏文件"也不列出，需显式开启"显示受保护的系统文件"才可见
+    (Get-Item $root -Force).Attributes = (Get-Item $root -Force).Attributes -bor [IO.FileAttributes]::Hidden -bor [IO.FileAttributes]::System
     $linkCount++
 }
 
