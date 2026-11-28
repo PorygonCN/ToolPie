@@ -6,4 +6,10 @@ artifacts/
 publish/
 publish-fd/
 publish-mix/
+publish-single/
+publish-one*/
+publish-single*/
+publish-resolve/
+build/
+src/Bootstrap/payload.zip
 src/ToolPie/BuildInfo.cs
