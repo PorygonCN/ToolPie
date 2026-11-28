@@ -52,4 +52,5 @@
     <Message Importance="high" Text="Copied @(_WinUIRes->Count()) WinUI resource file(s) to $(PublishDir)" />
   </Target>
 
+
 </Project>
