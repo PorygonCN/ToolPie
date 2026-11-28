@@ -34,7 +34,7 @@ public static class AppLauncher
         }
         catch (Exception ex)
         {
-            Log.Write("launch failed: " + ex.Message);
+            Log.Error("launch failed: " + ex.Message);
             return false;
         }
     }
@@ -62,7 +62,7 @@ public static class AppLauncher
         }
         catch (Exception ex)
         {
-            Log.Write("focus target failed: " + ex.Message);
+            Log.Error("focus target failed: " + ex.Message);
         }
     }
 }

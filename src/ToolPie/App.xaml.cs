@@ -33,18 +33,18 @@ public partial class App : Application
         // 全局异常兜底：先记日志再尝试继续，避免无声崩溃/白屏
         UnhandledException += (_, e) =>
         {
-            Log.Write("UNHANDLED EXCEPTION: " + e.Exception);
+            Log.Error("UNHANDLED EXCEPTION: " + e.Exception);
             e.Handled = true;
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-            Log.Write("DOMAIN UNHANDLED: " + e.ExceptionObject);
+            Log.Error("DOMAIN UNHANDLED: " + e.ExceptionObject);
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
-            Log.Write("UNOBSERVED TASK EXCEPTION: " + e.Exception);
+            Log.Error("UNOBSERVED TASK EXCEPTION: " + e.Exception);
             e.SetObserved();
         };
 
-        Log.Write("===== ToolPie start =====");
+        Log.SessionStart("ToolPie start");
         _uiQueue = DispatcherQueue.GetForCurrentThread();
         _config = ConfigService.Load();
 
@@ -139,7 +139,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            Log.Write("reload failed: " + ex.Message);
+            Log.Error("reload failed: " + ex.Message);
         }
     }
 

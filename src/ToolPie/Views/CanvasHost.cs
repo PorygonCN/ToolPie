@@ -125,7 +125,7 @@ public sealed class CanvasHost : UserControl
         {
             if (!m.Fits(w.Col, w.Row, w.ColSpan, w.RowSpan))
             {
-                Log.Write($"widget '{w.Id}' out of grid: col={w.Col} row={w.Row} span={w.ColSpan}x{w.RowSpan}, grid={m.Columns}x{m.Rows}");
+                Log.Error($"widget '{w.Id}' out of grid: col={w.Col} row={w.Row} span={w.ColSpan}x{w.RowSpan}, grid={m.Columns}x{m.Rows}");
                 continue;
             }
 
@@ -411,7 +411,7 @@ public sealed class CanvasHost : UserControl
         }
         catch (Exception ex)
         {
-            Log.Write("canvas drop failed: " + ex);
+            Log.Error("canvas drop failed: " + ex);
         }
     }
 
@@ -450,7 +450,7 @@ public sealed class CanvasHost : UserControl
         }
         catch (Exception ex)
         {
-            Log.Write("add dropped file failed: " + ex.Message);
+            Log.Error("add dropped file failed: " + ex.Message);
             return false;
         }
     }

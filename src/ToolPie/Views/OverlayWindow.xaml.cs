@@ -162,7 +162,7 @@ public sealed partial class OverlayWindow : Window
         }
         catch (Exception ex)
         {
-            Log.Write("Show() exception: " + ex);
+            Log.Error("Show() exception: " + ex);
         }
     }
 

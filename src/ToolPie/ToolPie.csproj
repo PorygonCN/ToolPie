@@ -13,16 +13,15 @@
 
     <UseWinUI>true</UseWinUI>
     <WindowsPackageType>None</WindowsPackageType>
-    <!-- 框架依赖：WinUI 运行时由系统安装的 Windows App SDK 提供，不再整包打进来（380 MB → 约 40 MB）。
-         前提：目标机器需装 .NET 9 桌面运行时 + Windows App SDK 1.8 运行时（bootstrap 由 SDK targets 自动注入）。 -->
+    <!-- 框架依赖：WinUI 运行时由系统安装的 Windows App SDK 提供（需 .NET 9 + WinAppSDK 1.8）。 -->
     <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+    <SelfContained>false</SelfContained>
     <EnableMsixTooling>false</EnableMsixTooling>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
 
     <RootNamespace>ToolPie</RootNamespace>
     <AssemblyName>ToolPie</AssemblyName>
     <IsPackable>false</IsPackable>
-    <SelfContained>false</SelfContained>
     <!-- 应用图标：嵌入 exe 资源（文件管理器/任务栏） -->
     <ApplicationIcon>icons\app.ico</ApplicationIcon>
   </PropertyGroup>

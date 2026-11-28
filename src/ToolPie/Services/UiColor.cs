@@ -40,7 +40,7 @@ public static class UiColor
             }
             catch
             {
-                Log.Write($"bad color '{hex}', fallback to white");
+                Log.Error($"bad color '{hex}', fallback to white");
             }
         }
 

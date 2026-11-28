@@ -83,7 +83,7 @@ public sealed class NativeMessageWindow : IDisposable
             }
             catch (Exception ex)
             {
-                Services.Log.Write("create message window failed: " + ex.Message);
+                Services.Log.Error("create message window failed: " + ex.Message);
                 ready.Set();
                 return;
             }
@@ -98,7 +98,7 @@ public sealed class NativeMessageWindow : IDisposable
             }
             catch (Exception ex)
             {
-                Services.Log.Write("init on message thread failed: " + ex.Message);
+                Services.Log.Error("init on message thread failed: " + ex.Message);
             }
 
             ready.Set();

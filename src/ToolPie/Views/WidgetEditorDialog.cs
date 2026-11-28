@@ -156,7 +156,7 @@ public sealed class WidgetEditorDialog : ContentDialog
         }
         catch (Exception ex)
         {
-            Log.Write("widget picker init failed: " + ex);
+            Log.Error("widget picker init failed: " + ex);
             _status.Text = "选择文件失败：" + ex.Message;
         }
     }
@@ -177,7 +177,7 @@ public sealed class WidgetEditorDialog : ContentDialog
         }
         catch (Exception ex)
         {
-            Log.Write("widget picker failed: " + ex);
+            Log.Error("widget picker failed: " + ex);
             UiSafe(() => _status.Text = "选择文件失败：" + ex.Message);
         }
     }

@@ -17,6 +17,7 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        Log.SessionStart("ToolPie process start");
         // 隐藏自测入口：不启动 UI，仅验证「拉起应用 + 焦点跟随」是否可用
         if (args.Length > 0 && args[0] == "--selftest-launch")
         {

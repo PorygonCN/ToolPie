@@ -50,7 +50,7 @@ public static class IconService
         }
         catch (Exception ex)
         {
-            Log.Write("icon extract failed: " + ex.Message);
+            Log.Error("icon extract failed: " + ex.Message);
             return null;
         }
     }
@@ -116,7 +116,7 @@ var hbm = IntPtr.Zero;
         }
         catch (Exception ex)
         {
-            Log.Write("shell item icon failed: " + ex.Message);
+            Log.Error("shell item icon failed: " + ex.Message);
             return false;
         }
     }
@@ -195,7 +195,7 @@ var hbm = IntPtr.Zero;
         }
         catch (Exception ex)
         {
-            Log.Write("lnk resolve failed: " + ex.Message);
+            Log.Error("lnk resolve failed: " + ex.Message);
             return null;
         }
     }

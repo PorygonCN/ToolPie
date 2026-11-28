@@ -171,17 +171,22 @@ public sealed partial class SettingsWindow : Window
         actions.Children.Add(cancel);
         actions.Children.Add(save);
 
-        var openJson = new Button { Content = "打开 JSON", Margin = new Thickness(0, 0, 14, 0) };
+        var openJson = new Button { Content = "打开 JSON", Margin = new Thickness(0, 0, 10, 0) };
         openJson.Click += (_, _) => OpenJsonFile();
+        var openLogs = new Button { Content = "日志目录", Margin = new Thickness(0, 0, 14, 0) };
+        openLogs.Click += (_, _) => OpenLogsFolder();
 
         var footerBar = new Grid();
+        footerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         footerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         footerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(openJson, 0);
-        Grid.SetColumn(_status, 1);
-        Grid.SetColumn(actions, 2);
+        Grid.SetColumn(openLogs, 1);
+        Grid.SetColumn(_status, 2);
+        Grid.SetColumn(actions, 3);
         footerBar.Children.Add(openJson);
+        footerBar.Children.Add(openLogs);
         footerBar.Children.Add(_status);
         footerBar.Children.Add(actions);
 
@@ -383,7 +388,7 @@ public sealed partial class SettingsWindow : Window
         }
         catch (Exception ex)
         {
-            Log.Write("open widget editor failed: " + ex);
+            Log.Error("open widget editor failed: " + ex);
             SetStatus("打开程序框编辑失败：" + ex.Message);
         }
     }
@@ -402,7 +407,7 @@ public sealed partial class SettingsWindow : Window
             }
             else
             {
-                Log.Write("layout check: " + string.Join("；", issues));
+                Log.Warn("layout check: " + string.Join("；", issues));
                 SetStatus($"已保存，但有 {issues.Count} 处布局异常（详见弹窗）");
                 _ = new ContentDialog
                 {
@@ -424,7 +429,7 @@ public sealed partial class SettingsWindow : Window
         }
         catch (Exception ex)
         {
-            Log.Write("save all failed: " + ex);
+            Log.Error("save all failed: " + ex);
             SetStatus("保存失败：" + ex.Message);
         }
     }
@@ -441,8 +446,25 @@ public sealed partial class SettingsWindow : Window
         }
         catch (Exception ex)
         {
-            Log.Write("open json failed: " + ex.Message);
+            Log.Error("open json failed: " + ex.Message);
             SetStatus("打开 JSON 失败：" + ex.Message);
+        }
+    }
+
+    /// <summary>右下角「日志目录」：在资源管理器里打开日志文件夹，并在首次打开时确保目录存在。</summary>
+    private void OpenLogsFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(Log.LogDir);
+            Process.Start(new ProcessStartInfo(Log.LogDir) { UseShellExecute = true });
+            Log.Info("opened logs folder from settings: " + Log.LogDir);
+            SetStatus("已打开日志目录：" + Log.LogDir);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("open logs folder failed: " + ex.Message);
+            SetStatus("打开日志目录失败：" + ex.Message);
         }
     }
 

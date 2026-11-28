@@ -37,7 +37,7 @@ public static class HiddenOwner
                 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
 
             if (_hwnd == IntPtr.Zero)
-                Services.Log.Write("create hidden owner failed: " + Marshal.GetLastWin32Error());
+                Services.Log.Error("create hidden owner failed: " + Marshal.GetLastWin32Error());
 
             return _hwnd;
         }
