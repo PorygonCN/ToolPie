@@ -3,6 +3,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.UI.Composition.SystemBackdrops;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
@@ -382,7 +383,7 @@ public sealed partial class OverlayWindow : Window
     /// <summary>打开程序组专属设置弹窗（overlay 内）。</summary>
     private void OnOpenWidgetSettings(WidgetInstance widget)
     {
-        var dlg = new WidgetSettingsDialog(Content.XamlRoot, _config, _apps, widget);
+        var dlg = new WidgetSettingsDialog(Content.XamlRoot, _config, _apps, widget, _hwnd, DispatcherQueue.GetForCurrentThread());
         dlg.Saved += () =>
         {
             PersistCanvas();

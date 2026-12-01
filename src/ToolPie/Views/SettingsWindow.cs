@@ -362,23 +362,23 @@ public sealed partial class SettingsWindow : Window
 
     // ==================== 公共操作 ====================
 
-    /// <summary>打开某个程序框的编辑对话框（增删程序、提示尺寸）。</summary>
+    /// <summary>打开程序组设置（与 overlay 右键打开的是同一个组件）。改动写内存，点「保存」生效。</summary>
     private void OpenWidgetEditor(WidgetInstance widget)
     {
         try
         {
-            var dlg = new WidgetEditorDialog(Content.XamlRoot, _hwnd, _uiQueue, _cfg.Apps, _cfg.Window.Widget, widget);
-            dlg.Committed += () =>
+            var dlg = new WidgetSettingsDialog(Content.XamlRoot, _cfg.Window, _cfg.Apps, widget, _hwnd, _uiQueue);
+            dlg.Saved += () =>
             {
                 RebuildNav();
-                SetStatus($"程序组「{widget.Id}」已更新（保存后生效）");
+                SetStatus($"程序组「{widget.Id}」已更新（点右下角保存写入 toolpie.json）");
             };
             _ = dlg.ShowAsync();
         }
         catch (Exception ex)
         {
-            Log.Error("open widget editor failed: " + ex);
-            SetStatus("打开程序框编辑失败：" + ex.Message);
+            Log.Error("open widget settings failed: " + ex);
+            SetStatus("打开程序组设置失败：" + ex.Message);
         }
     }
 
