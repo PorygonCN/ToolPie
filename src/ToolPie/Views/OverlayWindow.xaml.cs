@@ -29,8 +29,9 @@ public sealed partial class OverlayWindow : Window
     private bool _backdropApplied;
     private bool _exApplied;
     private int _appliedEx;
-    private bool _rectApplied;
-    private RECT _lastRect;
+    private bool _rectApplied;          // 全屏模式：位置已推
+    private RECT _lastRect;             // 全屏模式：上次位置
+    private bool _floatingRectApplied;  // 浮窗模式：初始居中只做一次
 
     public bool IsOverlayVisible => _appWindow != null && _appWindow.IsVisible;
 
@@ -114,7 +115,8 @@ public sealed partial class OverlayWindow : Window
         };
         ExtendsContentIntoTitleBar = _config.WindowMode != "windowed";
         _appWindow.SetPresenter(_presenter);
-        _rectApplied = false;   // 呈现器切换后位置尺寸需重新推
+        _rectApplied = false;
+        _floatingRectApplied = false;   // 呈现器切换后重新给一次初始尺寸
         Log.Info($"window mode={_config.WindowMode}");
     }
 
@@ -203,22 +205,9 @@ public sealed partial class OverlayWindow : Window
 
     public void Hide(bool restoreFocus = true)
     {
-        SaveOverlayRectIfFloating();
         _appWindow.Hide();
-        _rectApplied = false;   // 下次唤出重新推一遍（Z 序与位置都可能已失效）
         if (restoreFocus && _prevFocus != IntPtr.Zero)
             SetForegroundWindow(_prevFocus);
-    }
-
-    /// <summary>浮窗模式下收敛窗口矩形到 UiStateStore，下次唤出原样恢复。</summary>
-    private void SaveOverlayRectIfFloating()
-    {
-        if (_config.WindowMode == "fullscreen") return;
-        if (!_appWindow.IsVisible) return;
-        GetWindowRect(_hwnd, out var r);
-        if (r.Width <= 0 || r.Height <= 0) return;
-        UiStateStore.OverlayRect = new[] { r.Left, r.Top, r.Width, r.Height };
-        UiStateStore.Save();
     }
 
     public void Toggle(bool restoreFocus = true)
@@ -235,7 +224,7 @@ public sealed partial class OverlayWindow : Window
         // 非全屏模式（无边框浮窗/常规窗口）：按持久化的窗口矩形摆放，不铺满屏幕
         if (_config.WindowMode != "fullscreen")
         {
-            ApplyFloating(force);
+            ApplyFloating();
             return;
         }
 
@@ -282,9 +271,9 @@ public sealed partial class OverlayWindow : Window
         }
     }
 
-    /// <summary>浮窗模式（无边框/常规窗口）：恢复上次保存的窗口矩形，无记录则在工作区居中 72%；
-    /// 保持 TOPMOST + 工具窗样式。尺寸/位置在 Hide 时收敛到 UiStateStore，下次唤出原样恢复。</summary>
-    private void ApplyFloating(bool force)
+    /// <summary>浮窗模式（无边框/常规窗口）：只设一次初始居中尺寸，之后位置尺寸完全交给 Windows
+    /// 与用户拖动（不再主动 SetWindowPos 覆盖，避免把用户拖好的位置拉回）。保持 TOPMOST + 工具窗样式。</summary>
+    private void ApplyFloating()
     {
         var wantEx = WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
         if (!_exApplied || _appliedEx != wantEx)
@@ -293,36 +282,19 @@ public sealed partial class OverlayWindow : Window
             SetWindowLongPtrSafe(_hwnd, GWLP_HWNDPARENT, IntPtr.Zero);
             _appliedEx = wantEx;
             _exApplied = true;
-            force = true;
         }
 
-        var r = ResolveFloatingRect();
-        var work = GetMonitorRect(_hwnd, true);
-        var w = Math.Clamp(r.Width, 260, Math.Max(260, work.Width));
-        var h = Math.Clamp(r.Height, 160, Math.Max(160, work.Height));
-        // 收进可用区域：保证窗口大部分可见，防止拖出屏后找不回
-        var x = Math.Clamp(r.Left, work.Left - w + 120, work.Right - 120);
-        var y = Math.Clamp(r.Top, work.Top - h + 60, work.Bottom - 60);
-        var rect = new RECT { Left = x, Top = y, Right = x + w, Bottom = y + h };
-
-        if (!force && _rectApplied && SameRect(_lastRect, rect)) return;
-        SetWindowPos(_hwnd, HWND_TOPMOST, rect.Left, rect.Top, rect.Width, rect.Height,
-            SWP_NOACTIVATE | SWP_FRAMECHANGED);
-        _lastRect = rect;
-        _rectApplied = true;
-    }
-
-    private RECT ResolveFloatingRect()
-    {
-        if (UiStateStore.OverlayRect is { Length: 4 } a && a[2] >= 260 && a[3] >= 160)
-            return new RECT { Left = a[0], Top = a[1], Right = a[0] + a[2], Bottom = a[1] + a[3] };
+        // 只摆一次：首次唤出给个居中的初始尺寸；之后不再碰位置，用户拖到哪就是哪。
+        // Z 序重推由 RaiseToTopOnce 负责，这里不参与。
+        if (_floatingRectApplied) return;
 
         var work = GetMonitorRect(_hwnd, true);
         var w = (int)(work.Width * 0.72);
         var h = (int)(work.Height * 0.72);
         var x = work.Left + (work.Width - w) / 2;
         var y = work.Top + (work.Height - h) / 2;
-        return new RECT { Left = x, Top = y, Right = x + w, Bottom = y + h };
+        SetWindowPos(_hwnd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        _floatingRectApplied = true;
     }
 
     private static bool SameRect(RECT a, RECT b)
