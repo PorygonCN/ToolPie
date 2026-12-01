@@ -20,7 +20,7 @@ using WinRT.Interop;
 
 namespace ToolPie.Views;
 
-/// <summary>普通设置窗口：布局/参数编辑，内容切换走左侧导航。</summary>
+/// <summary>设置窗口：程序设置（通用参数）+ 组件设置（程序组管理），内容切换走左侧导航。</summary>
 public sealed partial class SettingsWindow : Window
 {
     private readonly ConfigService _cfg;
@@ -28,7 +28,6 @@ public sealed partial class SettingsWindow : Window
     private readonly IntPtr _hwnd;
     private readonly DispatcherQueue _uiQueue;
 
-    private readonly UIElement _layoutPage;
     private readonly List<SettingsSection> _settingsSections;
     private ContentControl _contentHost = null!;
     private StackPanel _navStack = null!;
@@ -52,21 +51,19 @@ public sealed partial class SettingsWindow : Window
         UiStateStore.Load();
 
         // 页面只构建一次，切换菜单时换 Content，保留各自的编辑状态
-        _layoutPage = BuildLayoutTab();
         _settingsSections = BuildSettingsSections();
 
         // 内容必须填满面板宽度（ContentControl 默认 Left 对齐会让 ScrollViewer 收缩到内容宽度，
         // 滚动条跟着贴在内容右缘而不是面板右缘），改 Stretch 后滚动条贴到面板最右侧
         _contentHost = new ContentControl
         {
-            Content = _layoutPage,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Stretch,
         };
 
-        // ============ 左侧导航：按「默认入口 / 程序框 / 设置分组」聚合 ============
+        // ============ 左侧导航：程序设置 / 组件设置 ============
         _navStack = new StackPanel { Spacing = 2 };
-        RebuildNav(null);
+        RebuildNav();
         // 导航列表再嵌一层内衬：比卡片暗一档、加细描边，滚动条贴内衬右缘，层级更清楚
         var navScroll = new ScrollViewer
         {
@@ -237,27 +234,22 @@ public sealed partial class SettingsWindow : Window
 
     // ==================== 左侧导航 ====================
 
-    /// <summary>重建左侧菜单：默认入口 + 每个程序框 + 各设置分组。<paramref name="selectWidgetId"/>
-    /// 为 null 时选中「布局操作」，否则选中对应程序框项。</summary>
-    private void RebuildNav(string? selectWidgetId)
+    /// <summary>重建左侧菜单：程序设置（通用参数）+ 组件设置（程序组管理）。</summary>
+    private void RebuildNav()
     {
         _navStack.Children.Clear();
 
-        _navStack.Children.Add(NavGroup("布局"));
-        var layoutItem = NavItem("布局操作", _layoutPage);
-        layoutItem.IsChecked = selectWidgetId == null;
-        _navStack.Children.Add(layoutItem);
-
-        foreach (var w in _cfg.Canvas.Widgets.ToList())
+        _navStack.Children.Add(NavGroup("程序设置"));
+        for (var i = 0; i < _settingsSections.Count; i++)
         {
-            var item = NavItem($"{w.Id} · {w.ColSpan}×{w.RowSpan}", BuildWidgetPage(w));
-            item.IsChecked = selectWidgetId == w.Id;
+            var s = _settingsSections[i];
+            var item = NavItem(s.Title, s.Page);
+            if (i == 0) { item.IsChecked = true; _contentHost.Content = s.Page; }
             _navStack.Children.Add(item);
         }
 
-        _navStack.Children.Add(NavGroup("设置"));
-        foreach (var s in _settingsSections)
-            _navStack.Children.Add(NavItem(s.Title, s.Page));
+        _navStack.Children.Add(NavGroup("组件设置"));
+        _navStack.Children.Add(NavItem("程序组", BuildComponentsPage()));
     }
 
     private static TextBlock NavGroup(string text)
@@ -276,69 +268,65 @@ public sealed partial class SettingsWindow : Window
         return rb;
     }
 
-    /// <summary>某个程序框的配置面板：信息 + 编辑 + 删除。</summary>
-    private UIElement BuildWidgetPage(WidgetInstance widget)
+    /// <summary>组件设置：程序组列表 + 编辑入口。位置/尺寸/图标尺寸等已在 overlay 中右键编辑。</summary>
+    private UIElement BuildComponentsPage()
     {
-        var sp = new StackPanel { Spacing = 14, Margin = new Thickness(6, 4, 6, 4) };
+        var sp = new StackPanel { Spacing = 12, Margin = new Thickness(12, 12, 12, 12) };
         sp.Children.Add(new TextBlock
         {
-            Text = $"程序框 {widget.Id}",
+            Text = "程序组",
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             FontSize = 16,
         });
-
-        var card = new Border
+        sp.Children.Add(new TextBlock
         {
-            Background = UiColor.Brush("#1E1E1E", 1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(14, 12, 14, 12),
-        };
-        var tips = new StackPanel { Spacing = 8 };
-        var capacity = LayoutValidator.Capacity(widget, _cfg.Window.Widget);
-        tips.Children.Add(new TextBlock { Text = "尺寸 " + widget.ColSpan + "×" + widget.RowSpan + " 格", Opacity = 0.8 });
-        tips.Children.Add(new TextBlock { Text = $"已放 {widget.Apps.Count} 个应用（容量 {capacity}）", Opacity = 0.8 });
-        tips.Children.Add(new TextBlock
-        {
-            Text = "· 点「编辑应用列表」增删本框的应用；也可以直接改 toolpie.json",
+            Text = "程序组的位置、尺寸、图标尺寸、标题与应用列表，可直接在 overlay 中右键程序组编辑。",
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.75,
         });
-        tips.Children.Add(new TextBlock
-        {
-            Text = "· 想调整应用网格大小（占 2×2 格）可在「设置 → 程序外观」改 cellSpan",
-            TextWrapping = TextWrapping.Wrap,
-            Opacity = 0.75,
-        });
-        card.Child = tips;
-        sp.Children.Add(card);
 
-        var edit = new Button { Content = "编辑应用列表" };
-        edit.Click += (_, _) => OpenWidgetEditor(widget);
-        var del = new Button { Content = "删除此程序框", Margin = new Thickness(8, 0, 0, 0) };
-        del.Click += async (_, _) =>
+        foreach (var w in _cfg.Canvas.Widgets.ToList())
         {
-            var confirm = new ContentDialog
+            var capacity = LayoutValidator.Capacity(w, _cfg.Window.Widget);
+            var card = new Border
             {
-                XamlRoot = Content.XamlRoot,
-                Title = $"删除程序框「{widget.Id}」？",
-                Content = $"该框下的 {widget.Apps.Count} 个应用将一并从布局移除（应用库本身不删除）。",
-                PrimaryButtonText = "删除",
-                CloseButtonText = "取消",
-                DefaultButton = ContentDialogButton.Close,
+                Background = UiColor.Brush("#1E1E1E", 1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 10, 12, 10),
             };
-            if (await confirm.ShowAsync() == ContentDialogResult.Primary)
+            var row = new Grid { ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }, new ColumnDefinition { Width = GridLength.Auto } } };
+            var info = new StackPanel { Spacing = 4 };
+            info.Children.Add(new TextBlock
             {
-                _cfg.Canvas.Widgets.Remove(widget);
-                _contentHost.Content = _layoutPage;
-                RebuildNav(null);
-                SetStatus($"已删除程序框「{widget.Id}」，记得保存");
-            }
-        };
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(edit);
-        row.Children.Add(del);
-        sp.Children.Add(row);
-        return sp;
+                Text = string.IsNullOrWhiteSpace(w.Title) ? w.Id : $"{w.Title} · {w.Id}",
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            });
+            var spanText = w.IconSpan > 0 ? $"{w.IconSpan} 格" : "跟随全局";
+            info.Children.Add(new TextBlock
+            {
+                Text = $"{w.ColSpan}×{w.RowSpan} 格 · 图标 {spanText} · 应用 {w.Apps.Count}/{capacity}",
+                Opacity = 0.8,
+                FontSize = 12,
+            });
+            Grid.SetColumn(info, 0);
+            row.Children.Add(info);
+
+            var edit = new Button { Content = "编辑应用" };
+            edit.Click += (_, _) => OpenWidgetEditor(w);
+            Grid.SetColumn(edit, 1);
+            row.Children.Add(edit);
+            card.Child = row;
+            sp.Children.Add(card);
+        }
+
+        sp.Children.Add(new TextBlock
+        {
+            Text = "以上改动需点右下角「保存」写入 toolpie.json；在 overlay 中的改动则即时生效。",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.65,
+            Margin = new Thickness(0, 8, 0, 0),
+        });
+        return new ScrollViewer { Content = sp };
     }
 
     // ==================== 层级样式 ====================
@@ -382,8 +370,8 @@ public sealed partial class SettingsWindow : Window
             var dlg = new WidgetEditorDialog(Content.XamlRoot, _hwnd, _uiQueue, _cfg.Apps, _cfg.Window.Widget, widget);
             dlg.Committed += () =>
             {
-                RebuildNav(widget.Id);
-                SetStatus($"程序框「{widget.Id}」已更新（保存后生效）");
+                RebuildNav();
+                SetStatus($"程序组「{widget.Id}」已更新（保存后生效）");
             };
             _ = dlg.ShowAsync();
         }
@@ -474,77 +462,6 @@ public sealed partial class SettingsWindow : Window
         _cfg.Reload();
         ConfigDismissed?.Invoke();
         Close();
-    }
-
-    private UIElement BuildLayoutTab()
-    {
-        var panel = new StackPanel { Spacing = 14, Margin = new Thickness(6, 4, 6, 4) };
-
-        var add = new Button
-        {
-            Content = "＋ 新建程序框（6×6 格）",
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Padding = new Thickness(10, 6, 10, 6),
-        };
-        add.Click += (_, _) =>
-        {
-            var w = NewWidget();
-            RebuildNav(w.Id);
-            SetStatus($"已新建程序框「{w.Id}」，记得保存");
-        };
-        panel.Children.Add(add);
-
-        var card = new Border
-        {
-            Background = UiColor.Brush("#1E1E1E", 1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(14, 12, 14, 12),
-        };
-        var tips = new StackPanel { Spacing = 8 };
-        tips.Children.Add(new TextBlock
-        {
-            Text = "布局操作",
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            FontSize = 15,
-        });
-        tips.Children.Add(new TextBlock
-        {
-            Text = "· 左侧「程序框 wxxxx」可编辑各框：增删应用、删除程序框",
-            TextWrapping = TextWrapping.Wrap,
-            Opacity = 0.75,
-        });
-        tips.Children.Add(new TextBlock
-        {
-            Text = "· 程序框的屏幕位置与尺寸直接改 toolpie.json 的 Canvas.Widgets",
-            TextWrapping = TextWrapping.Wrap,
-            Opacity = 0.75,
-        });
-        tips.Children.Add(new TextBlock
-        {
-            Text = "· 以上改动都要点右下角「保存」才会写入 toolpie.json",
-            TextWrapping = TextWrapping.Wrap,
-            Opacity = 0.75,
-        });
-        card.Child = tips;
-
-        panel.Children.Add(card);
-        return panel;
-    }
-
-    /// <summary>新建程序框并加入配置（默认 6×6 格、放原点）。</summary>
-    private WidgetInstance NewWidget()
-    {
-        var candidate = new WidgetInstance
-        {
-            Id = "w" + Guid.NewGuid().ToString("N")[..6],
-            Col = 0,
-            Row = 0,
-            ColSpan = 6,
-            RowSpan = 6,
-            Apps = new List<string>(),
-        };
-        _cfg.Canvas.Widgets.Add(candidate);
-        return candidate;
     }
 
     /// <summary>

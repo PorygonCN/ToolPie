@@ -61,7 +61,7 @@ public sealed partial class SettingsWindow
             stack.Children.Add(Row("组件框内边距（边框到子格）", _boxPaddingBox));
             stack.Children.Add(Row("子组件间隔", _cellSpacingBox));
 
-            sections.Add(new("热键与画布", Page(stack)));
+            sections.Add(new("热键与网格", Page(stack)));
         }
 
         // ---- 面板外观：面板 + 程序框 + 柔光 ----
@@ -123,7 +123,7 @@ public sealed partial class SettingsWindow
 
             _cellSpanXBox = new NumberBox { Value = w.CellSpanX, Minimum = 1, Maximum = 8, SmallChange = 1 };
             _cellSpanYBox = new NumberBox { Value = w.CellSpanY, Minimum = 1, Maximum = 8, SmallChange = 1 };
-            stack.Children.Add(Row("单个组件占几格（宽 × 高，越大组件越大）", Two(_cellSpanXBox, _cellSpanYBox)));
+            stack.Children.Add(Row("图标默认占几格（宽 × 高；单个程序组可在 overlay 中覆盖）", Two(_cellSpanXBox, _cellSpanYBox)));
             stack.Children.Add(ColorRow("内部程序边框 / 浓度", () => w.CellBorderColor, v => w.CellBorderColor = v,
                 () => w.CellBorderOpacity, v => w.CellBorderOpacity = v));
             stack.Children.Add(ColorRow("内部程序底色 / 浓度", () => w.CellBackground, v => w.CellBackground = v,
