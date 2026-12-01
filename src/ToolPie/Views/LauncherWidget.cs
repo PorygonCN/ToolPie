@@ -31,7 +31,6 @@ public sealed class LauncherWidget : UserControl
     private readonly IReadOnlyList<AppEntry> _apps;
     private readonly Action? _onCellClick;
     private readonly Grid _grid = new();
-    private Border _frame = null!;      // 程序框本体：拖拽时对它做浮动
     private FrameworkElement _root = null!;
 
     // ---- 长按拖拽状态 ----
@@ -127,14 +126,6 @@ public sealed class LauncherWidget : UserControl
             Padding = new Thickness(Math.Max(0, _s.BoxPadding)),
         };
 
-        _frame = frame;
-
-        // 程序框不做悬停变色；只保留拖拽浮动的缩放复位
-        frame.PointerExited += (_, _) =>
-        {
-            if (!_dragActive) AnimateScale(frame, 1);   // 拖拽中移出框不取消浮动
-        };
-
         _root = BuildOuter(frame);
         Content = _root;
 
@@ -155,7 +146,6 @@ public sealed class LauncherWidget : UserControl
         // 按下即拖：不再等 400ms 长按，指针一动就实时跟手
         _pressHandled = true;
         _dragActive = true;
-        AnimateScale(_frame, _s.HoverScale);   // 进入拖拽立即浮动浮起
         _root.CapturePointer(e.Pointer);
     }
 
@@ -181,7 +171,6 @@ public sealed class LauncherWidget : UserControl
         {
             _dragActive = false;
             _root.ReleasePointerCaptures();
-            AnimateScale(_frame, 1);   // 松手取消浮动
             MoveEnd?.Invoke(this);
             return;
         }
