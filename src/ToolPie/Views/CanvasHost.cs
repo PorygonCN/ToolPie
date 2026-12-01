@@ -11,6 +11,7 @@ using ToolPie.Config;
 using ToolPie.Core.Layout;
 using ToolPie.Services;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.Foundation;
 
 namespace ToolPie.Views;
 
@@ -39,6 +40,18 @@ public sealed class CanvasHost : UserControl
     /// <summary>编辑模式下的提示（拖放结果、容量警告等），由宿主转接到状态栏。</summary>
     public event Action<string>? StatusNotified;
 
+    /// <summary>右键「打开设置」：由宿主（overlay）打开该程序框的专属设置弹窗。</summary>
+    public event Action<WidgetInstance>? OpenWidgetSettingsRequested;
+
+    /// <summary>右键「添加程序」：请求宿主选择文件并添加到指定程序组。</summary>
+    public event Action<WidgetInstance>? AddAppRequested;
+
+    /// <summary>右键快捷方式「设置属性」：请求宿主编辑应用属性。</summary>
+    public event Action<WidgetInstance, AppEntry>? EditAppRequested;
+
+    /// <summary>画布空白处右键：由宿主弹出「添加组件」菜单（位置为相对本控件坐标）。</summary>
+    public event Action<Point>? CanvasMenuRequested;
+
     /// <summary>
     /// 方格画布。overlay 与设置窗口预览共用同一渲染：传入同一份 widgets 列表，
     /// 视图尺寸不同时格子等比缩放，视觉与 overlay 完全一致。
@@ -61,6 +74,13 @@ public sealed class CanvasHost : UserControl
         _bgFloor = backgroundFloor ?? 0;
 
         Content = _stage;
+        _stage.RightTapped += (_, e) =>
+        {
+            // 命中程序组时由它自己处理，空白处才弹画布菜单
+            if (VisualTree.FindParent<LauncherWidget>(e.OriginalSource as DependencyObject) != null) return;
+            CanvasMenuRequested?.Invoke(e.GetPosition(this));
+            e.Handled = true;
+        };
         // 面板底色：盖在毛玻璃之上，颜色与浓度都来自配置（0 = 只剩毛玻璃）
         Background = BuildBackground();
         SizeChanged += (_, _) => Render();
@@ -138,6 +158,11 @@ public sealed class CanvasHost : UserControl
             widget.MoveDrag += OnMoveDrag;
             widget.MoveEnd += OnMoveEnd;
             widget.AppsReordered += SaveLayout;
+            widget.WidgetMenuRequested += OnWidgetMenu;
+            widget.AppMenuRequested += OnAppMenu;
+            widget.HeaderSettingsClicked += wig => OpenWidgetSettingsRequested?.Invoke(w);
+            widget.ResizeDrag += OnResizeDrag;
+            widget.ResizeEnd += OnResizeEnd;
             _byUi[widget] = w;
 
             // 间距已含在网格几何里：框左缘与格线重合，相邻框间距恒等于 BoxMargin，天然对齐
@@ -211,6 +236,82 @@ public sealed class CanvasHost : UserControl
     {
         _persist?.Invoke();
         if (_editMode) Edited?.Invoke();
+    }
+
+    // ==================== overlay 内右键菜单 ====================
+
+    /// <summary>程序组右键：添加程序 / 打开设置 / 删除程序组。</summary>
+    private void OnWidgetMenu(LauncherWidget wig, Point pos)
+    {
+        if (!_byUi.TryGetValue(wig, out var w)) return;
+        var menu = new MenuFlyout();
+
+        var addApp = new MenuFlyoutItem { Text = "添加程序" };
+        addApp.Click += (_, _) => AddAppRequested?.Invoke(w);
+        menu.Items.Add(addApp);
+
+        var settings = new MenuFlyoutItem { Text = "打开设置" };
+        settings.Click += (_, _) => OpenWidgetSettingsRequested?.Invoke(w);
+        menu.Items.Add(settings);
+
+        menu.Items.Add(new MenuFlyoutSeparator());
+
+        var delete = new MenuFlyoutItem { Text = "删除程序组", Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 220, 53, 69)) };
+        delete.Click += (_, _) => { RemoveWidget(w); };
+        menu.Items.Add(delete);
+
+        menu.ShowAt(wig, pos);
+    }
+
+    /// <summary>快捷方式右键：设置属性 / 删除（红色）。</summary>
+    private void OnAppMenu(LauncherWidget wig, AppEntry app, Point pos)
+    {
+        if (!_byUi.TryGetValue(wig, out var w)) return;
+        var menu = new MenuFlyout();
+
+        var props = new MenuFlyoutItem { Text = "设置属性…" };
+        props.Click += (_, _) => EditAppRequested?.Invoke(w, app);
+        menu.Items.Add(props);
+
+        menu.Items.Add(new MenuFlyoutSeparator());
+
+        var delete = new MenuFlyoutItem { Text = "删除", Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 220, 53, 69)) };
+        delete.Click += (_, _) =>
+        {
+            w.Apps.Remove(app.Id);
+            SaveLayout();
+            Render();
+        };
+        menu.Items.Add(delete);
+
+        menu.ShowAt(wig, pos);
+    }
+
+    // ==================== 右下角拖拽调尺寸 ====================
+
+    private void OnResizeDrag(LauncherWidget wig, double width, double height)
+    {
+        if (!_byUi.TryGetValue(wig, out var w) || _metrics == null) return;
+        var m = _metrics;
+        var step = m.CellSize + m.CellGap;
+        var cols = Math.Clamp((int)Math.Round((width - m.CellGap) / step), 1, m.Columns - w.Col);
+        var rows = Math.Clamp((int)Math.Round((height - m.CellGap) / step), 1, m.Rows - w.Row);
+        // 实时预览：直接改 UI 尺寸（不落盘）
+        wig.Width = Math.Max(1, m.Width(cols));
+        wig.Height = Math.Max(1, m.Height(rows));
+    }
+
+    private void OnResizeEnd(LauncherWidget wig)
+    {
+        if (!_byUi.TryGetValue(wig, out var w) || _metrics == null) return;
+        var m = _metrics;
+        var step = m.CellSize + m.CellGap;
+        var cols = Math.Clamp((int)Math.Round((wig.Width - m.CellGap) / step), 1, m.Columns - w.Col);
+        var rows = Math.Clamp((int)Math.Round((wig.Height - m.CellGap) / step), 1, m.Rows - w.Row);
+        w.ColSpan = cols;
+        w.RowSpan = rows;
+        SaveLayout();
+        Render();
     }
 
     private static bool Overlaps(int col, int row, int spanX, int spanY, WidgetInstance other)
@@ -326,6 +427,7 @@ public sealed class CanvasHost : UserControl
         var candidate = new WidgetInstance
         {
             Id = id,
+            Title = "程序组",
             Col = 0,
             Row = 0,
             ColSpan = Math.Max(1, cols),
@@ -346,7 +448,7 @@ public sealed class CanvasHost : UserControl
 
         _widgets.Add(candidate);
         Render();
-        Edited?.Invoke();
+        SaveLayout();   // overlay 内新建时立即落盘（编辑模式额外触发 Edited）
         return candidate;
     }
 
@@ -357,7 +459,7 @@ public sealed class CanvasHost : UserControl
         if (removed)
         {
             Render();
-            Edited?.Invoke();
+            SaveLayout();
         }
         return removed;
     }

@@ -32,6 +32,9 @@ public sealed class LauncherWidget : UserControl
     private readonly Action? _onCellClick;
     private readonly Grid _grid = new();
     private FrameworkElement _root = null!;
+    private bool _resizeActive;
+    private Windows.Foundation.Point _resizeStart;
+    private double _resizeStartW, _resizeStartH;
 
     // ---- 长按拖拽状态 ----
     private readonly DispatcherQueueTimer _pressTimer;
@@ -47,6 +50,17 @@ public sealed class LauncherWidget : UserControl
     public event Action<LauncherWidget, Point>? MoveDrag;
     public event Action<LauncherWidget>? MoveEnd;
     public event Action? AppsReordered;
+
+    // ---- overlay 内右键菜单 / header / 尺寸拖拽 ----
+    /// <summary>程序组右键（空白处或 header）：由宿主弹出程序组菜单。</summary>
+    public event Action<LauncherWidget, Point>? WidgetMenuRequested;
+    /// <summary>程序组内快捷方式右键：参数为应用与指针位置。</summary>
+    public event Action<LauncherWidget, AppEntry, Point>? AppMenuRequested;
+    /// <summary>点击 header 的设置按钮。</summary>
+    public event Action<LauncherWidget>? HeaderSettingsClicked;
+    /// <summary>右下角拖拽调尺寸：参数为拖拽后的宽高（像素）。</summary>
+    public event Action<LauncherWidget, double, double>? ResizeDrag;
+    public event Action<LauncherWidget>? ResizeEnd;
 
     /// <summary>编辑模式下点击内部程序触发的回调（设置窗口用它打开程序框设置）。</summary>
     public WidgetInstance Model => _widget;
@@ -115,31 +129,142 @@ public sealed class LauncherWidget : UserControl
         var frameBg = light ? UiColor.Brush("#FFFFFF", Math.Max(_s.BackgroundOpacity, 0.80))
             : UiColor.Brush(_s.Background, _s.BackgroundOpacity);
 
+        // 内容区：header（标题 + 设置按钮）+ 应用格子
+        var contentGrid = new Grid();
+        var showHeader = _s.ShowHeader && _s.HeaderHeight > 0;
+        if (showHeader)
+        {
+            contentGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(Math.Max(10, _s.HeaderHeight)) });
+            contentGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            var header = BuildHeader();
+            Grid.SetRow(header, 0);
+            contentGrid.Children.Add(header);
+            Grid.SetRow(_grid, 1);
+        }
+        contentGrid.Children.Add(_grid);
+
         var frame = new Border
         {
-            Child = _grid,
+            Child = contentGrid,
             CornerRadius = new CornerRadius(_s.CornerRadius),
             BorderBrush = frameBorder,
             BorderThickness = new Thickness(_s.ShowBorder ? _s.BorderThickness : 0),
             Background = frameBg,
-            // 内边距：边框到内部应用格的距离
             Padding = new Thickness(Math.Max(0, _s.BoxPadding)),
         };
 
         _root = BuildOuter(frame);
-        Content = _root;
+
+        // 最外层：程序组本体 + 右下角尺寸拖拽手柄
+        var host = new Grid();
+        host.Children.Add(_root);
+        var grip = new Border
+        {
+            Width = 16,
+            Height = 16,
+            Background = UiColor.Brush("#000000", 0),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            CornerRadius = new CornerRadius(4),
+            Child = new TextBlock
+            {
+                Text = "◢",
+                FontSize = 12,
+                Foreground = new SolidColorBrush(UiColor.LabelText(_theme, 0.45)),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        grip.PointerEntered += (_, _) =>
+        {
+            grip.Background = UiColor.Brush("#7FA3D9", 0.25);
+            ToolPie.Native.Win32.SetCursor(ToolPie.Native.Win32.LoadCursor(IntPtr.Zero, ToolPie.Native.Win32.OCR_SIZENWSE));
+        };
+        grip.PointerExited += (_, _) =>
+        {
+            grip.Background = UiColor.Brush("#000000", 0);
+            ToolPie.Native.Win32.SetCursor(ToolPie.Native.Win32.LoadCursor(IntPtr.Zero, 32512)); // IDC_ARROW
+        };
+        grip.PointerPressed += OnGripPressed;
+        grip.PointerMoved += OnGripMoved;
+        grip.PointerReleased += OnGripReleased;
+        grip.PointerCanceled += OnGripReleased;
+        host.Children.Add(grip);
+        Content = host;
 
         // 长按「程序框空白处」→ 拖动移动整个框
         _root.PointerPressed += OnRootPressed;
         _root.PointerMoved += OnRootMoved;
         _root.PointerReleased += OnRootReleased;
         _root.PointerCanceled += OnRootReleased;
+        _root.RightTapped += OnRootRightTapped;
+    }
+
+    /// <summary>程序组 header：标题（居中）+ 右侧设置按钮（齿轮）。</summary>
+    private FrameworkElement BuildHeader()
+    {
+        var header = new Grid
+        {
+            Height = Math.Max(10, _s.HeaderHeight),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var title = new TextBlock
+        {
+            Text = string.IsNullOrWhiteSpace(_widget.Title) ? _widget.Id : _widget.Title,
+            FontSize = Math.Clamp(_s.HeaderFontSize, 8, 40),
+            Foreground = new SolidColorBrush(UiColor.LabelText(_theme, 0.85)),
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            TextWrapping = TextWrapping.NoWrap,
+        };
+        Grid.SetColumn(title, 0);
+        header.Children.Add(title);
+
+        var settingsBtn = new Button
+        {
+            Content = "⚙",
+            FontSize = Math.Clamp(_s.HeaderFontSize, 8, 40),
+            Width = Math.Max(20, _s.HeaderHeight),
+            Height = Math.Max(20, _s.HeaderHeight),
+            Padding = new Thickness(0),
+            Background = UiColor.Brush("#000000", 0),
+            BorderThickness = new Thickness(0),
+            Foreground = new SolidColorBrush(UiColor.LabelText(_theme, 0.75)),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        settingsBtn.Click += (_, _) => HeaderSettingsClicked?.Invoke(this);
+        // 齿轮右键也弹程序组菜单
+        settingsBtn.RightTapped += (_, _) => WidgetMenuRequested?.Invoke(this, new Point(0, 0));
+        Grid.SetColumn(settingsBtn, 1);
+        header.Children.Add(settingsBtn);
+        return header;
+    }
+
+    private void OnRootRightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        // 快捷方式上的右键交给它自己的处理器（见 CreateCell）
+        if (FindParent<Button>(e.OriginalSource as DependencyObject) is Button appBtn && appBtn.Tag is AppEntry app)
+        {
+            AppMenuRequested?.Invoke(this, app, e.GetPosition(this));
+            e.Handled = true;
+            return;
+        }
+        WidgetMenuRequested?.Invoke(this, e.GetPosition(this));
+        e.Handled = true;
     }
 
     // ==================== 程序框整体拖动 ====================
 
     private void OnRootPressed(object sender, PointerRoutedEventArgs e)
     {
+        // 右键交给 RightTapped 弹菜单，不触发拖动
+        if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed) return;
+
         // 按在内部按钮上：交给按钮自身处理（长按排序），不判为空白
         if (FindParent<Button>(e.OriginalSource as DependencyObject) != null) return;
 
@@ -175,6 +300,38 @@ public sealed class LauncherWidget : UserControl
             return;
         }
         CancelPress();
+    }
+
+    // ==================== 右下角拖拽调尺寸 ====================
+
+    private void OnGripPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Mouse) return;
+        e.Handled = true;
+        _resizeActive = true;
+        _resizeStart = e.GetCurrentPoint(this).Position;
+        _resizeStartW = ActualWidth;
+        _resizeStartH = ActualHeight;
+        ((FrameworkElement)sender).CapturePointer(e.Pointer);
+    }
+
+    private void OnGripMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_resizeActive) return;
+        e.Handled = true;
+        var pos = e.GetCurrentPoint(this).Position;
+        var w = Math.Max(60, _resizeStartW + pos.X - _resizeStart.X);
+        var h = Math.Max(60, _resizeStartH + pos.Y - _resizeStart.Y);
+        ResizeDrag?.Invoke(this, w, h);
+    }
+
+    private void OnGripReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_resizeActive) return;
+        _resizeActive = false;
+        ((FrameworkElement)sender).ReleasePointerCaptures();
+        ResizeEnd?.Invoke(this);
+        e.Handled = true;
     }
 
     private void StartPress(Action onLongPress, PointerRoutedEventArgs e)

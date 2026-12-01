@@ -108,13 +108,21 @@ public sealed class WidgetStyleConfig
     /// <summary>内部应用格之间的间隔。</summary>
     public double CellSpacing { get; set; } = 6;
 
+    // ---- 程序组 header（标题栏）----
+    /// <summary>是否显示程序组 header（标题 + 设置按钮）。</summary>
+    public bool ShowHeader { get; set; } = true;
+    /// <summary>header 高度（像素）。</summary>
+    public double HeaderHeight { get; set; } = 26;
+    /// <summary>header 标题字号。</summary>
+    public double HeaderFontSize { get; set; } = 12;
+
     // ---- 悬停（hover）----
     public bool HoverAnimation { get; set; } = true;
     public double HoverScale { get; set; } = 1.04;
-    public string HoverBorderColor { get; set; } = "#66A6FF";
-    public double HoverBorderOpacity { get; set; } = 0.60;
-    public string HoverBackground { get; set; } = "#1E3F6E";
-    public double HoverBackgroundOpacity { get; set; } = 0.55;
+    public string HoverBorderColor { get; set; } = "#7FA3D9";
+    public double HoverBorderOpacity { get; set; } = 0.30;
+    public string HoverBackground { get; set; } = "#1A2C4A";
+    public double HoverBackgroundOpacity { get; set; } = 0.32;
 
     /// <summary>内部程序格圆角。</summary>
     public int CornerRadius { get; set; } = 20;
@@ -206,6 +214,10 @@ public sealed class AppsConfig
 public sealed class WidgetInstance
 {
     public string Id { get; set; } = "";
+
+    /// <summary>程序组标题（显示在 header 上；留空则回退显示 Id）。</summary>
+    public string Title { get; set; } = "";
+
     public int Col { get; set; }
     public int Row { get; set; }
     public int ColSpan { get; set; } = 1;

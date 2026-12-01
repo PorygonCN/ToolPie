@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Input;
 using ToolPie.Config;
 using ToolPie.Native;
 using ToolPie.Services;
+using Windows.Foundation;
 using WinRT.Interop;
 using static ToolPie.Native.Win32;
 
@@ -21,7 +22,7 @@ public sealed partial class OverlayWindow : Window
     private readonly IntPtr _hwnd;
     private readonly AppWindow _appWindow;
     private OverlappedPresenter _presenter = null!;   // 按窗口模式切换（非只读：Reload 会重建）
-    private CanvasHost _canvas;
+    private CanvasHost _canvas = null!;
     private CanvasFile _canvasFile = new();
     private AppsConfig _apps = new();
     private IntPtr _prevFocus = IntPtr.Zero;
@@ -57,8 +58,19 @@ public sealed partial class OverlayWindow : Window
         // 毛玻璃不在构造期挂：DesktopAcrylicBackdrop 首次生效时 DWM 才建合成资源，
         // 会把首次唤出拖到秒级。改为窗口先显示、随后再挂（见 EnsureBackdrop）。
 
-        _canvas = new CanvasHost(config, apps, canvas.Widgets, PersistCanvas);
+        BuildCanvas();
+    }
+
+    /// <summary>创建画布并接入 overlay 内的右键菜单 / 编辑回调。</summary>
+    private void BuildCanvas()
+    {
+        _canvas = new CanvasHost(_config, _apps, _canvasFile.Widgets, PersistCanvas);
         _canvas.CloseRequested += () => Hide();
+        _canvas.CanvasMenuRequested += OnCanvasMenu;
+        _canvas.OpenWidgetSettingsRequested += OnOpenWidgetSettings;
+        _canvas.AddAppRequested += OnAddApp;
+        _canvas.EditAppRequested += OnEditApp;
+        _canvas.StatusNotified += s => StatusNotified?.Invoke(s);
         Root.Children.Add(_canvas);
     }
 
@@ -72,9 +84,7 @@ public sealed partial class OverlayWindow : Window
         ApplyTheme();
         if (modeChanged) ApplyPresenter();
         Root.Children.Remove(_canvas);
-        _canvas = new CanvasHost(config, apps, canvas.Widgets, PersistCanvas);
-        _canvas.CloseRequested += () => Hide();
-        Root.Children.Add(_canvas);
+        BuildCanvas();
         EnsureBackdrop();
         if (_appWindow.IsVisible) ApplyFrame();
         Log.Info("overlay reloaded from config");
@@ -357,6 +367,9 @@ public sealed partial class OverlayWindow : Window
 
     private void Root_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        // 右键交给 RightTapped 弹菜单，不触发关闭/拖动
+        if (e.GetCurrentPoint(Root).Properties.IsRightButtonPressed) return;
+
         // 无边框浮窗：没有标题栏可拖，空白处按下时交给系统 caption 拖动（移动整窗）
         if (_config.WindowMode == "borderless")
         {
@@ -374,6 +387,67 @@ public sealed partial class OverlayWindow : Window
         Hide();
         RequestClose?.Invoke();
     }
+
+    // ==================== overlay 内右键菜单与编辑 ====================
+
+    /// <summary>画布空白处右键：添加组件 → 程序组。</summary>
+    private void OnCanvasMenu(Point pos)
+    {
+        var menu = new Microsoft.UI.Xaml.Controls.MenuFlyout();
+        var add = new Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem { Text = "添加组件" };
+        var group = new Microsoft.UI.Xaml.Controls.MenuFlyoutItem { Text = "程序组" };
+        group.Click += (_, _) =>
+        {
+            var w = _canvas.AddWidget();
+            if (!string.IsNullOrWhiteSpace(w.Title)) Log.Info($"widget added: {w.Title}");
+            StatusNotified?.Invoke($"已添加程序组 {w.Id}");
+        };
+        add.Items.Add(group);
+        menu.Items.Add(add);
+        menu.ShowAt(_canvas, pos);
+    }
+
+    /// <summary>打开程序组专属设置弹窗（overlay 内）。</summary>
+    private void OnOpenWidgetSettings(WidgetInstance widget)
+    {
+        var dlg = new WidgetSettingsDialog(Content.XamlRoot, _config, _apps, widget);
+        dlg.Saved += () =>
+        {
+            PersistCanvas();
+            Reload(_config, _apps, _canvasFile);
+        };
+        _ = dlg.ShowAsync();
+    }
+
+    /// <summary>添加程序：选择 exe/lnk 文件后加入应用库并挂到目标程序组。</summary>
+    private async void OnAddApp(WidgetInstance widget)
+    {
+        var picker = new Windows.Storage.Pickers.FileOpenPicker();
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, _hwnd);
+        picker.FileTypeFilter.Add(".exe");
+        picker.FileTypeFilter.Add(".lnk");
+        var file = await picker.PickSingleFileAsync();
+        if (file == null) return;
+
+        var id = "app_" + Guid.NewGuid().ToString("N")[..6];
+        var app = new AppEntry { Id = id, Name = Path.GetFileNameWithoutExtension(file.Name), Path = file.Path };
+        _apps.Apps.Add(app);
+        if (!widget.Apps.Contains(id)) widget.Apps.Add(id);
+        PersistCanvas();
+        Reload(_config, _apps, _canvasFile);
+        StatusNotified?.Invoke($"已添加程序：{app.Name}");
+    }
+
+    /// <summary>快捷方式属性编辑：启动参数、工作目录、提权等。</summary>
+    private void OnEditApp(WidgetInstance widget, AppEntry app)
+    {
+        var dlg = new AppPropertiesDialog(Content.XamlRoot, app);
+        dlg.Saved += () => { PersistCanvas(); Reload(_config, _apps, _canvasFile); };
+        _ = dlg.ShowAsync();
+    }
+
+    /// <summary>状态提示由宿主（App）订阅显示。</summary>
+    public event Action<string>? StatusNotified;
 
     private static T? FindParent<T>(DependencyObject? d) where T : DependencyObject
         => VisualTree.FindParent<T>(d);

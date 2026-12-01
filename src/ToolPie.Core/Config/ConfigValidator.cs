@@ -67,6 +67,12 @@ public static class ConfigValidator
             if (cv.Columns < 1 || cv.Columns > 200) errors.Add($"canvas.columns 超出范围（1-200）：{cv.Columns}");
             if (cv.CellMinSize < 20 || cv.CellMinSize > 1000) errors.Add($"canvas.cellMinSize 超出范围（20-1000）：{cv.CellMinSize}");
         }
+        var ws = window.Widget;
+        if (ws != null)
+        {
+            if (ws.HeaderHeight < 10 || ws.HeaderHeight > 200) errors.Add($"widget.headerHeight 超出范围（10-200）：{ws.HeaderHeight}");
+            if (ws.HeaderFontSize < 8 || ws.HeaderFontSize > 40) errors.Add($"widget.headerFontSize 超出范围（8-40）：{ws.HeaderFontSize}");
+        }
 
         // 布局（容量、占格）
         errors.AddRange(LayoutValidator.Validate(canvas!.Widgets ?? new List<WidgetInstance>(), window.Widget, apps!));

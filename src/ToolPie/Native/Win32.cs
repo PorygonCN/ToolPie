@@ -313,6 +313,17 @@ public static class Win32
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetCursorPos(out POINT lpPoint);
 
+    // ---- 鼠标光标（尺寸拖拽手柄）----
+    public const uint OCR_SIZENWSE = 32642;   // 左上/右下双向箭头
+    public const uint OCR_SIZEWE = 32644;
+    public const uint OCR_SIZEHEIGHT = 32645;
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr SetCursor(IntPtr hCursor);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr LoadCursor(IntPtr hInstance, uint lpCursorName);
+
     [StructLayout(LayoutKind.Sequential)]
     public struct POINT { public int X, Y; }
 
