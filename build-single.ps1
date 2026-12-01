@@ -19,14 +19,17 @@ $zip = Join-Path $root "src/Bootstrap/payload.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path (Join-Path $payloadDir "*") -DestinationPath $zip -CompressionLevel Optimal -Force
 
-# 3) 发布 Bootstrap（内嵌 payload.zip，自包含单文件）
+# 3) 发布 Bootstrap 到唯一交付目录 publish/（内嵌 payload.zip，自包含单文件）
 Write-Host "[3/4] publish bootstrap..."
+$publishDir = Join-Path $root "publish"
+if (Test-Path $publishDir) { Remove-Item $publishDir -Recurse -Force }
 Push-Location (Join-Path $root "src/Bootstrap")
-dotnet publish -c Release -o (Join-Path $root "publish-single") -v q --nologo | Out-Null
+dotnet publish -c Release -o $publishDir -v q --nologo | Out-Null
 Pop-Location
 if ($LASTEXITCODE -ne 0) { throw "Bootstrap publish failed" }
 
-# 4) 清理中间产物
+# 4) 完成：publish/ 中只应有一个 ToolPie.exe
 Write-Host "[4/4] done."
-$exe = Join-Path $root "publish-single/ToolPie.exe"
+$exe = Join-Path $publishDir "ToolPie.exe"
 Write-Host "single exe: $exe  ($([math]::Round((Get-Item $exe).Length/1MB,1)) MB)"
+Write-Host "files in publish/: $((Get-ChildItem $publishDir -Recurse -File).Count)"
