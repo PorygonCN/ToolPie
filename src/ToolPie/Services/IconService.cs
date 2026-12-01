@@ -42,7 +42,7 @@ public static class IconService
                      || (iconSource != full && ExtractJumbo(full, file));
             if (ok)
             {
-                Log.Write($"icon cached: '{full}' -> {Path.GetFileName(file)}");
+                Log.Info($"icon cached: '{full}' -> {Path.GetFileName(file)}");
                 return file;
             }
 

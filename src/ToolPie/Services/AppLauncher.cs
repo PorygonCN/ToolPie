@@ -24,7 +24,7 @@ public static class AppLauncher
             var proc = Process.Start(psi);
             if (proc == null) return false;
 
-            Log.Write($"launched app={app.Id} path='{app.Path}' pid={proc.Id}");
+            Log.Info($"launched app={app.Id} path='{app.Path}' pid={proc.Id}");
 
             if (behavior.FocusTargetAfterLaunch)
                 _ = Task.Run(() => FocusTarget(proc, behavior.FocusWaitMs));
@@ -53,7 +53,7 @@ public static class AppLauncher
                 if (h != IntPtr.Zero)
                 {
                     SetForegroundWindow(h);
-                    Log.Write("focus moved to launched app window");
+                    Log.Info("focus moved to launched app window");
                     return;
                 }
 

@@ -55,8 +55,7 @@ public partial class App : Application
             var hk = new HotkeyService(w.Handle);
             var ok = hk.Register(cfg.Hotkey.Primary, cfg.Hotkey.Backup);
             _hotkeys = hk;
-            Log.Write($"register hotkey primary={cfg.Hotkey.Primary} backup={cfg.Hotkey.Backup} ok={ok} err={hk.LastError}");
-            _hotkeys = hk;
+            Log.Info($"register hotkey primary={cfg.Hotkey.Primary} backup={cfg.Hotkey.Backup} ok={ok} err={hk.LastError}");
 
             var tray = new TrayIcon(w);
             tray.LeftClick += () => Ui(() => OnTrayLeftClick());
@@ -66,33 +65,33 @@ public partial class App : Application
 
         _msgWindow.HotKeyPressed += id => Ui(() =>
         {
-            Log.Write($"WM_HOTKEY id={id}");
+            Log.Info($"WM_HOTKEY id={id}");
             if (_overlay == null) return;
             if (_config!.Window.Behavior.ToggleOnHotkey) _overlay.Toggle();
             else _overlay.Show();
         });
-        _msgWindow.TrayMouseEvent += msg => Log.Write($"tray mouse msg=0x{msg:X}");
+        _msgWindow.TrayMouseEvent += msg => Log.Info($"tray mouse msg=0x{msg:X}");
         // 单例：第二个实例启动时，这里被通知唤出面板
         _msgWindow.ShowRequested += () => Ui(() =>
         {
-            Log.Write("activate requested from second instance");
+            Log.Info("activate requested from second instance");
             _overlay?.Show();
         });
         _msgWindow.HotkeyReloadRequested += () =>
         {
             // 必须在消息线程内调用 RegisterHotKey
             var ok = _hotkeys?.Register(_config!.Window.Hotkey.Primary, _config!.Window.Hotkey.Backup) ?? false;
-            Log.Write($"hotkey re-registered on message thread to '{_config!.Window.Hotkey.Primary}' ok={ok}");
+            Log.Info($"hotkey re-registered on message thread to '{_config!.Window.Hotkey.Primary}' ok={ok}");
         };
 
         _overlay = new OverlayWindow(_config.Window, _config.Apps, _config.Canvas);
-        Log.Write("overlay window created");
+        Log.Info("overlay window created");
 
         if (_config.Window.Config.HotReload)
         {
             _watcher = new ConfigWatcher(ConfigService.ConfigDir, _config.Window.Config.HotReloadDebounceMs);
             _watcher.Changed += file => Ui(() => OnConfigFileChanged(file));
-            Log.Write("config watcher started: " + ConfigService.ConfigDir);
+            Log.Info("config watcher started: " + ConfigService.ConfigDir);
         }
 
         RunSelfTestIfRequested();
@@ -112,18 +111,18 @@ public partial class App : Application
             await Task.Delay(1500);
             _msgWindow?.SimulateHotkey();              // 第一次：应显示
             await Task.Delay(1500);
-            Log.Write($"selftest hotkey: after show visible={_overlay?.IsOverlayVisible}");
+            Log.Info($"selftest hotkey: after show visible={_overlay?.IsOverlayVisible}");
 
             await Task.Delay(2500);                    // 留给测试窗口做尺寸/样式测量
             _msgWindow?.SimulateHotkey();              // 第二次：应隐藏（toggle）
             await Task.Delay(1500);
-            Log.Write($"selftest hotkey: after toggle visible={_overlay?.IsOverlayVisible}");
+            Log.Info($"selftest hotkey: after toggle visible={_overlay?.IsOverlayVisible}");
         });
     }
 
     private void OnConfigFileChanged(string file)
     {
-        Log.Write("config file changed: " + Path.GetFileName(file));
+        Log.Info("config file changed: " + Path.GetFileName(file));
         try
         {
             var next = ConfigService.Load();
@@ -152,7 +151,7 @@ public partial class App : Application
         }
 
         _settings = new SettingsWindow(_config!);
-        _settings.ConfigSaved += () => Log.Write("settings saved from UI");
+        _settings.ConfigSaved += () => Log.Info("settings saved from UI");
         // 取消设置：内存已回滚到盘上值，让 overlay 也同步这份回滚
         _settings.ConfigDismissed += () => _overlay?.Reload(
             _config!.Window, _config.Apps, _config.Canvas);
@@ -197,7 +196,7 @@ public partial class App : Application
                 OpenSettings();
                 break;
             case TrayIcon.MenuExit:
-                Log.Write("exit from tray menu");
+                Log.Info("exit from tray menu");
                 _tray?.Dispose();
                 _msgWindow?.Stop();
                 Environment.Exit(0);

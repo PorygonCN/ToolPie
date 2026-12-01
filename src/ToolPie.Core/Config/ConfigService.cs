@@ -167,8 +167,8 @@ public sealed class ConfigService
     {
         Widgets =
         {
-            new WidgetInstance { Id = "w1", Type = "launcher", Col = 0, Row = 0, ColSpan = 5, RowSpan = 3, Apps = { "notepad", "calc" } },
-            new WidgetInstance { Id = "w2", Type = "launcher", Col = 5, Row = 0, ColSpan = 1, RowSpan = 1, Apps = { "calc" } },
+            new WidgetInstance { Id = "w1", Col = 0, Row = 0, ColSpan = 5, RowSpan = 3, Apps = { "notepad", "calc" } },
+            new WidgetInstance { Id = "w2", Col = 5, Row = 0, ColSpan = 1, RowSpan = 1, Apps = { "calc" } },
         },
     };
 }

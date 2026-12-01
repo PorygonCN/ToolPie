@@ -44,13 +44,13 @@ public static class Program
         {
             if (NativeMessageWindow.ActivateExisting())
             {
-                Log.Write("single-instance: activated existing instance");
+                Log.Info("single-instance: activated existing instance");
                 return;
             }
             Thread.Sleep(200);
         }
 
-        Log.Write("single-instance: existing instance not found, exiting");
+        Log.Info("single-instance: existing instance not found, exiting");
         Environment.Exit(0);
     }
 
@@ -68,9 +68,9 @@ public static class Program
             return;
         }
 
-        Log.Write($"selftest launch: {target.Id} -> {target.Path}");
+        Log.Info($"selftest launch: {target.Id} -> {target.Path}");
         var ok = AppLauncher.Launch(target, cfg.Window.Behavior);
-        Log.Write("selftest launch result: " + ok);
+        Log.Info("selftest launch result: " + ok);
 
         Thread.Sleep(Math.Min(cfg.Window.Behavior.FocusWaitMs, 2000));
         Console.WriteLine("selftest done ok=" + ok);

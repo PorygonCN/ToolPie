@@ -12,7 +12,7 @@ if (-not $NoBuild) {
     if ($LASTEXITCODE -ne 0) { throw "ToolPie publish failed" }
 }
 
-# 2) 压缩 payload（排除 pdb；保留隐藏符号链接指向的实体 DLL 已物理在 lib/）
+# 2) 压缩 payload（框架依赖的 ToolPie 全部文件，作为启动器的内嵌资源）
 Write-Host "[2/4] zip payload..."
 $payloadDir = Join-Path $root "build/payload"
 $zip = Join-Path $root "src/Bootstrap/payload.zip"

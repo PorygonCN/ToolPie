@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
@@ -73,13 +74,13 @@ public sealed partial class SettingsWindow : Window
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Padding = new Thickness(0, 0, 14, 0), // 右侧空出滚动条专属位置
         };
-        // 左侧导航底部固定一行版本号（x.y.z-githash），一眼确认 build
+        // 左侧导航底部固定一行版本号，来自程序集版本（构建时确定，无外部文件依赖）
         var navColumn = new Grid();
         navColumn.RowDefinitions.Add(new RowDefinition());
         navColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var versionText = new TextBlock
         {
-            Text = $"v{BuildInfo.Version}-{BuildInfo.Commit}",
+            Text = $"v{typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.0.0"}",
             FontSize = 10,
             Opacity = 0.5,
             Margin = new Thickness(8, 8, 0, 2),

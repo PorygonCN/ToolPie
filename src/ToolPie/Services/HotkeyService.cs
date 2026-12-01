@@ -11,8 +11,6 @@ public sealed class HotkeyService
     private const int IdPrimary = 1;
     private const int IdBackup = 2;
 
-    public event Action<int>? Pressed;
-
     public HotkeyService(IntPtr hwnd) => _hwnd = hwnd;
 
     public string? LastError { get; private set; }

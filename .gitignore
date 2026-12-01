@@ -1,15 +1,13 @@
+# 构建产物
 bin/
 obj/
-*.user
-.vs/
-artifacts/
-publish/
-publish-fd/
-publish-mix/
-publish-single/
-publish-one*/
-publish-single*/
-publish-resolve/
 build/
+publish/
+artifacts/
+
+# 打包中间产物
 src/Bootstrap/payload.zip
-src/ToolPie/BuildInfo.cs
+
+# IDE / 本地
+.vs/
+*.user

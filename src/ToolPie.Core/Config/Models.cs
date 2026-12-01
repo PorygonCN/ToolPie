@@ -50,7 +50,6 @@ public sealed class OverlayConfig
     /// <summary>晕影强度：在最边缘额外叠加的底色浓度。</summary>
     public double VignetteStrength { get; set; } = 0.35;
 
-    public int CornerRadius { get; set; } = 8;
     public bool ShowGridLines { get; set; }
     public int AnimationMs { get; set; } = 200;
 }
@@ -157,7 +156,6 @@ public sealed class ConfigSection
 {
     public bool HotReload { get; set; } = true;
     public int HotReloadDebounceMs { get; set; } = 300;
-    public bool KeepBackup { get; set; } = true;
 }
 
 /// <summary>三合一配置根：窗口/样式/行为 + 应用库 + 画布布局，全部落在单个 toolpie.json。</summary>
@@ -176,7 +174,6 @@ public sealed class WindowConfig
     public WidgetStyleConfig Widget { get; set; } = new();
     public BehaviorConfig Behavior { get; set; } = new();
     public ConfigSection Config { get; set; } = new();
-    public bool StartWithWindows { get; set; } = true;
 
     /// <summary>overlay 呈现方式：fullscreen = 全屏覆盖；borderless = 无边框浮窗；windowed = 带标题栏常规窗口。</summary>
     public string WindowMode { get; set; } = "fullscreen";
@@ -209,7 +206,6 @@ public sealed class AppsConfig
 public sealed class WidgetInstance
 {
     public string Id { get; set; } = "";
-    public string Type { get; set; } = "launcher";
     public int Col { get; set; }
     public int Row { get; set; }
     public int ColSpan { get; set; } = 1;

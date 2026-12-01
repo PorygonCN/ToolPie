@@ -101,7 +101,7 @@ public sealed class CanvasHost : UserControl
             Math.Max(0, _cfg.Widget.BoxMargin));
 
         _metrics = m;
-        Log.Write($"canvas metrics: avail={ActualWidth:0.}x{ActualHeight:0.} columns={m.Columns} rows={m.Rows} cell={m.CellSize:0.} pad=({m.PadLeft:0.},{m.PadTop:0.})");
+        Log.Info($"canvas metrics: avail={ActualWidth:0.}x{ActualHeight:0.} columns={m.Columns} rows={m.Rows} cell={m.CellSize:0.} pad=({m.PadLeft:0.},{m.PadTop:0.})");
 
         _stage.Children.Clear();
         _byUi.Clear();
@@ -147,7 +147,7 @@ public sealed class CanvasHost : UserControl
             widget.Height = Math.Max(1, m.Height(w.RowSpan));
             _stage.Children.Add(widget);
 
-            Log.Write($"placed widget '{w.Id}' {w.ColSpan}x{w.RowSpan} at ({m.Left(w.Col):0.},{m.Top(w.Row):0.}) size={widget.Width:0.}x{widget.Height:0.} apps={apps.Count}");
+            Log.Info($"placed widget '{w.Id}' {w.ColSpan}x{w.RowSpan} at ({m.Left(w.Col):0.},{m.Top(w.Row):0.}) size={widget.Width:0.}x{widget.Height:0.} apps={apps.Count}");
         }
 
         // 重建后恢复平移锁定状态（Ctrl 拖动期间不响应程序框交互）
@@ -445,7 +445,7 @@ public sealed class CanvasHost : UserControl
             };
             _apps.Apps.Add(app);
             w.Apps.Add(app.Id);
-            Log.Write($"dropped app added: {app.Name} ({app.Path})");
+            Log.Info($"dropped app added: {app.Name} ({app.Path})");
             return true;
         }
         catch (Exception ex)

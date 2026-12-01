@@ -474,14 +474,7 @@ public sealed class LauncherWidget : UserControl
     }
 
     private static T? FindParent<T>(DependencyObject? d) where T : DependencyObject
-    {
-        while (d != null)
-        {
-            if (d is T t) return t;
-            d = VisualTreeHelper.GetParent(d);
-        }
-        return null;
-    }
+        => VisualTree.FindParent<T>(d);
 
     /// <summary>缩放过渡；关闭动画时直接跳到目标值。</summary>
     private void AnimateScale(FrameworkElement el, double to)

@@ -67,10 +67,6 @@ public static class Log
     public static void Info(string message) => Append("INFO", message);
     public static void Warn(string message) => Append("WARN", message);
     public static void Error(string message) => Append("ERROR", message);
-    public static void Debug(string message) => Append("DEBUG", message);
-
-    /// <summary>兼容旧调用：无级别视为 INFO。</summary>
-    public static void Write(string message) => Info(message);
 
     /// <summary>新会话分隔线，在 Program 启动时调用一次。</summary>
     public static void SessionStart(string title)

@@ -77,7 +77,7 @@ public sealed partial class OverlayWindow : Window
         Root.Children.Add(_canvas);
         EnsureBackdrop();
         if (_appWindow.IsVisible) ApplyFrame();
-        Log.Write("overlay reloaded from config");
+        Log.Info("overlay reloaded from config");
     }
 
     /// <summary>把配置里的主题（dark/light/system）落到窗口的 XAML 主题。</summary>
@@ -105,7 +105,7 @@ public sealed partial class OverlayWindow : Window
         ExtendsContentIntoTitleBar = _config.WindowMode != "windowed";
         _appWindow.SetPresenter(_presenter);
         _rectApplied = false;   // 呈现器切换后位置尺寸需重新推
-        Log.Write($"window mode={_config.WindowMode}");
+        Log.Info($"window mode={_config.WindowMode}");
     }
 
     private static OverlappedPresenter CreatePresenter(bool resizable, bool bordered)
@@ -123,7 +123,7 @@ public sealed partial class OverlayWindow : Window
     {
         ConfigWatcher.SuppressNext = true;
         ConfigService.SaveAll(_config, _apps, _canvasFile);
-        Log.Write("overlay layout persisted");
+        Log.Info("overlay layout persisted");
     }
 
     /// <summary>按配置挂/摘毛玻璃；只在开关状态变化时动作，避免重复创建合成资源。</summary>
@@ -134,12 +134,12 @@ public sealed partial class OverlayWindow : Window
 
         SystemBackdrop = want ? new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop() : null;
         _backdropApplied = want;
-        Log.Write($"backdrop applied={want}");
+        Log.Info($"backdrop applied={want}");
     }
 
     public void Show()
     {
-        Log.Write($"Show() called, IsVisible={_appWindow.IsVisible}");
+        Log.Info($"Show() called, IsVisible={_appWindow.IsVisible}");
         try
         {
             _prevFocus = GetForegroundWindow();
@@ -158,7 +158,7 @@ public sealed partial class OverlayWindow : Window
             // 确有全屏应用抢前台时再由配置打开（有界次数 + 仅在真的被顶掉时补）。
             if (_config.Behavior.ResistFullscreenApps)
                 ReapplyFrame(times: 3, delayMs: 300);
-            Log.Write($"Show() done, IsVisible={_appWindow.IsVisible} hwnd=0x{_hwnd:X}");
+            Log.Info($"Show() done, IsVisible={_appWindow.IsVisible} hwnd=0x{_hwnd:X}");
         }
         catch (Exception ex)
         {
@@ -187,7 +187,7 @@ public sealed partial class OverlayWindow : Window
             if (GetForegroundWindow() == _hwnd) return;
 
             var ok = ForceForeground(_hwnd);
-            Log.Write($"ensure foreground attempt {i + 1}: ok={ok} fg=0x{GetForegroundWindow():X} hwnd=0x{_hwnd:X}");
+            Log.Info($"ensure foreground attempt {i + 1}: ok={ok} fg=0x{GetForegroundWindow():X} hwnd=0x{_hwnd:X}");
         }
     }
 
@@ -376,12 +376,5 @@ public sealed partial class OverlayWindow : Window
     }
 
     private static T? FindParent<T>(DependencyObject? d) where T : DependencyObject
-    {
-        while (d != null)
-        {
-            if (d is T t) return t;
-            d = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(d);
-        }
-        return null;
-    }
+        => VisualTree.FindParent<T>(d);
 }
