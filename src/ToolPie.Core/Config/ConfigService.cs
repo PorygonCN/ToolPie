@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -33,6 +34,9 @@ public sealed class ConfigService
 
     private ToolPieConfig _root = new();
 
+    /// <summary>配置根对象（供校验器 / 需要整体传递的场景使用）。</summary>
+    public ToolPieConfig Root => _root;
+
     public WindowConfig Window => _root.Window;
     public AppsConfig Apps => _root.Apps;
     public CanvasFile Canvas => _root.Canvas;
@@ -54,6 +58,10 @@ public sealed class ConfigService
         return svc;
     }
 
+    /// <summary>纯反序列化（不写盘、不备份），供 ConfigValidator 与热加载预校验复用。</summary>
+    public static ToolPieConfig? Deserialize(string json)
+        => JsonSerializer.Deserialize<ToolPieConfig>(json, Read);
+
     private static ToolPieConfig? LoadRoot(string file)
     {
         try
@@ -66,7 +74,7 @@ public sealed class ConfigService
                 WriteAtomic(file, restored, Header);
                 return restored;
             }
-            return JsonSerializer.Deserialize<ToolPieConfig>(json, Read);
+            return Deserialize(json);
         }
         catch (JsonException ex)
         {
@@ -79,6 +87,40 @@ public sealed class ConfigService
 
             System.Diagnostics.Debug.WriteLine($"配置解析失败 {file}: {ex.Message}");
             return null;
+        }
+    }
+
+    /// <summary>
+    /// 热加载专用：读取并完整校验配置，成功返回配置，失败返回错误列表。
+    /// 与 Load() 的区别——失败时绝不写盘、不回退默认值、不动坏文件，由调用方保留当前有效配置。
+    /// </summary>
+    public static bool TryLoadForReload(out ConfigService? service, out List<string> errors)
+    {
+        service = null;
+        errors = new List<string>();
+        try
+        {
+            if (!File.Exists(ConfigFile))
+            {
+                errors.Add("配置文件不存在");
+                return false;
+            }
+            var json = File.ReadAllText(ConfigFile);
+            errors = ConfigValidator.ValidateJson(json);
+            if (errors.Count > 0) return false;
+            var root = Deserialize(json);
+            if (root == null)
+            {
+                errors.Add("配置反序列化失败");
+                return false;
+            }
+            service = new ConfigService { _root = root };
+            return true;
+        }
+        catch (Exception ex)
+        {
+            errors.Add($"读取配置失败：{ex.Message}");
+            return false;
         }
     }
 

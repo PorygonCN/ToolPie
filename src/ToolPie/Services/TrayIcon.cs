@@ -60,6 +60,24 @@ public sealed class TrayIcon : IDisposable
         _added = true;
     }
 
+    /// <summary>托盘气泡提示（配置错误等场景）。标题/内容由 Shell 截断到固定缓冲区。</summary>
+    public void ShowBalloon(string title, string message)
+    {
+        if (!_added) return;
+        var data = new NOTIFYICONDATA
+        {
+            cbSize = Marshal.SizeOf<NOTIFYICONDATA>(),
+            hWnd = _msgWindow.Handle,
+            uID = 1,
+            uFlags = NIF_INFO,
+            szInfoTitle = title,
+            szInfo = message,
+            dwInfoFlags = NIIF_ERROR,
+            uTimeoutOrVersion = 5000,
+        };
+        Shell_NotifyIcon(NIM_MODIFY, ref data);
+    }
+
     private void OnTrayMouse(uint mouseMsg)
     {
         if (mouseMsg == WM_LBUTTONUP)

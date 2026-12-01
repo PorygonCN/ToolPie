@@ -394,26 +394,21 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
-    /// <summary>右下角「保存」：设置页控件 + 应用库 + 画布布局全部写入单个 toolpie.json。</summary>
+    /// <summary>右下角「保存」：先完整校验，零错误才落盘（与 Windows Terminal 行为一致）。</summary>
     private void SaveAll()
     {
         try
         {
-            SaveWindowConfig();                                                     // 收集设置页控件 → 内存
-            ConfigService.SaveAll(_cfg.Window, _cfg.Apps, _cfg.Canvas);             // 三合一落盘
-            var issues = LayoutValidator.Validate(_cfg.Canvas.Widgets, _cfg.Window.Widget, _cfg.Apps);
-            if (issues.Count == 0)
+            SaveWindowConfig();                                  // 收集设置页控件 → 内存
+            var issues = ConfigValidator.Validate(_cfg.Root);     // 保存前校验：热键/范围/布局/引用
+            if (issues.Count > 0)
             {
-                SetStatus("已全部保存到 toolpie.json（正在显示的面板即时刷新）");
-            }
-            else
-            {
-                Log.Warn("layout check: " + string.Join("；", issues));
-                SetStatus($"已保存，但有 {issues.Count} 处布局异常（详见弹窗）");
+                SetStatus($"配置有 {issues.Count} 处错误，未保存（修正后再试）");
+                Log.Warn("save rejected, config has issues: " + string.Join("；", issues));
                 _ = new ContentDialog
                 {
                     XamlRoot = Content.XamlRoot,
-                    Title = $"布局有 {issues.Count} 处异常",
+                    Title = $"配置有 {issues.Count} 处错误 · 未保存",
                     Content = new ScrollViewer
                     {
                         MaxHeight = 320,
@@ -423,9 +418,13 @@ public sealed partial class SettingsWindow : Window
                             TextWrapping = TextWrapping.Wrap,
                         },
                     },
-                    CloseButtonText = "知道了",
+                    CloseButtonText = "返回修改",
                 }.ShowAsync();
+                return;
             }
+
+            ConfigService.SaveAll(_cfg.Window, _cfg.Apps, _cfg.Canvas);   // 校验通过才真正写盘
+            SetStatus("已保存到 toolpie.json（正在显示的面板即时刷新）");
             ConfigSaved?.Invoke();
         }
         catch (Exception ex)

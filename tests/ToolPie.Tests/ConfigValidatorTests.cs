@@ -1,0 +1,103 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using ToolPie.Config;
+using Xunit;
+
+namespace ToolPie.Tests;
+
+public class ConfigValidatorTests
+{
+    private static ToolPieConfig ValidConfig() => new()
+    {
+        Window = new WindowConfig(),
+        Apps = new AppsConfig
+        {
+            Apps = { new AppEntry { Id = "notepad", Name = "记事本", Path = "notepad.exe" } },
+        },
+        Canvas = new CanvasFile
+        {
+            Widgets = { new WidgetInstance { Id = "w1", ColSpan = 3, RowSpan = 2, Apps = { "notepad" } } },
+        },
+    };
+
+    [Fact]
+    public void ValidConfig_NoErrors()
+    {
+        var errors = ConfigValidator.Validate(ValidConfig());
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void InvalidJson_ReportsSyntaxError()
+    {
+        var errors = ConfigValidator.ValidateJson("{ this is [ not valid json }");
+        Assert.Contains(errors, e => e.Contains("JSON 语法错误"));
+    }
+
+    [Fact]
+    public void InvalidHotkey_Rejected()
+    {
+        var cfg = ValidConfig();
+        cfg.Window.Hotkey.Primary = "NotAKey";
+        var errors = ConfigValidator.Validate(cfg);
+        Assert.Contains(errors, e => e.Contains("热键格式无效"));
+    }
+
+    [Fact]
+    public void InvalidBackupHotkey_Rejected()
+    {
+        var cfg = ValidConfig();
+        cfg.Window.Hotkey.Backup = "Ctrl+NoSuchKey";
+        var errors = ConfigValidator.Validate(cfg);
+        Assert.Contains(errors, e => e.Contains("备用热键格式无效"));
+    }
+
+    [Fact]
+    public void OutOfRangeColumns_Rejected()
+    {
+        var cfg = ValidConfig();
+        cfg.Window.Canvas.Columns = 999;
+        var errors = ConfigValidator.Validate(cfg);
+        Assert.Contains(errors, e => e.Contains("canvas.columns"));
+    }
+
+    [Fact]
+    public void WidgetOverCapacity_Rejected()
+    {
+        var cfg = ValidConfig();
+        cfg.Canvas.Widgets[0].Apps.Add("another");
+        cfg.Apps.Apps.Add(new AppEntry { Id = "another", Name = "另一个", Path = "calc.exe" });
+        // 3×2 格、每格 1×1 → 容量 6，挂 2 个应用仍正常；把 span 缩小到 2×1 容量 2，挂 3 个即超限
+        cfg.Canvas.Widgets[0].ColSpan = 2;
+        cfg.Canvas.Widgets[0].RowSpan = 1;
+        cfg.Canvas.Widgets[0].Apps.Add("third");
+        cfg.Apps.Apps.Add(new AppEntry { Id = "third", Name = "第三个", Path = "cmd.exe" });
+        var errors = ConfigValidator.Validate(cfg);
+        Assert.Contains(errors, e => e.Contains("放得下"));
+    }
+
+    [Fact]
+    public void UnknownAppReference_Rejected()
+    {
+        var cfg = ValidConfig();
+        cfg.Canvas.Widgets[0].Apps.Add("nonexistent-app");
+        var errors = ConfigValidator.Validate(cfg);
+        Assert.Contains(errors, e => e.Contains("不存在的应用"));
+    }
+
+    [Fact]
+    public void ValidateJson_WithCommentsAndTrailingComma_Accepted()
+    {
+        const string json = """
+            // test comment
+            {
+              "window": { "hotkey": { "primary": "Win+Alt+Space", }, },
+              "apps": { "apps": [ { "id": "notepad", "name": "记事本", "path": "notepad.exe", }, ], },
+              "canvas": { "widgets": [ { "id": "w1", "colSpan": 3, "rowSpan": 2, "apps": [ "notepad", ], }, ], },
+            }
+            """;
+        var errors = ConfigValidator.ValidateJson(json);
+        Assert.Empty(errors);
+    }
+}

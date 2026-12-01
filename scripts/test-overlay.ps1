@@ -56,17 +56,11 @@ Check 'canvas metrics computed' ($log0 -match 'canvas metrics') 'see app log'
 Check 'widgets placed' ($log0 -match "placed widget 'w1'") 'widget rendered from config'
 Check 'overlay created' ($log0 -match 'overlay window created') 'see app log'
 
-# 热加载：写入带 JSONC 注释的配置，改变 widget 占格
-$jsonc = @'
-// JSONC hot-reload test
-{
-  "canvas": {
-    "widgets": [
-      { "id": "w1", "col": 0, "row": 0, "colSpan": 4, "rowSpan": 3, "apps": [ "notepad" ] }
-    ]
-  }
-}
-'@
+# 热加载：写入带 JSONC 注释的完整配置，改变 widget 占格
+$jsoncObj = $testJson | ConvertFrom-Json
+$jsoncObj.canvas.widgets[0].colSpan = 4
+$jsoncObj.canvas.widgets[0].rowSpan = 3
+$jsonc = "// JSONC hot-reload test`n" + ($jsoncObj | ConvertTo-Json -Depth 10)
 [IO.File]::WriteAllText($cfgFile, $jsonc, [Text.UTF8Encoding]::new($false))
 Start-Sleep -Seconds 2
 $log1 = Get-Log
@@ -74,11 +68,25 @@ Check 'config change detected' ($log1 -match 'config file changed') 'FileSystemW
 Check 'overlay hot reloaded' ($log1 -match 'reloaded from config') 'overlay rebuilt'
 Check 'JSONC comment ignored' ($log1 -match "placed widget 'w1' 4x3") 'span read from commented json'
 
-# 写坏保护：非法 JSON 不应崩溃
-[IO.File]::WriteAllText($cfgFile, '{ this is [ not valid json }', [Text.UTF8Encoding]::new($false))
+# 写坏保护：非法 JSON 不应崩溃，且拒绝热更新（保留当前有效配置，不回退默认值）
+$badJson = '{ this is [ not valid json }'
+[IO.File]::WriteAllText($cfgFile, $badJson, [Text.UTF8Encoding]::new($false))
 Start-Sleep -Seconds 2
 $p.Refresh()
 Check 'survives broken config' (-not $p.HasExited) 'process still alive'
+$logBad = Get-Log
+Check 'broken config rejected' ($logBad -match 'config reload rejected') 'hot reload refused bad config'
+Check 'bad file untouched by app' ((Get-Content $cfgFile -Raw) -eq $badJson) 'app did not overwrite/rewrite bad file'
+Check 'no default fallback applied' ($logBad -notmatch 'reloaded from config.*after reject') 'previous config kept'
+
+# 语义错误：JSON 合法但热键无效，同样拒绝
+$semanticObj = $testJson | ConvertFrom-Json
+$semanticObj.window.hotkey.primary = 'NotAKey'
+$semanticBad = $semanticObj | ConvertTo-Json -Depth 10
+[IO.File]::WriteAllText($cfgFile, $semanticBad, [Text.UTF8Encoding]::new($false))
+Start-Sleep -Seconds 2
+$logSem = Get-Log
+Check 'semantic error rejected' (($logSem -match 'config reload rejected') -and ($logSem -match 'NotAKey')) 'invalid hotkey refused'
 
 # 恢复配置
 [IO.File]::WriteAllText($cfgFile, $testJson, [Text.UTF8Encoding]::new($false))

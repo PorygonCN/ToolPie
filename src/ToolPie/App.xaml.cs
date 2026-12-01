@@ -123,10 +123,18 @@ public partial class App : Application
     private void OnConfigFileChanged(string file)
     {
         Log.Info("config file changed: " + Path.GetFileName(file));
+
+        // 热加载前完整校验：有错则保留当前有效配置，绝不应用坏配置（与 Windows Terminal 一致）
+        if (!ConfigService.TryLoadForReload(out var next, out var errors) || next == null)
+        {
+            var detail = string.Join("；", errors);
+            Log.Warn("config reload rejected (keeping previous): " + detail);
+            _tray?.ShowBalloon("配置未生效", "toolpie.json 有错误，已保留原配置：" + detail);
+            return;
+        }
+
         try
         {
-            var next = ConfigService.Load();
-
             if (!string.Equals(next.Window.Hotkey.Primary, _config!.Window.Hotkey.Primary, StringComparison.OrdinalIgnoreCase))
             {
                 _hotkeyPrimary = next.Window.Hotkey.Primary;
@@ -135,6 +143,7 @@ public partial class App : Application
 
             _config = next;
             _overlay?.Reload(next.Window, next.Apps, next.Canvas);
+            Log.Info("config reloaded from validated file");
         }
         catch (Exception ex)
         {
