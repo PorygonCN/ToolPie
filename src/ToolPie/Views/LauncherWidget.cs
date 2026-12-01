@@ -81,9 +81,8 @@ public sealed class LauncherWidget : UserControl
         _apps = apps;
         _onCellClick = onCellClick;
 
-        // 单个组件的大小以「格子数」表达：占 N 格 → 框内行列数相应变少，每个组件随之变大
-        _spanX = Math.Max(1, (int)Math.Round(_s.CellSpanX));
-        _spanY = Math.Max(1, (int)Math.Round(_s.CellSpanY));
+        // 单个组件的大小以「格子数」表达：优先用本程序组的 IconSpan，否则跟随全局配置
+        (_spanX, _spanY) = _s.IconSpanFor(widget);
         var cols = Math.Max(1, widget.ColSpan / _spanX);
         var rows = Math.Max(1, widget.RowSpan / _spanY);
 

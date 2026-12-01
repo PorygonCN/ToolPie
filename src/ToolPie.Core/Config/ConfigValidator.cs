@@ -73,6 +73,9 @@ public static class ConfigValidator
             if (ws.HeaderHeight < 10 || ws.HeaderHeight > 200) errors.Add($"widget.headerHeight 超出范围（10-200）：{ws.HeaderHeight}");
             if (ws.HeaderFontSize < 8 || ws.HeaderFontSize > 40) errors.Add($"widget.headerFontSize 超出范围（8-40）：{ws.HeaderFontSize}");
         }
+        foreach (var w in canvas!.Widgets ?? new List<WidgetInstance>())
+            if (w.IconSpan < 0 || w.IconSpan > 3)
+                errors.Add($"程序组「{w.Id}」的 iconSpan 超出范围（0-3）：{w.IconSpan}");
 
         // 布局（容量、占格）
         errors.AddRange(LayoutValidator.Validate(canvas!.Widgets ?? new List<WidgetInstance>(), window.Widget, apps!));

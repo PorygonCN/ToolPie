@@ -63,6 +63,29 @@ public class ConfigValidatorTests
     }
 
     [Fact]
+    public void IconSpanOverridesGlobalSpan()
+    {
+        var cfg = ValidConfig();
+        var widget = cfg.Canvas.Widgets[0];  // 3×2 格
+        var style = cfg.Window.Widget;       // 全局 span=1×1 → 容量 6
+
+        Assert.Equal(6, ToolPie.Core.Layout.LayoutValidator.Capacity(widget, style));
+
+        widget.IconSpan = 2;                 // 中图标 2×2 → 容量 1×1 = 1
+        Assert.Equal(1, ToolPie.Core.Layout.LayoutValidator.Capacity(widget, style));
+        Assert.Equal((2, 2), style.IconSpanFor(widget));
+    }
+
+    [Fact]
+    public void OutOfRangeIconSpan_Rejected()
+    {
+        var cfg = ValidConfig();
+        cfg.Canvas.Widgets[0].IconSpan = 9;
+        var errors = ConfigValidator.Validate(cfg);
+        Assert.Contains(errors, e => e.Contains("iconSpan"));
+    }
+
+    [Fact]
     public void WidgetOverCapacity_Rejected()
     {
         var cfg = ValidConfig();

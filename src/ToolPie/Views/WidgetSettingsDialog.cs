@@ -14,6 +14,16 @@ public sealed class WidgetSettingsDialog : ContentDialog
     private readonly AppsConfig _apps;
     private readonly TextBox _title = new();
     private readonly ListView _list = new();
+    private readonly ComboBox _iconSize = new();
+
+    /// <summary>图标尺寸预设：显示文本 → IconSpan 值（0=跟随全局）。</summary>
+    private static readonly (string Label, int Span)[] IconSizes =
+    {
+        ("跟随全局", 0),
+        ("小（1 格）", 1),
+        ("中（2 格）", 2),
+        ("大（3 格）", 3),
+    };
 
     public event Action? Saved;
 
@@ -55,9 +65,21 @@ public sealed class WidgetSettingsDialog : ContentDialog
             addCombo.SelectedItem = null;
         };
 
+        // 图标尺寸预设
+        foreach (var (label, span) in IconSizes)
+        {
+            var item = new ComboBoxItem { Content = label, Tag = span };
+            _iconSize.Items.Add(item);
+            if (span == widget.IconSpan) _iconSize.SelectedItem = item;
+        }
+        if (_iconSize.SelectedItem == null) _iconSize.SelectedIndex = 0;
+        _iconSize.Width = 360;
+
         var panel = new StackPanel { Spacing = 10 };
         panel.Children.Add(new TextBlock { Text = "标题" });
         panel.Children.Add(_title);
+        panel.Children.Add(new TextBlock { Text = "图标尺寸" });
+        panel.Children.Add(_iconSize);
         panel.Children.Add(new TextBlock { Text = "程序列表" });
         panel.Children.Add(_list);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -69,6 +91,7 @@ public sealed class WidgetSettingsDialog : ContentDialog
         PrimaryButtonClick += (_, _) =>
         {
             _widget.Title = _title.Text.Trim();
+            _widget.IconSpan = (_iconSize.SelectedItem as ComboBoxItem)?.Tag is int span ? span : 0;
             Saved?.Invoke();
         };
     }

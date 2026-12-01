@@ -14,8 +14,7 @@ public static class LayoutValidator
     /// <summary>一个程序框按当前组件格规格最多能放下多少个应用（超出的不会显示）。</summary>
     public static int Capacity(WidgetInstance w, WidgetStyleConfig style)
     {
-        var spanX = Math.Max(1, (int)Math.Round(style.CellSpanX));
-        var spanY = Math.Max(1, (int)Math.Round(style.CellSpanY));
+        var (spanX, spanY) = style.IconSpanFor(w);
         var cols = Math.Max(1, w.ColSpan / spanX);
         var rows = Math.Max(1, w.RowSpan / spanY);
         return cols * rows;
@@ -26,12 +25,11 @@ public static class LayoutValidator
         WidgetStyleConfig style,
         AppsConfig? apps = null)
     {
-        var spanX = Math.Max(1, (int)Math.Round(style.CellSpanX));
-        var spanY = Math.Max(1, (int)Math.Round(style.CellSpanY));
         var issues = new List<string>();
 
         foreach (var w in widgets)
         {
+            var (spanX, spanY) = style.IconSpanFor(w);
             if (w.ColSpan < spanX || w.RowSpan < spanY)
             {
                 issues.Add($"程序框「{w.Id}」只有 {w.ColSpan}×{w.RowSpan} 格，放不下一个 {spanX}×{spanY} 格的应用格子");

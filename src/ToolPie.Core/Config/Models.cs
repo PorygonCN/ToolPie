@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace ToolPie.Config;
@@ -126,6 +127,14 @@ public sealed class WidgetStyleConfig
 
     /// <summary>内部程序格圆角。</summary>
     public int CornerRadius { get; set; } = 20;
+
+    /// <summary>计算某程序组的实际图标占格数（IconSpan>0 时覆盖全局值）。</summary>
+    public (int x, int y) IconSpanFor(WidgetInstance widget)
+    {
+        var span = Math.Max(0, widget.IconSpan);
+        if (span > 0) return (span, span);
+        return (Math.Max(1, (int)Math.Round(CellSpanX)), Math.Max(1, (int)Math.Round(CellSpanY)));
+    }
 }
 
 public sealed class BehaviorConfig
@@ -217,6 +226,12 @@ public sealed class WidgetInstance
 
     /// <summary>程序组标题（显示在 header 上；留空则回退显示 Id）。</summary>
     public string Title { get; set; } = "";
+
+    /// <summary>
+    /// 组内图标尺寸（每个图标占几格）：0=跟随全局 widget.cellSpanX/Y，1=小，2=中，3=大。
+    /// 值越大单个图标越大、同框能放下的图标越少。
+    /// </summary>
+    public int IconSpan { get; set; }
 
     public int Col { get; set; }
     public int Row { get; set; }
