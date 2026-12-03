@@ -20,6 +20,40 @@ public static class LayoutValidator
         return cols * rows;
     }
 
+    /// <summary>两个程序框在网格上是否重叠（含边缘相切不算重叠）。</summary>
+    public static bool Overlaps(int col, int row, int spanX, int spanY, WidgetInstance other)
+        => col < other.Col + other.ColSpan
+           && col + spanX > other.Col
+           && row < other.Row + other.RowSpan
+           && row + spanY > other.Row;
+
+    /// <summary>
+    /// resize 收敛：左上角固定在 (col,row)，从想要的目标尺寸 (wantCols, wantRows) 收缩，
+    /// 找「面积最大且不与其他程序框重叠」的尺寸。缩小不会产生重叠，因此总是保留用户想要的更小尺寸。
+    /// 返回 null 表示连 1×1 都放不下（布局已损坏，理论上不发生）。
+    /// </summary>
+    public static (int cols, int rows)? FitResizeSpan(
+        int col, int row, int wantCols, int wantRows,
+        IReadOnlyList<WidgetInstance> others, WidgetInstance self)
+    {
+        var bestCols = -1;
+        var bestRows = -1;
+        var bestArea = -1;
+        for (var c = wantCols; c >= 1; c--)
+        {
+            for (var r = wantRows; r >= 1; r--)
+            {
+                var area = c * r;
+                if (area <= bestArea) continue;
+                if (others.Any(o => !ReferenceEquals(o, self) && Overlaps(col, row, c, r, o))) continue;
+                bestArea = area;
+                bestCols = c;
+                bestRows = r;
+            }
+        }
+        return bestCols < 0 ? null : (bestCols, bestRows);
+    }
+
     public static List<string> Validate(
         IReadOnlyList<WidgetInstance> widgets,
         WidgetStyleConfig style,

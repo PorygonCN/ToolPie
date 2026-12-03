@@ -306,10 +306,20 @@ public sealed class CanvasHost : UserControl
         if (!_byUi.TryGetValue(wig, out var w) || _metrics == null) return;
         var m = _metrics;
         var step = m.CellSize + m.CellGap;
-        var cols = Math.Clamp((int)Math.Round((wig.Width - m.CellGap) / step), 1, m.Columns - w.Col);
-        var rows = Math.Clamp((int)Math.Round((wig.Height - m.CellGap) / step), 1, m.Rows - w.Row);
+        var wantCols = Math.Clamp((int)Math.Round((wig.Width - m.CellGap) / step), 1, m.Columns - w.Col);
+        var wantRows = Math.Clamp((int)Math.Round((wig.Height - m.CellGap) / step), 1, m.Rows - w.Row);
+
+        // 放大可能压到别的程序框：收缩到不重叠的最大尺寸（缩小总是被保留）
+        var fit = LayoutValidator.FitResizeSpan(w.Col, w.Row, wantCols, wantRows, _widgets, w);
+        var cols = fit?.cols ?? w.ColSpan;
+        var rows = fit?.rows ?? w.RowSpan;
+
         w.ColSpan = cols;
         w.RowSpan = rows;
+        Canvas.SetLeft(wig, m.Left(w.Col));
+        Canvas.SetTop(wig, m.Top(w.Row));
+        wig.Width = Math.Max(1, m.Width(cols));
+        wig.Height = Math.Max(1, m.Height(rows));
         SaveLayout();
         Render();
     }
