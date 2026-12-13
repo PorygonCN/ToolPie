@@ -165,6 +165,9 @@ public sealed partial class OverlayWindow : Window
             _appWindow.Show();
             // 每次唤出都重推一次（force）：alt+tab 或点过别的窗口后，Z 序会掉下来
             ApplyFrame(force: true);
+            // 强制重绘：窗口尺寸未变时 SizeChanged 不触发，这里保证每次唤出
+            // 都重新跑一遍带重叠纠偏的布局渲染，「打开就应看到修正后的画面」
+            _canvas.Refresh();
             EnsureBackdrop();
             RaiseToTopOnce();
             Activate();

@@ -111,6 +111,10 @@ public sealed class CanvasHost : UserControl
             wig.IsHitTestVisible = !locked;
     }
 
+    /// <summary>强制重绘一次。overlay 是常驻单例窗口：Hide 再 Show 时尺寸不变、
+    /// SizeChanged 不会触发，宿主需在每次唤出时主动调用，保证画面始终是修正后的最新布局。</summary>
+    public void Refresh() => Render();
+
     public void Render()
     {
         if (ActualWidth <= 0 || ActualHeight <= 0) return;
