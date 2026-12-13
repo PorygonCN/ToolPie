@@ -15,11 +15,10 @@ using Windows.Foundation;
 namespace ToolPie.Views;
 
 /// <summary>分组组件：内部按占格数排布图标（colSpan × rowSpan 个格子）。
-/// 长按分组空白处可拖动移动；长按内部程序按钮可拖动排序。</summary>
+/// 按住分组空白处可拖动移动；按住内部程序按钮拖动可排序。</summary>
 public sealed class LauncherWidget : UserControl
 {
-    private const int LongPressMs = 400;
-    private const double DragThreshold = 10; // 手柄判定：按下移动超过它才不算长按
+    private const double DragThreshold = 10; // 进入拖拽/排序的最小位移：小于它的松手视为单击
 
     private readonly WidgetStyleConfig _s;
     private readonly string _theme;
@@ -39,14 +38,12 @@ public sealed class LauncherWidget : UserControl
     // ---- 格子画刷：构造时算一次，建所有格子共享（不再逐格 new UI 资源）----
     private readonly SolidColorBrush _cellFlat, _cellFlatBorder, _cellHover, _cellHoverBorder;
 
-    // ---- 长按拖拽状态 ----
-    private readonly DispatcherQueueTimer _pressTimer;
-    private Action? _onLongPress;
-    private bool _dragActive;   // 拖动整个分组
-    private bool _sortActive;   // 拖动框内按钮排序
-    private bool _sortMoved;    // 排序中是否真的移动过
-    private bool _suppressClick;
-    private bool _pressHandled; // 已进入拖拽/排序模式（后续事件不再食言）
+    // ---- 拖拽状态 ----
+    private Point _pressPoint;      // 按钮排序：按下位置，移动超过阈值即进入排序
+    private bool _dragActive;       // 拖动整个分组
+    private bool _sortActive;       // 拖动框内按钮排序
+    private bool _sortMoved;        // 排序中是否真的移动过
+    private bool _suppressClick;    // 已进入排序，压住单击
 
     /// <summary>拖拽移动中：参数为相对本组件左上角的坐标。</summary>
     public event Action<LauncherWidget, Point>? MoveDrag;
@@ -95,15 +92,6 @@ public sealed class LauncherWidget : UserControl
         _cellFlatBorder = lightCells ? UiColor.Brush("#9AA1AA", 0.30) : UiColor.Brush(_s.CellBorderColor, _s.CellBorderOpacity);
         _cellHover = lightCells ? UiColor.Brush("#FFFFFF", 1.00) : UiColor.Brush(_s.HoverBackground, _s.HoverBackgroundOpacity);
         _cellHoverBorder = lightCells ? UiColor.Brush("#3B82F6", 1.00) : UiColor.Brush(_s.HoverBorderColor, _s.HoverBorderOpacity);
-
-        _pressTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
-        _pressTimer.Interval = TimeSpan.FromMilliseconds(LongPressMs);
-        _pressTimer.IsRepeating = false;
-        _pressTimer.Tick += (_, _) =>
-        {
-            _pressTimer.Stop();
-            _onLongPress?.Invoke();
-        };
 
         Background = UiColor.Brush("#000000", 0);
 
@@ -274,41 +262,26 @@ public sealed class LauncherWidget : UserControl
         // 右键交给 RightTapped 弹菜单，不触发拖动
         if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed) return;
 
-        // 按在内部按钮上：交给按钮自身处理（长按排序），不判为空白
+        // 按在内部按钮上：交给按钮自身处理（按住即拖排序），不判为空白
         if (FindParent<Button>(e.OriginalSource as DependencyObject) != null) return;
 
-        // 按下即拖：不再等 400ms 长按，指针一动就实时跟手
-        _pressHandled = true;
+        // 按分组空白处：按下即拖整个框，指针一动实时跟手
         _dragActive = true;
         _root.CapturePointer(e.Pointer);
     }
 
     private void OnRootMoved(object sender, PointerRoutedEventArgs e)
     {
-        if (_dragActive)
-        {
-            var pos = e.GetCurrentPoint(this).Position;
-            MoveDrag?.Invoke(this, pos);
-            return;
-        }
-
-        if (!_pressHandled && _onLongPress != null)
-        {
-            var pos = e.GetCurrentPoint(this).Position;
-            if (Math.Abs(pos.X) + Math.Abs(pos.Y) > DragThreshold) CancelPress();
-        }
+        if (!_dragActive) return;
+        MoveDrag?.Invoke(this, e.GetCurrentPoint(this).Position);
     }
 
     private void OnRootReleased(object sender, PointerRoutedEventArgs e)
     {
-        if (_dragActive)
-        {
-            _dragActive = false;
-            _root.ReleasePointerCaptures();
-            MoveEnd?.Invoke(this);
-            return;
-        }
-        CancelPress();
+        if (!_dragActive) return;
+        _dragActive = false;
+        _root.ReleasePointerCaptures();
+        MoveEnd?.Invoke(this);
     }
 
     // ==================== 右下角拖拽调尺寸 ====================
@@ -341,20 +314,6 @@ public sealed class LauncherWidget : UserControl
         ((FrameworkElement)sender).ReleasePointerCaptures();
         ResizeEnd?.Invoke(this);
         e.Handled = true;
-    }
-
-    private void StartPress(Action onLongPress, PointerRoutedEventArgs e)
-    {
-        CancelPress();
-        _pressHandled = false;
-        _onLongPress = onLongPress;
-        _pressTimer.Start();
-    }
-
-    private void CancelPress()
-    {
-        _pressTimer.Stop();
-        _onLongPress = null;
     }
 
     // ==================== 内部按钮拖动排序 ====================
@@ -522,25 +481,30 @@ public sealed class LauncherWidget : UserControl
             AppLauncher.Launch(app, behavior, behavior.CloseAfterLaunch ? closeOverlay : null);
         };
 
-        // 长按按钮 → 拖动排序；普通单击不受影响（只有真正进入排序才压住 Click）
+        // 按住图标拖动即排序：移动超过阈值进入排序（浮动 + 捕获指针），
+        // 阈值内松手仍是普通单击（启动程序不受影响）
         button.PointerPressed += (s, e) =>
         {
-            StartPress(() =>
+            if (_sortActive || e.GetCurrentPoint(button).Properties.IsRightButtonPressed) return;
+            _pressPoint = e.GetCurrentPoint(button).Position;
+        };
+        button.PointerMoved += (s, e) =>
+        {
+            if (!_sortActive)
             {
+                // 按着图标移动超过阈值 → 进入排序（浮动 + 捕获指针，位置实时跟手）
+                var p = e.GetCurrentPoint(button).Position;
+                if (Math.Abs(p.X - _pressPoint.X) + Math.Abs(p.Y - _pressPoint.Y) < DragThreshold) return;
                 _sortActive = true;
                 _sortMoved = false;
                 _suppressClick = true;
-                _pressHandled = true;
                 button.CapturePointer(e.Pointer);
                 button.Opacity = 0.55;
                 AnimateScale(button, _s.HoverScale);   // 进入排序才浮动
                 button.Background = hover;
                 button.BorderBrush = hoverBorder;
-            }, e);
-        };
-        button.PointerMoved += (s, e) =>
-        {
-            if (!_sortActive) return;
+            }
+
             var local = e.GetCurrentPoint(_grid).Position;
             var over = HitIndex(_grid, local);
             var idx = IndexOf(button);
@@ -555,19 +519,20 @@ public sealed class LauncherWidget : UserControl
         };
         button.PointerReleased += (s, e) =>
         {
-            CancelPress();
-            if (_sortActive)
+            if (!_sortActive) return;   // 未进入排序 = 普通单击，交给 Click 启动
+            _sortActive = false;
+            _suppressClick = false;
+            button.ReleasePointerCaptures();
+            button.Opacity = 1;
+            AnimateScale(button, 1);   // 松手恢复
+            button.Background = flat;
+            button.BorderBrush = flatBorder;
+            if (_sortMoved)
             {
-                _sortActive = false;
-                _suppressClick = false;
-                button.ReleasePointerCaptures();
-                button.Opacity = 1;
-                AnimateScale(button, 1);   // 松手恢复
-                button.Background = flat;
-                button.BorderBrush = flatBorder;
-                if (_sortMoved) FinishSort(button);
-                // 长按未拖动：不拦 Click，交给系统在该按钮上补发这一次点击（避免双重启动）
+                FinishSort(button);
+                e.Handled = true;   // 真排过序：拦下本次 Click，避免顺手启动程序
             }
+            // 进入排序但没拖出格（阈值内松手）：交给系统在该按钮上补发这一次点击
         };
         button.PointerCanceled += (s, e) =>
         {
