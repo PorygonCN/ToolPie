@@ -282,13 +282,44 @@ public sealed class LauncherWidget : UserControl
 
     private void OnRootMoved(object sender, PointerRoutedEventArgs e)
     {
-        if (_dragActive)
-        {
-            MoveDrag?.Invoke(this, e.GetCurrentPoint(this).Position);
-            return;
-        }
+        // 仅处理组拖：排序的移动全部交给 OnHostMoved（挂在 overlay 根，覆盖整个 overlay，
+        // 指针滑出分组卡片后幽灵依然跟手）。组拖有捕获、事件直达 _root，不会冒泡到 host。
+        if (!_dragActive) return;
+        MoveDrag?.Invoke(this, e.GetCurrentPoint(this).Position);
+    }
 
-        // ---- 按钮排序：所有移动统一在这里收（不依赖按钮自身事件）----
+    private void OnRootReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_dragActive) return;
+        _dragActive = false;
+        _root.ReleasePointerCaptures();
+        MoveEnd?.Invoke(this);
+    }
+
+    /// <summary>组拖被系统打断（失焦/取消捕获）：整轮撤销。排序的取消由 OnHostCanceled 接管。</summary>
+    private void OnRootCanceled(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_dragActive) return;
+        _dragActive = false;
+        _root.ReleasePointerCaptures();
+        MoveEnd?.Invoke(this);
+    }
+
+    // ==================== 按钮排序（由 overlay 根 CanvasHost 统一驱动） ====================
+    // 排序的移动/释放/取消都挂在 overlay 根上：指针无论滑到分组外的哪个角落，
+    // 事件都冒泡到 CanvasHost（铺满 overlay），幽灵跟手与松手结算范围就是整个 overlay。
+
+    /// <summary>由 CanvasHost（铺满 overlay）调用：把排序的移动/释放/取消接到 overlay 根。</summary>
+    public void AttachHost(UIElement host)
+    {
+        host.PointerMoved += OnHostMoved;
+        host.PointerReleased += OnHostReleased;
+        host.PointerCanceled += OnHostCanceled;
+    }
+
+    private void OnHostMoved(object sender, PointerRoutedEventArgs e)
+    {
+        // 未进入排序：候选按钮按下后移动超阈值才激活
         if (!_sortActive)
         {
             if (_pressButton == null) return;
@@ -324,16 +355,8 @@ public sealed class LauncherWidget : UserControl
         }
     }
 
-    private void OnRootReleased(object sender, PointerRoutedEventArgs e)
+    private void OnHostReleased(object sender, PointerRoutedEventArgs e)
     {
-        if (_dragActive)
-        {
-            _dragActive = false;
-            _root.ReleasePointerCaptures();
-            MoveEnd?.Invoke(this);
-            return;
-        }
-
         if (_sortActive)
         {
             EndSort(e);
@@ -343,24 +366,20 @@ public sealed class LauncherWidget : UserControl
     }
 
     /// <summary>排序被系统打断（失焦/取消捕获）：整轮撤销，不落位。</summary>
-    private void OnRootCanceled(object sender, PointerRoutedEventArgs e)
+    private void OnHostCanceled(object sender, PointerRoutedEventArgs e)
     {
-        if (_dragActive)
+        if (!_sortActive)
         {
-            _dragActive = false;
-            _root.ReleasePointerCaptures();
-            MoveEnd?.Invoke(this);
+            _pressButton = null;
+            return;
         }
-        if (_sortActive)
-        {
-            var src = _sortSource!;
-            ClearDragLayer();
-            RestoreSource(src);
-            _sortActive = false;
-            _sortSource = null;
-            _overTarget = -1;
-            _suppressClick = false;
-        }
+        var src = _sortSource!;
+        ClearDragLayer();
+        RestoreSource(src);
+        _sortActive = false;
+        _sortSource = null;
+        _overTarget = -1;
+        _suppressClick = false;
         _pressButton = null;
         _grid.IsHitTestVisible = true;
     }

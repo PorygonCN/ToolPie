@@ -187,6 +187,10 @@ public sealed class CanvasHost : UserControl
                 () => CloseRequested?.Invoke(),
                 _editMode ? () => _widgetClicked?.Invoke(w) : null);
 
+            // 排序（图标拖放）的移动/释放/取消由 overlay 根统一驱动：把事件挂到宿主，
+            // 使幽灵跟手与松手结算覆盖整个 overlay 而非仅分组卡片范围
+            widget.AttachHost(this);
+
             // 长按拖动：实时吸附网格移动，释放后落盘
             widget.MoveDrag += OnMoveDrag;
             widget.MoveEnd += OnMoveEnd;
