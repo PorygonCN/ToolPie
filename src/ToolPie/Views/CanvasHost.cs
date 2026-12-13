@@ -78,16 +78,15 @@ public sealed class CanvasHost : UserControl
         _bgFloor = backgroundFloor ?? 0;
 
         Content = _stage;
-        // 空白处右键菜单：用 PointerPressed（右键按下即弹）而不是 RightTapped 手势——
-        // RightTapped 是「按下+同点松开」的组合手势，在拖拽/caption/窗口捕获等场景下
-        // 手势可能不被识别（实测程序框内右键正常、空白处失效，正是指针命中在无捕获层上）。
-        // 命中分组的按下由分组自己处理（其内部会置 Handled），这里只在空白处触发。
+        // 空白处右键菜单：PointPress（右键按下即弹）而非 RightTapped 组合手势。
+        // 命中分组内部时由分组自己处理（内部置 Handled），这里只在空白处触发。
         PointerPressed += (_, e) =>
         {
             var p = e.GetCurrentPoint(this);
             if (!p.Properties.IsRightButtonPressed) return;
             // 命中分组内部时交给分组自己处理（添加程序/设置/删除）
             if (VisualTree.FindParent<LauncherWidget>(e.OriginalSource as DependencyObject) != null) return;
+            Log.Info($"canvas blank right-click at ({p.Position.X:0.},{p.Position.Y:0.}) source={e.OriginalSource}");
             CanvasMenuRequested?.Invoke(p.Position);
             e.Handled = true;
         };
@@ -143,6 +142,17 @@ public sealed class CanvasHost : UserControl
 
         _stage.Children.Clear();
         _byUi.Clear();
+
+        // 空白点击垫底层：铺满画布的透明矩形（Fill 非 null 才参与命中测试）。
+        // 底色为 0/纯毛玻璃时 CanvasHost 自身背景完全透明，空白处整棵 visual 树
+        // 无命中对象，右键按下连路由事件都产生不了——之前挂 RightTapped / PointerPressed
+        // 都收不到就是这个原因。分组画在本层之上，其内部命中不受影响、仍由分组自己处理。
+        _stage.Children.Add(new Rectangle
+        {
+            Width = ActualWidth,
+            Height = ActualHeight,
+            Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(1, 0, 0, 0)),
+        });
 
         if (_editMode)
         {
