@@ -312,17 +312,40 @@ public sealed class CanvasHost : UserControl
         var wantCols = Math.Clamp((int)Math.Round((wig.Width - m.CellGap) / step), 1, m.Columns - w.Col);
         var wantRows = Math.Clamp((int)Math.Round((wig.Height - m.CellGap) / step), 1, m.Rows - w.Row);
 
-        // 放大可能压到别的程序框：收缩到不重叠的最大尺寸（缩小总是被保留）
-        var fit = LayoutValidator.FitResizeSpan(w.Col, w.Row, wantCols, wantRows, _widgets, w);
-        var cols = fit?.cols ?? w.ColSpan;
-        var rows = fit?.rows ?? w.RowSpan;
+        if (wantCols == w.ColSpan && wantRows == w.RowSpan) return;   // 尺寸没变，无需处理
 
-        w.ColSpan = cols;
-        w.RowSpan = rows;
+        // 1) 当前位置放得下期望尺寸 → 直接采用（缩小天然满足）
+        if (!_widgets.Any(o => !ReferenceEquals(o, w) && Overlaps(w.Col, w.Row, wantCols, wantRows, o)))
+        {
+            w.ColSpan = wantCols;
+            w.RowSpan = wantRows;
+        }
+        else
+        {
+            // 2) 被其他程序框挡住：尝试把整个框挪到附近空位，保持用户想要的尺寸
+            var slot = FindFreeSlot(w.Col, w.Row, wantCols, wantRows, w);
+            if (slot != null)
+            {
+                w.Col = slot.Value.col;
+                w.Row = slot.Value.row;
+                w.ColSpan = wantCols;
+                w.RowSpan = wantRows;
+                StatusNotified?.Invoke($"空间被其他程序框占用，已把「{w.Id}」自动挪到 ({w.Col},{w.Row}) 格");
+            }
+            else
+            {
+                // 3) 整个画布都放不下 → 恢复原尺寸并提示，不落盘
+                StatusNotified?.Invoke($"空间不足：{wantCols}×{wantRows} 格在画布上放不下，已恢复原大小");
+                wig.Width = Math.Max(1, m.Width(w.ColSpan));
+                wig.Height = Math.Max(1, m.Height(w.RowSpan));
+                return;
+            }
+        }
+
         Canvas.SetLeft(wig, m.Left(w.Col));
         Canvas.SetTop(wig, m.Top(w.Row));
-        wig.Width = Math.Max(1, m.Width(cols));
-        wig.Height = Math.Max(1, m.Height(rows));
+        wig.Width = Math.Max(1, m.Width(w.ColSpan));
+        wig.Height = Math.Max(1, m.Height(w.RowSpan));
         SaveLayout();
         Render();
     }
