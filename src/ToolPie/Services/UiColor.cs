@@ -58,7 +58,7 @@ public static class UiColor
     /// <summary>主题即浅色（light）；dark / system 都按深色渲染（跟随系统在 Windows 深色下是深色）。</summary>
     public static bool IsLight(string theme) => theme == "light";
 
-    /// <summary>overlay 面板/程序框在浅色主题下的文字颜色，保证浅底上可读。</summary>
+    /// <summary>overlay 面板/分组在浅色主题下的文字颜色，保证浅底上可读。</summary>
     public static Windows.UI.Color LabelText(string theme, double opacity)
         => Parse(IsLight(theme) ? "#1A1D21" : "#FFFFFF", opacity);
 }

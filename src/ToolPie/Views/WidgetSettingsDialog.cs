@@ -14,7 +14,7 @@ using WinRT.Interop;
 namespace ToolPie.Views;
 
 /// <summary>
-/// 程序组设置（overlay 与设置面板共用）：标题、图标尺寸、应用增删（文件 / 库 / 移除）。
+/// 分组设置（overlay 与设置面板共用）：标题、图标尺寸、应用增删（文件 / 库 / 移除）。
 /// 改动写内存，由调用方决定落盘时机。
 /// </summary>
 public sealed class WidgetSettingsDialog : ContentDialog
@@ -57,7 +57,7 @@ public sealed class WidgetSettingsDialog : ContentDialog
         _hwnd = hwnd;
         _uiQueue = uiQueue;
 
-        Title = $"程序组设置 · {widget.Id}";
+        Title = $"分组设置 · {widget.Id}";
         PrimaryButtonText = "保存";
         CloseButtonText = "取消";
         DefaultButton = ContentDialogButton.Primary;
@@ -67,7 +67,7 @@ public sealed class WidgetSettingsDialog : ContentDialog
         _status.Opacity = 0.65;
 
         _title.Text = widget.Title;
-        _title.PlaceholderText = "程序组标题（留空显示 ID）";
+        _title.PlaceholderText = "分组标题（留空显示 ID）";
         _title.Width = 380;
 
         RefreshList();
@@ -182,7 +182,7 @@ public sealed class WidgetSettingsDialog : ContentDialog
         }
     }
 
-    /// <summary>加入应用库（若已存在则复用）+ 挂钩到本程序框。返回是否新增。</summary>
+    /// <summary>加入应用库（若已存在则复用）+ 挂钩到本分组。返回是否新增。</summary>
     private bool AddFromPath(string path)
     {
         var ext = Path.GetExtension(path);

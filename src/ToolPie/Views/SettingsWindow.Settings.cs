@@ -57,7 +57,7 @@ public sealed partial class SettingsWindow
             sections.Add(new("程序设置", "热键与网格", Page(stack)));
         }
 
-        // ---- 面板外观：面板 + 程序框 + 柔光 ----
+        // ---- 面板外观：面板 + 分组 + 柔光 ----
         {
             var stack = NewStack();
 
@@ -86,11 +86,11 @@ public sealed partial class SettingsWindow
         {
             var stack = NewStack();
 
-            stack.Children.Add(Section("外观：程序框"));
-            stack.Children.Add(Check("程序框显示边框", w.ShowBorder, v => w.ShowBorder = v));
-            stack.Children.Add(ColorRow("程序框边框 / 浓度", () => w.BorderColor, v => w.BorderColor = v,
+            stack.Children.Add(Section("外观：分组"));
+            stack.Children.Add(Check("分组显示边框", w.ShowBorder, v => w.ShowBorder = v));
+            stack.Children.Add(ColorRow("分组边框 / 浓度", () => w.BorderColor, v => w.BorderColor = v,
                 () => w.BorderOpacity, v => w.BorderOpacity = v));
-            stack.Children.Add(ColorRow("程序框底色 / 浓度", () => w.Background, v => w.Background = v,
+            stack.Children.Add(ColorRow("分组底色 / 浓度", () => w.Background, v => w.Background = v,
                 () => w.BackgroundOpacity, v => w.BackgroundOpacity = v));
             stack.Children.Add(Check("柔光外圈（把硬边框化成软边）", w.Glow, v => w.Glow = v));
             stack.Children.Add(ColorRow("柔光颜色 / 浓度", () => w.GlowColor, v => w.GlowColor = v,
@@ -98,15 +98,15 @@ public sealed partial class SettingsWindow
             _borderThicknessBox = new NumberBox { Value = w.BorderThickness, Minimum = 0, Maximum = 8, SmallChange = 1 };
             _cornerRadiusBox = new NumberBox { Value = w.CornerRadius, Minimum = 0, Maximum = 32, SmallChange = 1 };
             _glowThicknessBox = new NumberBox { Value = w.GlowThickness, Minimum = 0, Maximum = 24, SmallChange = 1 };
-            stack.Children.Add(Row("边框粗细 / 圆角（程序框与内部格共用）", Two(_borderThicknessBox, _cornerRadiusBox)));
+            stack.Children.Add(Row("边框粗细 / 圆角（分组与内部格共用）", Two(_borderThicknessBox, _cornerRadiusBox)));
             stack.Children.Add(Row("柔光粗细", _glowThicknessBox));
 
             stack.Children.Add(Section("布局边距"));
             _boxMarginBox = new NumberBox { Value = w.BoxMargin, Minimum = 0, Maximum = 40, SmallChange = 1 };
             _boxPaddingBox = new NumberBox { Value = w.BoxPadding, Minimum = 0, Maximum = 40, SmallChange = 1 };
             _cellSpacingBox = new NumberBox { Value = w.CellSpacing, Minimum = 0, Maximum = 40, SmallChange = 1 };
-            stack.Children.Add(Row("程序框外边距（框与框之间）", _boxMarginBox));
-            stack.Children.Add(Row("程序框内边距（边框到子格）", _boxPaddingBox));
+            stack.Children.Add(Row("分组外边距（框与框之间）", _boxMarginBox));
+            stack.Children.Add(Row("分组内边距（边框到子格）", _boxPaddingBox));
             stack.Children.Add(Row("子组件间隔", _cellSpacingBox));
 
             stack.Children.Add(Section("外观：内部程序"));
@@ -122,7 +122,7 @@ public sealed partial class SettingsWindow
 
             _cellSpanXBox = new NumberBox { Value = w.CellSpanX, Minimum = 1, Maximum = 8, SmallChange = 1 };
             _cellSpanYBox = new NumberBox { Value = w.CellSpanY, Minimum = 1, Maximum = 8, SmallChange = 1 };
-            stack.Children.Add(Row("图标默认占几格（宽 × 高；单个程序组可在 overlay 中覆盖）", Two(_cellSpanXBox, _cellSpanYBox)));
+            stack.Children.Add(Row("图标默认占几格（宽 × 高；单个分组可在 overlay 中覆盖）", Two(_cellSpanXBox, _cellSpanYBox)));
             stack.Children.Add(ColorRow("内部程序边框 / 浓度", () => w.CellBorderColor, v => w.CellBorderColor = v,
                 () => w.CellBorderOpacity, v => w.CellBorderOpacity = v));
             stack.Children.Add(ColorRow("内部程序底色 / 浓度", () => w.CellBackground, v => w.CellBackground = v,
@@ -140,7 +140,7 @@ public sealed partial class SettingsWindow
             stack.Children.Add(Row("悬停放大倍数", _hoverScaleBox));
             stack.Children.Add(Row("动画时长（毫秒）", _animMsBox));
 
-            sections.Add(new("组件设置", "程序框样式", Page(stack)));
+            sections.Add(new("组件设置", "分组样式", Page(stack)));
         }
 
         // ---- 交互行为 ----

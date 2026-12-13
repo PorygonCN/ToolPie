@@ -41,10 +41,10 @@ public sealed class CanvasHost : UserControl
     /// <summary>编辑模式下的提示（拖放结果、容量警告等），由宿主转接到状态栏。</summary>
     public event Action<string>? StatusNotified;
 
-    /// <summary>右键「打开设置」：由宿主（overlay）打开该程序框的专属设置弹窗。</summary>
+    /// <summary>右键「打开设置」：由宿主（overlay）打开该分组的专属设置弹窗。</summary>
     public event Action<WidgetInstance>? OpenWidgetSettingsRequested;
 
-    /// <summary>右键「添加程序」：请求宿主选择文件并添加到指定程序组。</summary>
+    /// <summary>右键「添加程序」：请求宿主选择文件并添加到指定分组。</summary>
     public event Action<WidgetInstance>? AddAppRequested;
 
     /// <summary>右键快捷方式「设置属性」：请求宿主编辑应用属性。</summary>
@@ -77,9 +77,12 @@ public sealed class CanvasHost : UserControl
         _bgFloor = backgroundFloor ?? 0;
 
         Content = _stage;
-        _stage.RightTapped += (_, e) =>
+        // 空白处右键菜单挂在 CanvasHost 本体而不是 _stage：_stage 是无背景的 Canvas，
+        // 不可命中——空白处右键的命中对象落在本控件层，挂在 _stage 上永远收不到事件；
+        // 挂在本体后，命中分组的事件同样会冒泡到此，由分组自己处理时置 Handled。
+        RightTapped += (_, e) =>
         {
-            // 命中程序组时由它自己处理，空白处才弹画布菜单
+            // 命中分组时由它自己处理，空白处才弹画布菜单
             if (VisualTree.FindParent<LauncherWidget>(e.OriginalSource as DependencyObject) != null) return;
             CanvasMenuRequested?.Invoke(e.GetPosition(this));
             e.Handled = true;
@@ -94,7 +97,7 @@ public sealed class CanvasHost : UserControl
             // 编辑模式（仅预览）：黄色边框标记 CanvasHost 本体，帮认层级；真实 overlay 不加
             BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 224, 224, 68));
             BorderThickness = new Thickness(2);
-            // 允许把 exe/快捷方式拖到某个程序框上
+            // 允许把 exe/快捷方式拖到某个分组上
             AllowDrop = true;
             DragOver += OnDragOver;
             Drop += OnDrop;
@@ -103,7 +106,7 @@ public sealed class CanvasHost : UserControl
     private readonly double _bgFloor;
     private bool _interactionLocked;
 
-    /// <summary>预览平移（Ctrl 按住）期间锁死程序框的指针交互（长按拖动/点击/排序让位给视口平移）。</summary>
+    /// <summary>预览平移（Ctrl 按住）期间锁死分组的指针交互（长按拖动/点击/排序让位给视口平移）。</summary>
     public void SetInteractionLocked(bool locked)
     {
         _interactionLocked = locked;
@@ -186,7 +189,7 @@ public sealed class CanvasHost : UserControl
             Log.Info($"placed widget '{w.Id}' {w.ColSpan}x{w.RowSpan} at ({m.Left(w.Col):0.},{m.Top(w.Row):0.}) size={widget.Width:0.}x{widget.Height:0.} apps={apps.Count}");
         }
 
-        // 重建后恢复平移锁定状态（Ctrl 拖动期间不响应程序框交互）
+        // 重建后恢复平移锁定状态（Ctrl 拖动期间不响应分组交互）
         if (_interactionLocked) SetInteractionLocked(true);
     }
 
@@ -251,7 +254,7 @@ public sealed class CanvasHost : UserControl
 
     // ==================== overlay 内右键菜单 ====================
 
-    /// <summary>程序组右键：添加程序 / 打开设置 / 删除程序组。</summary>
+    /// <summary>分组右键：添加程序 / 打开设置 / 删除分组。</summary>
     private void OnWidgetMenu(LauncherWidget wig, Point pos)
     {
         if (!_byUi.TryGetValue(wig, out var w)) return;
@@ -267,7 +270,7 @@ public sealed class CanvasHost : UserControl
 
         menu.Items.Add(new MenuFlyoutSeparator());
 
-        var delete = new MenuFlyoutItem { Text = "删除程序组", Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 220, 53, 69)) };
+        var delete = new MenuFlyoutItem { Text = "删除分组", Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 220, 53, 69)) };
         delete.Click += (_, _) => { RemoveWidget(w); };
         menu.Items.Add(delete);
 
@@ -330,7 +333,7 @@ public sealed class CanvasHost : UserControl
         }
         else
         {
-            // 2) 被其他程序框挡住：尝试把整个框挪到附近空位，保持用户想要的尺寸
+            // 2) 被其他分组挡住：尝试把整个框挪到附近空位，保持用户想要的尺寸
             var slot = FindFreeSlot(w.Col, w.Row, wantCols, wantRows, w);
             if (slot != null)
             {
@@ -338,7 +341,7 @@ public sealed class CanvasHost : UserControl
                 w.Row = slot.Value.row;
                 w.ColSpan = wantCols;
                 w.RowSpan = wantRows;
-                StatusNotified?.Invoke($"空间被其他程序框占用，已把「{w.Id}」自动挪到 ({w.Col},{w.Row}) 格");
+                StatusNotified?.Invoke($"空间被其他分组占用，已把「{w.Id}」自动挪到 ({w.Col},{w.Row}) 格");
             }
             else
             {
@@ -391,7 +394,7 @@ public sealed class CanvasHost : UserControl
     }
 
     /// <summary>
-    /// 绘制前兜底：把任何重叠/越界的程序框修正到附近空位（序号靠后者让位），
+    /// 绘制前兜底：把任何重叠/越界的分组修正到附近空位（序号靠后者让位），
     /// 保证画布上不存在持久重叠。返回是否有改动（有改动时由调用方落盘）。
     /// 整个画布确实放不下时保持原样，由布局校验在保存时给出明确报错。
     /// </summary>
@@ -441,7 +444,7 @@ public sealed class CanvasHost : UserControl
         }
 
         if (changed)
-            StatusNotified?.Invoke("检测到程序框重叠/越界，已自动调整布局到空位");
+            StatusNotified?.Invoke("检测到分组重叠/越界，已自动调整布局到空位");
         return changed;
     }
 
@@ -516,9 +519,9 @@ public sealed class CanvasHost : UserControl
         }
     }
 
-    // ==================== 编辑模式：新建程序框 ====================
+    // ==================== 编辑模式：新建分组 ====================
 
-    /// <summary>新建程序框并铺到第一个空位（画布满时放到原点，渲染层会吸附）。
+    /// <summary>新建分组并铺到第一个空位（画布满时放到原点，渲染层会吸附）。
     /// 默认 6×6 格：当前组件规格下约能放 9 个应用，避免新框很快被塞满。</summary>
     public WidgetInstance AddWidget(int cols = 6, int rows = 6)
     {
@@ -526,7 +529,7 @@ public sealed class CanvasHost : UserControl
         var candidate = new WidgetInstance
         {
             Id = id,
-            Title = "程序组",
+            Title = "分组",
             Col = 0,
             Row = 0,
             ColSpan = Math.Max(1, cols),
@@ -551,7 +554,7 @@ public sealed class CanvasHost : UserControl
         return candidate;
     }
 
-    /// <summary>移除某个程序框（编辑模式：设置窗口删除）。</summary>
+    /// <summary>移除某个分组（编辑模式：设置窗口删除）。</summary>
     public bool RemoveWidget(WidgetInstance w)
     {
         var removed = _widgets.Remove(w);
@@ -563,13 +566,13 @@ public sealed class CanvasHost : UserControl
         return removed;
     }
 
-    // ==================== 编辑模式：拖入 exe / 快捷方式到程序框 ====================
+    // ==================== 编辑模式：拖入 exe / 快捷方式到分组 ====================
 
     private void OnDragOver(object sender, DragEventArgs e)
     {
         if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         var target = HitWidget(e.GetPosition(this));
-        if (e.DragUIOverride != null) e.DragUIOverride.Caption = target != null ? "放入此程序框" : "拖到某个程序框上";
+        if (e.DragUIOverride != null) e.DragUIOverride.Caption = target != null ? "放入此分组" : "拖到某个分组上";
         e.AcceptedOperation = DataPackageOperation.Copy;
         e.Handled = true;
     }
@@ -587,7 +590,7 @@ public sealed class CanvasHost : UserControl
             var target = HitWidget(e.GetPosition(this));
             if (target == null || !_byUi.TryGetValue(target, out var widget))
             {
-                StatusNotified?.Invoke("请把 exe / 快捷方式拖到某个程序框上");
+                StatusNotified?.Invoke("请把 exe / 快捷方式拖到某个分组上");
                 return;
             }
 
@@ -598,7 +601,7 @@ public sealed class CanvasHost : UserControl
                 if (item is not Windows.Storage.StorageFile f) continue;
                 if (widget.Apps.Count >= capacity)
                 {
-                    StatusNotified?.Invoke($"程序框已放满 {capacity} 个应用，多出的不会显示——请把框做大或先移除一些应用");
+                    StatusNotified?.Invoke($"分组已放满 {capacity} 个应用，多出的不会显示——请把框做大或先移除一些应用");
                     break;
                 }
                 if (AddDroppedFile(widget, f.Path)) added = true;
@@ -656,7 +659,7 @@ public sealed class CanvasHost : UserControl
         }
     }
 
-    /// <summary>按画布坐标命中最上层程序框。</summary>
+    /// <summary>按画布坐标命中最上层分组。</summary>
     private LauncherWidget? HitWidget(Windows.Foundation.Point p)
     {
         foreach (var wig in _stage.Children.OfType<LauncherWidget>())

@@ -164,14 +164,14 @@ public sealed class ConfigService
     }
 
     // ==================== 结构迁移：Window.Widget 平铺 → 顶层 Widget 分组 ====================
-    // 旧版把程序框样式（31 个平铺字段）埋在 window.widget 下，与设置窗口「组件设置」分组错位。
+    // 旧版把分组样式（31 个平铺字段）埋在 window.widget 下，与设置窗口「组件设置」分组错位。
     // 新版把 widget 提为顶层节点并拆成 frame/layout/cell/header/hover 五个子段：
     // 配置文件结构从此与设置窗口分组一一对应（见 Models.ToolPieConfig 注释）。
 
     /// <summary>旧平铺字段 →（新分组, 新字段名）。</summary>
     private static readonly (string Old, string Group, string New)[] WidgetFieldMap =
     {
-        // 程序框外观
+        // 分组外观
         ("ShowBorder", "Frame", "ShowBorder"),
         ("BorderColor", "Frame", "BorderColor"),
         ("BorderOpacity", "Frame", "BorderOpacity"),
@@ -199,7 +199,7 @@ public sealed class ConfigService
         ("CellHoverTooltip", "Cell", "HoverTooltip"),
         ("CellSpanX", "Cell", "SpanX"),
         ("CellSpanY", "Cell", "SpanY"),
-        // 程序组 header
+        // 分组 header
         ("ShowHeader", "Header", "Show"),
         ("HeaderHeight", "Header", "Height"),
         ("HeaderFontSize", "Header", "FontSize"),

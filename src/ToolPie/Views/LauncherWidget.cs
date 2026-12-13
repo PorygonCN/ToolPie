@@ -14,8 +14,8 @@ using Windows.Foundation;
 
 namespace ToolPie.Views;
 
-/// <summary>程序框组件：内部按占格数排布图标（colSpan × rowSpan 个格子）。
-/// 长按程序框空白处可拖动移动；长按内部程序按钮可拖动排序。</summary>
+/// <summary>分组组件：内部按占格数排布图标（colSpan × rowSpan 个格子）。
+/// 长按分组空白处可拖动移动；长按内部程序按钮可拖动排序。</summary>
 public sealed class LauncherWidget : UserControl
 {
     private const int LongPressMs = 400;
@@ -24,7 +24,7 @@ public sealed class LauncherWidget : UserControl
     private readonly WidgetStyleConfig _s;
     private readonly string _theme;
     private readonly int _animMs;
-    // 程序框常态/悬停画笔字段已移除：程序框本身不做悬停变色
+    // 分组常态/悬停画笔字段已移除：分组本身不做悬停变色
     private readonly int _spanX = 1;
     private readonly int _spanY = 1;
     private readonly WidgetInstance _widget;
@@ -40,7 +40,7 @@ public sealed class LauncherWidget : UserControl
     private readonly DispatcherQueueTimer _pressTimer;
     private Action? _onLongPress;
     private Action? _onPressCancel;
-    private bool _dragActive;   // 拖动整个程序框
+    private bool _dragActive;   // 拖动整个分组
     private bool _sortActive;   // 拖动框内按钮排序
     private bool _sortMoved;    // 排序中是否真的移动过
     private bool _suppressClick;
@@ -52,9 +52,9 @@ public sealed class LauncherWidget : UserControl
     public event Action? AppsReordered;
 
     // ---- overlay 内右键菜单 / header / 尺寸拖拽 ----
-    /// <summary>程序组右键（空白处或 header）：由宿主弹出程序组菜单。</summary>
+    /// <summary>分组右键（空白处或 header）：由宿主弹出分组菜单。</summary>
     public event Action<LauncherWidget, Point>? WidgetMenuRequested;
-    /// <summary>程序组内快捷方式右键：参数为应用与指针位置。</summary>
+    /// <summary>分组内快捷方式右键：参数为应用与指针位置。</summary>
     public event Action<LauncherWidget, AppEntry, Point>? AppMenuRequested;
     /// <summary>点击 header 的设置按钮。</summary>
     public event Action<LauncherWidget>? HeaderSettingsClicked;
@@ -62,7 +62,7 @@ public sealed class LauncherWidget : UserControl
     public event Action<LauncherWidget, double, double>? ResizeDrag;
     public event Action<LauncherWidget>? ResizeEnd;
 
-    /// <summary>编辑模式下点击内部程序触发的回调（设置窗口用它打开程序框设置）。</summary>
+    /// <summary>编辑模式下点击内部程序触发的回调（设置窗口用它打开分组设置）。</summary>
     public WidgetInstance Model => _widget;
     public IReadOnlyList<AppEntry> AppsList => _apps;
 
@@ -82,7 +82,7 @@ public sealed class LauncherWidget : UserControl
         _apps = apps;
         _onCellClick = onCellClick;
 
-        // 单个组件的大小以「格子数」表达：优先用本程序组的 IconSpan，否则跟随全局配置
+        // 单个组件的大小以「格子数」表达：优先用本分组的 IconSpan，否则跟随全局配置
         (_spanX, _spanY) = _s.IconSpanFor(widget);
         var cols = Math.Max(1, widget.ColSpan / _spanX);
         var rows = Math.Max(1, widget.RowSpan / _spanY);
@@ -101,7 +101,7 @@ public sealed class LauncherWidget : UserControl
         _grid.ColumnSpacing = Math.Max(0, _s.CellSpacing);
         _grid.RowSpacing = Math.Max(0, _s.CellSpacing);
         // 格子固定为「CellSpan × 全局格边长」，与画布网格同尺度：
-        // 各程序框里的格子大小一致、保持正方，不再用星号拉伸导致尺度不一、错位
+        // 各分组里的格子大小一致、保持正方，不再用星号拉伸导致尺度不一、错位
         var tileW = Math.Max(1, cellSize * _spanX);
         var tileH = Math.Max(1, cellSize * _spanY);
         _grid.HorizontalAlignment = HorizontalAlignment.Left;
@@ -121,8 +121,8 @@ public sealed class LauncherWidget : UserControl
             placed++;
         }
 
-        // 浅色主题下程序框用浅色玻璃卡片：白底 + 极淡深灰细描边（透光不显硬线）。
-        // 程序框本身不做悬停变色，反馈交给内部格子；深色主题仍用配置里的描边/底色。
+        // 浅色主题下分组用浅色玻璃卡片：白底 + 极淡深灰细描边（透光不显硬线）。
+        // 分组本身不做悬停变色，反馈交给内部格子；深色主题仍用配置里的描边/底色。
         var light = UiColor.IsLight(_theme);
         var frameBorder = light ? UiColor.Brush("#2E3A48", Math.Min(Math.Max(_s.BorderOpacity, 0.15), 0.35))
             : UiColor.Brush(_s.BorderColor, _s.BorderOpacity);
@@ -155,7 +155,7 @@ public sealed class LauncherWidget : UserControl
 
         _root = BuildOuter(frame);
 
-        // 最外层：程序组本体 + 右下角尺寸拖拽手柄
+        // 最外层：分组本体 + 右下角尺寸拖拽手柄
         var host = new Grid();
         host.Children.Add(_root);
         var grip = new Border
@@ -192,7 +192,7 @@ public sealed class LauncherWidget : UserControl
         host.Children.Add(grip);
         Content = host;
 
-        // 长按「程序框空白处」→ 拖动移动整个框
+        // 长按「分组空白处」→ 拖动移动整个框
         _root.PointerPressed += OnRootPressed;
         _root.PointerMoved += OnRootMoved;
         _root.PointerReleased += OnRootReleased;
@@ -200,7 +200,7 @@ public sealed class LauncherWidget : UserControl
         _root.RightTapped += OnRootRightTapped;
     }
 
-    /// <summary>程序组 header：标题（居中）+ 右侧设置按钮（齿轮）。</summary>
+    /// <summary>分组 header：标题（居中）+ 右侧设置按钮（齿轮）。</summary>
     private FrameworkElement BuildHeader()
     {
         var header = new Grid
@@ -238,7 +238,7 @@ public sealed class LauncherWidget : UserControl
             VerticalAlignment = VerticalAlignment.Center,
         };
         settingsBtn.Click += (_, _) => HeaderSettingsClicked?.Invoke(this);
-        // 齿轮右键也弹程序组菜单
+        // 齿轮右键也弹分组菜单
         settingsBtn.RightTapped += (_, _) => WidgetMenuRequested?.Invoke(this, new Point(0, 0));
         Grid.SetColumn(settingsBtn, 1);
         header.Children.Add(settingsBtn);
@@ -258,7 +258,7 @@ public sealed class LauncherWidget : UserControl
         e.Handled = true;
     }
 
-    // ==================== 程序框整体拖动 ====================
+    // ==================== 分组整体拖动 ====================
 
     private void OnRootPressed(object sender, PointerRoutedEventArgs e)
     {
@@ -507,7 +507,7 @@ public sealed class LauncherWidget : UserControl
             if (_suppressClick || _sortActive) return;
             if (onCellClick != null)
             {
-                onCellClick(); // 编辑模式：交给设置窗口打开程序框设置
+                onCellClick(); // 编辑模式：交给设置窗口打开分组设置
                 return;
             }
             AppLauncher.Launch(app, behavior, behavior.CloseAfterLaunch ? closeOverlay : null);

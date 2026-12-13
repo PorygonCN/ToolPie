@@ -4,7 +4,7 @@ namespace ToolPie.Core.Layout;
 /// 方格画布的度量：格子边长由可用宽除以列数得出，铺不满的余量成为窗口内边框。
 /// 全部以「有效像素」计算，单位为 double。
 /// 格子之间可设固定间距（CellGap）：Left/Top 与 Width/Height 都把间距计入，
-/// 使程序框/组件落在同一套带间隙的网格上——所有框左缘对齐、框间距离恒等于间距。
+/// 使分组/组件落在同一套带间隙的网格上——所有框左缘对齐、框间距离恒等于间距。
 /// </summary>
 public sealed record GridMetrics
 (

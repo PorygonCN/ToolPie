@@ -20,7 +20,7 @@ using WinRT.Interop;
 
 namespace ToolPie.Views;
 
-/// <summary>设置窗口：程序设置（通用参数）+ 组件设置（程序组管理），内容切换走左侧导航。</summary>
+/// <summary>设置窗口：程序设置（通用参数）+ 组件设置（分组管理），内容切换走左侧导航。</summary>
 public sealed partial class SettingsWindow : Window
 {
     private readonly ConfigService _cfg;
@@ -259,7 +259,7 @@ public sealed partial class SettingsWindow : Window
             if (s.Group != "组件设置") continue;
             _navStack.Children.Add(NavItem(s.Title, s.Page));
         }
-        _navStack.Children.Add(NavItem("程序组", BuildComponentsPage()));
+        _navStack.Children.Add(NavItem("分组", BuildComponentsPage()));
     }
 
     private static TextBlock NavGroup(string text)
@@ -278,19 +278,19 @@ public sealed partial class SettingsWindow : Window
         return rb;
     }
 
-    /// <summary>组件设置：程序组列表 + 编辑入口。位置/尺寸/图标尺寸等已在 overlay 中右键编辑。</summary>
+    /// <summary>组件设置：分组列表 + 编辑入口。位置/尺寸/图标尺寸等已在 overlay 中右键编辑。</summary>
     private UIElement BuildComponentsPage()
     {
         var sp = new StackPanel { Spacing = 12, Margin = new Thickness(12, 12, 12, 12) };
         sp.Children.Add(new TextBlock
         {
-            Text = "程序组",
+            Text = "分组",
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             FontSize = 16,
         });
         sp.Children.Add(new TextBlock
         {
-            Text = "程序组的位置、尺寸、图标尺寸、标题与应用列表，可直接在 overlay 中右键程序组编辑。",
+            Text = "分组的位置、尺寸、图标尺寸、标题与应用列表，可直接在 overlay 中右键分组编辑。",
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.75,
         });
@@ -372,7 +372,7 @@ public sealed partial class SettingsWindow : Window
 
     // ==================== 公共操作 ====================
 
-    /// <summary>打开程序组设置（与 overlay 右键打开的是同一个组件）。改动写内存，点「保存」生效。</summary>
+    /// <summary>打开分组设置（与 overlay 右键打开的是同一个组件）。改动写内存，点「保存」生效。</summary>
     private void OpenWidgetEditor(WidgetInstance widget)
     {
         try
@@ -381,14 +381,14 @@ public sealed partial class SettingsWindow : Window
             dlg.Saved += () =>
             {
                 RebuildNav();
-                SetStatus($"程序组「{widget.Id}」已更新（点右下角保存写入 toolpie.json）");
+                SetStatus($"分组「{widget.Id}」已更新（点右下角保存写入 toolpie.json）");
             };
             _ = dlg.ShowAsync();
         }
         catch (Exception ex)
         {
             Log.Error("open widget settings failed: " + ex);
-            SetStatus("打开程序组设置失败：" + ex.Message);
+            SetStatus("打开分组设置失败：" + ex.Message);
         }
     }
 

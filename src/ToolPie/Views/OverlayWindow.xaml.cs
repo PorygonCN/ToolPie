@@ -360,7 +360,7 @@ public sealed partial class OverlayWindow : Window
 
         if (!_config.Behavior.CloseOnBlankClick) return;
 
-        // 命中程序框内部（含按钮与框内空白）不算空白：那片区域要留给拖动/排序
+        // 命中分组内部（含按钮与框内空白）不算空白：那片区域要留给拖动/排序
         if (FindParent<LauncherWidget>(e.OriginalSource as DependencyObject) != null) return;
 
         Hide();
@@ -369,24 +369,24 @@ public sealed partial class OverlayWindow : Window
 
     // ==================== overlay 内右键菜单与编辑 ====================
 
-    /// <summary>画布空白处右键：添加组件 → 程序组。</summary>
+    /// <summary>画布空白处右键：添加组件 → 分组。</summary>
     private void OnCanvasMenu(Point pos)
     {
         var menu = new Microsoft.UI.Xaml.Controls.MenuFlyout();
         var add = new Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem { Text = "添加组件" };
-        var group = new Microsoft.UI.Xaml.Controls.MenuFlyoutItem { Text = "程序组" };
+        var group = new Microsoft.UI.Xaml.Controls.MenuFlyoutItem { Text = "分组" };
         group.Click += (_, _) =>
         {
             var w = _canvas.AddWidget();
             if (!string.IsNullOrWhiteSpace(w.Title)) Log.Info($"widget added: {w.Title}");
-            StatusNotified?.Invoke($"已添加程序组 {w.Id}");
+            StatusNotified?.Invoke($"已添加分组 {w.Id}");
         };
         add.Items.Add(group);
         menu.Items.Add(add);
         menu.ShowAt(_canvas, pos);
     }
 
-    /// <summary>打开程序组专属设置弹窗（overlay 内）。</summary>
+    /// <summary>打开分组专属设置弹窗（overlay 内）。</summary>
     private void OnOpenWidgetSettings(WidgetInstance widget)
     {
         var dlg = new WidgetSettingsDialog(Content.XamlRoot, _widgetStyle, _apps, widget, _hwnd, DispatcherQueue.GetForCurrentThread());
@@ -398,7 +398,7 @@ public sealed partial class OverlayWindow : Window
         _ = dlg.ShowAsync();
     }
 
-    /// <summary>添加程序：选择 exe/lnk 文件后加入应用库并挂到目标程序组。</summary>
+    /// <summary>添加程序：选择 exe/lnk 文件后加入应用库并挂到目标分组。</summary>
     private async void OnAddApp(WidgetInstance widget)
     {
         var picker = new Windows.Storage.Pickers.FileOpenPicker();

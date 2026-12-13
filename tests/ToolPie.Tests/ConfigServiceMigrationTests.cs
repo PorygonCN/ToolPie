@@ -7,7 +7,7 @@ namespace ToolPie.Tests;
 /// <summary>旧版 window.widget 平铺结构 → 新版顶层 widget 分组结构的自动迁移测试。</summary>
 public class ConfigServiceMigrationTests
 {
-    // 旧结构：程序框样式全部埋在 window.widget 下的平铺字段
+    // 旧结构：分组样式全部埋在 window.widget 下的平铺字段
     private const string LegacyJson = """
     {
       // 旧版三合一：窗口/样式/行为 + 应用库 + 画布布局

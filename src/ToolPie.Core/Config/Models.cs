@@ -56,7 +56,7 @@ public sealed class OverlayConfig
     public int AnimationMs { get; set; } = 200;
 }
 
-/// <summary>程序框外观：边框、底色、柔光、圆角。</summary>
+/// <summary>分组外观：边框、底色、柔光、圆角。</summary>
 public sealed class WidgetFrameStyle
 {
     public bool ShowBorder { get; set; } = true;
@@ -72,17 +72,17 @@ public sealed class WidgetFrameStyle
     public double GlowOpacity { get; set; } = 0.06;
     public double GlowThickness { get; set; } = 3;
 
-    /// <summary>圆角（程序框与内部程序格共用）。</summary>
+    /// <summary>圆角（分组与内部程序格共用）。</summary>
     public int CornerRadius { get; set; } = 20;
 }
 
-/// <summary>布局边距：程序框内外的空隙。</summary>
+/// <summary>布局边距：分组内外的空隙。</summary>
 public sealed class WidgetLayoutStyle
 {
-    /// <summary>程序框外边距：相邻框之间留出的空隙（每侧取一半）。</summary>
+    /// <summary>分组外边距：相邻框之间留出的空隙（每侧取一半）。</summary>
     public double BoxMargin { get; set; } = 6;
 
-    /// <summary>程序框内边距：边框到内部应用格的距离。</summary>
+    /// <summary>分组内边距：边框到内部应用格的距离。</summary>
     public double BoxPadding { get; set; } = 6;
 
     /// <summary>内部应用格之间的间隔。</summary>
@@ -117,10 +117,10 @@ public sealed class WidgetCellStyle
     public double SpanY { get; set; } = 1;
 }
 
-/// <summary>程序组 header（标题栏）。</summary>
+/// <summary>分组 header（标题栏）。</summary>
 public sealed class WidgetHeaderStyle
 {
-    /// <summary>是否显示程序组 header（标题 + 设置按钮）。</summary>
+    /// <summary>是否显示分组 header（标题 + 设置按钮）。</summary>
     public bool Show { get; set; } = true;
 
     /// <summary>header 高度（像素）。</summary>
@@ -141,25 +141,25 @@ public sealed class WidgetHoverStyle
     public double BackgroundOpacity { get; set; } = 0.32;
 }
 
-/// <summary>程序框组件样式：分组与设置窗口「程序框样式」页的 Section 一一对应。</summary>
+/// <summary>分组组件样式：分组与设置窗口「分组样式」页的 Section 一一对应。</summary>
 public sealed class WidgetStyleConfig
 {
-    /// <summary>程序框外观：边框、底色、柔光、圆角。</summary>
+    /// <summary>分组外观：边框、底色、柔光、圆角。</summary>
     public WidgetFrameStyle Frame { get; set; } = new();
 
-    /// <summary>布局边距：程序框内外的空隙。</summary>
+    /// <summary>布局边距：分组内外的空隙。</summary>
     public WidgetLayoutStyle Layout { get; set; } = new();
 
     /// <summary>内部程序：框里每一个应用格的外观、名称、占格。</summary>
     public WidgetCellStyle Cell { get; set; } = new();
 
-    /// <summary>程序组 header（标题栏）。</summary>
+    /// <summary>分组 header（标题栏）。</summary>
     public WidgetHeaderStyle Header { get; set; } = new();
 
     /// <summary>悬停（hover）反馈。</summary>
     public WidgetHoverStyle Hover { get; set; } = new();
 
-    /// <summary>计算某程序组的实际图标占格数（IconSpan>0 时覆盖全局值）。</summary>
+    /// <summary>计算某分组的实际图标占格数（IconSpan>0 时覆盖全局值）。</summary>
     public (int x, int y) IconSpanFor(WidgetInstance widget)
     {
         var span = Math.Max(0, widget.IconSpan);
@@ -255,7 +255,7 @@ public sealed class ToolPieConfig
     /// <summary>程序设置：热键、画布网格、面板外观、交互行为、主题。</summary>
     public WindowConfig Window { get; set; } = new();
 
-    /// <summary>组件设置 · 程序框样式：Frame / Layout / Cell / Header / Hover。</summary>
+    /// <summary>组件设置 · 分组样式：Frame / Layout / Cell / Header / Hover。</summary>
     public WidgetStyleConfig Widget { get; set; } = new();
 
     /// <summary>组件设置 · 应用库。</summary>
@@ -305,7 +305,7 @@ public sealed class WidgetInstance
 {
     public string Id { get; set; } = "";
 
-    /// <summary>程序组标题（显示在 header 上；留空则回退显示 Id）。</summary>
+    /// <summary>分组标题（显示在 header 上；留空则回退显示 Id）。</summary>
     public string Title { get; set; } = "";
 
     /// <summary>

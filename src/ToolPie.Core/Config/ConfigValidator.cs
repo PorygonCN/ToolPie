@@ -75,7 +75,7 @@ public static class ConfigValidator
         }
         foreach (var w in canvas!.Widgets ?? new List<WidgetInstance>())
             if (w.IconSpan < 0 || w.IconSpan > 3)
-                errors.Add($"程序组「{w.Id}」的 iconSpan 超出范围（0-3）：{w.IconSpan}");
+                errors.Add($"分组「{w.Id}」的 iconSpan 超出范围（0-3）：{w.IconSpan}");
 
         // 布局（容量、占格）
         errors.AddRange(LayoutValidator.Validate(canvas!.Widgets ?? new List<WidgetInstance>(), cfg.Widget, apps!));
