@@ -252,27 +252,42 @@ public sealed partial class SettingsWindow : Window
             _navStack.Children.Add(item);
         }
 
+        // 组件设置：当前只有一种组件（分组）。组件本体占一层（标题行），
+        // 下面再拆「组件样式 / 具体组件设置」两个子页。
         _navStack.Children.Add(NavGroup("组件设置"));
-        for (var i = 0; i < _settingsSections.Count; i++)
-        {
-            var s = _settingsSections[i];
-            if (s.Group != "组件设置") continue;
-            _navStack.Children.Add(NavItem(s.Title, s.Page));
-        }
-        _navStack.Children.Add(NavItem("分组", BuildComponentsPage()));
+        var subTitle = "分组";
+        var instanceCount = _cfg.Canvas.Widgets.Count;
+        if (instanceCount > 0) subTitle += $" · {instanceCount}";
+        _navStack.Children.Add(NavSubHeader(subTitle));
+
+        var stylePage = _settingsSections.FirstOrDefault(s => s.Group == "组件设置")?.Page;
+        if (stylePage != null)
+            _navStack.Children.Add(NavItem("组件样式", stylePage, indent: true));
+        _navStack.Children.Add(NavItem("具体组件设置", BuildComponentsPage(), indent: true));
     }
 
     private static TextBlock NavGroup(string text)
         => new() { Text = text, Opacity = 0.55, FontSize = 12, Margin = new Thickness(10, 12, 0, 2) };
 
-    private RadioButton NavItem(string title, UIElement page)
+    /// <summary>二级栏目标题：组件名所在的那一层（本体不挂页，往下才是子页）。</summary>
+    private static TextBlock NavSubHeader(string text)
+        => new()
+        {
+            Text = text,
+            FontSize = 13,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Opacity = 0.92,
+            Margin = new Thickness(10, 10, 0, 4),
+        };
+
+    private RadioButton NavItem(string title, UIElement page, bool indent = false)
     {
         var rb = new RadioButton
         {
             Content = title,
             GroupName = "settingsNav",
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            Margin = new Thickness(4, 0, 4, 0),
+            Margin = indent ? new Thickness(22, 0, 4, 0) : new Thickness(4, 0, 4, 0),
         };
         rb.Checked += (_, _) => _contentHost.Content = page;
         return rb;
@@ -284,7 +299,7 @@ public sealed partial class SettingsWindow : Window
         var sp = new StackPanel { Spacing = 12, Margin = new Thickness(12, 12, 12, 12) };
         sp.Children.Add(new TextBlock
         {
-            Text = "分组",
+            Text = "分组实例",
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             FontSize = 16,
         });

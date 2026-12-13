@@ -150,7 +150,7 @@ public sealed partial class SettingsWindow
             stack.Children.Add(Row("悬停放大倍数", _hoverScaleBox));
             stack.Children.Add(Row("动画时长（毫秒）", _animMsBox));
 
-            sections.Add(new("组件设置", "分组样式", Page(stack)));
+            sections.Add(new("组件设置", "组件样式", Page(stack)));
         }
 
         // ---- 交互行为 ----

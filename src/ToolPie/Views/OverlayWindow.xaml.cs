@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.UI;
-using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -28,9 +27,9 @@ public sealed partial class OverlayWindow : Window
     private CanvasFile _canvasFile = new();
     private AppsConfig _apps = new();
     private IntPtr _prevFocus = IntPtr.Zero;
-    private bool _backdropApplied;
     private bool _exApplied;
     private int _appliedEx;
+    private bool _backdropApplied;
     private bool _rectApplied;          // 全屏模式：位置已推
     private RECT _lastRect;             // 全屏模式：上次位置
     private bool _floatingRectApplied;  // 浮窗模式：初始居中只做一次
@@ -142,15 +141,19 @@ public sealed partial class OverlayWindow : Window
         Log.Info("overlay layout persisted");
     }
 
-    /// <summary>按配置挂/摘毛玻璃；只在开关状态变化时动作，避免重复创建合成资源。</summary>
+    /// <summary>按配置切换窗口背景：开毛玻璃 = DesktopAcrylicBackdrop（实时透出 + 半透明磨砂，
+    /// 底下内容实时更新，XBOX Game Bar 同款效果）；关毛玻璃 = 不透明底色（纯 CanvasHost 绘制）。
+    /// 注意：无模糊的「直透」在本窗口栈不可行——SystemBackdrop 槽位只接受 Windows.UI.Composition 投影，
+    /// WinAppSDK 的 Microsoft 合成画刷连强转都失败，DWM 边距方案实测渲染黑屏；实时看穿唯一可靠路径就是毛玻璃。</summary>
     private void EnsureBackdrop()
     {
         var want = _config.Overlay.Acrylic;
-        if (want == _backdropApplied) return;
-
-        SystemBackdrop = want ? new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop() : null;
-        _backdropApplied = want;
-        Log.Info($"backdrop applied={want}");
+        if (want != _backdropApplied)
+        {
+            SystemBackdrop = want ? new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop() : null;
+            _backdropApplied = want;
+            Log.Info($"backdrop applied={want}");
+        }
     }
 
     public void Show()
