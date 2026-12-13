@@ -42,7 +42,7 @@ public sealed class LauncherWidget : UserControl
     private Point _pressPoint;      // 按钮排序：按下位置，移动超过阈值即进入排序
     private bool _dragActive;       // 拖动整个分组
     private bool _sortActive;       // 拖动框内按钮排序
-    private bool _suppressClick;    // 已进入排序，压住单击
+    private Action? _pendingClick;  // 当前按下按钮的单击动作：根接管捕获后系统 Click 不再发，启动由根补发
 
     // ---- 拖动排序视觉层：幽灵跟随 + 目标格占位提示 ----
     private readonly Canvas _dragLayer = new() { IsHitTestVisible = false };
@@ -302,7 +302,6 @@ public sealed class LauncherWidget : UserControl
             _sortSource = _pressButton;
             _overTarget = IndexOf(_sortSource);
             _sortActive = true;
-            _suppressClick = true;
             _root.CapturePointer(e.Pointer);     // 接管指针：和组拖同款，松手/取消必达根
             _grid.IsHitTestVisible = false;      // 排序中按钮不参与命中：掠过时无 hover 闪烁卡顿
             _sortSource.Opacity = 0.45;          // 源格变暗：示意"被拿起"
@@ -337,12 +336,19 @@ public sealed class LauncherWidget : UserControl
             return;
         }
 
+        _root.ReleasePointerCaptures();
+
         if (_sortActive)
         {
             EndSort(e);
             return;
         }
-        _pressButton = null;   // 未进入排序 = 普通单击，交回按钮 Click
+
+        // 未进入排序 = 普通单击：按钮的 Click 手势已因根接管捕获而失效，启动由这里补发
+        var click = _pendingClick;
+        _pendingClick = null;
+        _pressButton = null;
+        click?.Invoke();
     }
 
     /// <summary>指针交互被系统打断（失焦/取消捕获）：组拖与排序整轮撤销，不留残留。</summary>
@@ -362,9 +368,10 @@ public sealed class LauncherWidget : UserControl
             _sortActive = false;
             _sortSource = null;
             _overTarget = -1;
-            _suppressClick = false;
             _grid.IsHitTestVisible = true;
         }
+        _root.ReleasePointerCaptures();
+        _pendingClick = null;   // 被打断：不补发单击
         _pressButton = null;
     }
 
@@ -384,21 +391,23 @@ public sealed class LauncherWidget : UserControl
         _sortSource = null;
         _overTarget = -1;
         _pressButton = null;
+        var click = _pendingClick;        // 根接管捕获后系统不补发 Click：单击动作由这里统一结算
+        _pendingClick = null;
 
         if (landed)
         {
-            // 落位：把按钮从源格挪到指针所在格
+            // 落位：把按钮从源格挪到指针所在格（真排过序，不触发启动）
             _grid.Children.RemoveAt(srcIdx);
             var target = over > srcIdx ? over - 1 : over;
             _grid.Children.Insert(target, src);
             ResetCellPositions();
             FinishSort(src);
-            _suppressClick = true;     // 真排过序：压住本次该按钮的 Click，避免顺手启动程序
         }
-        else
+        else if (over == srcIdx)
         {
-            _suppressClick = false;    // 拖回原格松手：当普通单击，放行 Click 启动
+            click?.Invoke();   // 拖起后又落回原格 = 普通单击，补发启动
         }
+        // over < 0（网格外/空白）＝整轮取消，什么都不做
     }
 
     // ==================== 右下角拖拽调尺寸 ====================
@@ -587,25 +596,21 @@ public sealed class LauncherWidget : UserControl
             button.BorderBrush = flatBorder;
         };
 
-        button.Click += (_, _) =>
-        {
-            if (_suppressClick || _sortActive) return;
-            if (onCellClick != null)
-            {
-                onCellClick(); // 编辑模式：交给设置窗口打开分组设置
-                return;
-            }
-            AppLauncher.Launch(app, behavior, behavior.CloseAfterLaunch ? closeOverlay : null);
-        };
-
-        // 排序的按下/移动/释放全部由分组根上的统一逻辑接管（OnRootMoved/Released），这样指针
-        // 无论最终落在哪个按钮/空白上，松手事件都必然冒泡到根；按钮只负责记录按下候选。
+        // 排序与单击的按下/移动/释放全部由分组根统一接管（与整框拖动同构）：按下即把指针捕获到根，
+        // 之后移动/松手/取消必达根，与按钮自身手势、指针实际位置彻底解耦。按钮只负责记录按下
+        // 候选、登记"该按钮被单击时应做的事"，根在松手时统一补发（系统 Click 因捕获接管不再触发）。
         button.PointerPressed += (s, e) =>
         {
             if (e.GetCurrentPoint(button).Properties.IsRightButtonPressed) return;
             ResetSortVisuals();   // 上次排序被系统打断的残留视觉：先清干净再开始
             _pressButton = button;
             _pressPoint = e.GetCurrentPoint(button).Position;
+            _pendingClick = () =>
+            {
+                if (onCellClick != null) onCellClick();   // 编辑模式：打开分组设置
+                else AppLauncher.Launch(app, behavior, behavior.CloseAfterLaunch ? closeOverlay : null);
+            };
+            _root.CapturePointer(e.Pointer);   // 接管指针：同整框拖动，移动/释放/取消必达根
         };
 
         return button;
@@ -624,7 +629,7 @@ public sealed class LauncherWidget : UserControl
         _slot = null;
         _sortSource = null;
         _sortActive = false;
-        _suppressClick = false;
+        _pendingClick = null;
         _overTarget = -1;
         _pressPoint = default;
         _pressButton = null;
