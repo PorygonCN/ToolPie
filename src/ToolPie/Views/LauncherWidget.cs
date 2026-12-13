@@ -360,6 +360,9 @@ public sealed class LauncherWidget : UserControl
             _root.CapturePointer(e.Pointer);     // 接管指针：和组拖同款，松手/取消必达根
             _grid.IsHitTestVisible = false;      // 排序中按钮不参与命中：掠过时无 hover 闪烁卡顿
             _sortSource.Opacity = 0.45;          // 源格变暗：示意"被拿起"
+            // 源格压平回底色：拖拽期间描边只属于跟手的幽灵，避免"源格 + 幽灵"两层框打架
+            _sortSource.Background = _cellFlat;
+            _sortSource.BorderBrush = _cellFlatBorder;
             AnimateScale(_sortSource, _s.HoverScale);
             PositionGhost(e);
             return;
@@ -605,26 +608,9 @@ public sealed class LauncherWidget : UserControl
             content.Children.Add(iconBox);
         }
 
-        // 一切按「组件真实高度」等比推导：名称区高度、字号、行高、图标边长
-        content.SizeChanged += (_, e) =>
-        {
-            var h = e.NewSize.Height;
-            var lh = showLabel ? h * ratio : 0;
-
-            if (labelRow != null) labelRow.Height = new GridLength(lh);
-            if (name != null)
-            {
-                name.FontSize = Math.Clamp(lh * fontRatio, 8, 400);
-                name.LineHeight = lh;
-            }
-
-            var availH = Math.Max(0, h - lh);
-            var side = Math.Min(e.NewSize.Width, availH) * 0.88;   // 略让出瓷片边缘：图标不再顶着边框
-            if (side < 4) return;
-            iconBox.Width = side;
-            iconBox.Height = side;
-            if (letterText != null) letterText.FontSize = Math.Max(10, side * 0.45);
-        };
+        // 图标/名称尺寸按「按钮真实尺寸」等比推导，函数定义见下方 button 创建之后
+        //（不用 content 自己的 SizeChanged：栅格首轮布局期间 content 会被以极小的中间尺寸测量，
+        //  若那是最后一次事件，图标就被钉死成格子中央的小圆点）
 
         // 浅色主题：格子白底、边框降到半透明淡灰（玻璃处理，不再显硬线），高亮用强调蓝；
         // 画刷在构造里算过一份，全组共享（light 这一行是 CreateCell 里 letter/文字用到的）
@@ -646,6 +632,32 @@ public sealed class LauncherWidget : UserControl
             CornerRadius = new CornerRadius(_s.CornerRadius),
             Tag = app,
         };
+
+        // 图标尺寸走按钮真实尺寸：布局变化即重算，加载完成兜底一次最终尺寸。
+        // 按钮的 ActualWidth/ActualHeight 永远是布局完成后的真实值。
+        void ApplyTileSize()
+        {
+            var bw = button.ActualWidth - 4;   // 按钮内边距 2×2
+            var bh = button.ActualHeight - 4;
+            if (bw < 4 || bh < 4) return;
+
+            var lh = showLabel ? Math.Min(bh * ratio, bh * 0.4) : 0;
+            if (labelRow != null) labelRow.Height = new GridLength(lh);
+            if (name != null)
+            {
+                name.FontSize = Math.Clamp(lh * fontRatio, 8, 400);
+                name.LineHeight = lh;
+            }
+
+            var availH = Math.Max(0, bh - lh);
+            var side = Math.Min(bw, availH) * 0.88;   // 略让出瓷片边缘，图标不顶着边框
+            if (side < 4) return;
+            iconBox.Width = side;
+            iconBox.Height = side;
+            if (letterText != null) letterText.FontSize = Math.Max(10, side * 0.45);
+        }
+        button.SizeChanged += (_, _) => ApplyTileSize();
+        button.Loaded += (_, _) => ApplyTileSize();
 
         // 名称被省略（或干脆不显示）时，悬停用浮层补全
         if (_s.CellHoverTooltip)
@@ -718,42 +730,58 @@ public sealed class LauncherWidget : UserControl
         _grid.IsHitTestVisible = true;   // 排序中会临时关掉命中，复位时一并恢复
     }
 
-    /// <summary>创建半透明幽灵图标（底色框 + 图标/首字母），尺寸与原按钮一致，挂到最顶拖层。</summary>
+    /// <summary>创建跟手的幽灵：复刻真实格子的瓷片构图（同圆角 + 同比例留白），
+    /// 图标再包一层同圆角裁切 —— 边框圆角 = 图标圆角，消除界面上的错位感。</summary>
     private Grid BeginGhost(Button src)
     {
         var w = Math.Max(1, src.ActualWidth);
         var h = Math.Max(1, src.ActualHeight);
-        var ghost = new Grid { Width = w, Height = h, Opacity = 0.8 };
+        var radius = Math.Max(0, _s.CornerRadius);
+        var ghost = new Grid { Width = w, Height = h, Opacity = 0.85 };
+
+        // 瓷片底：与真实格子同款（同圆角），强调描边只在这里出现
         ghost.Children.Add(new Border
         {
-            CornerRadius = new CornerRadius(_s.CornerRadius),
+            CornerRadius = new CornerRadius(radius),
             Background = _cellHover,
             BorderBrush = _cellHoverBorder,
             BorderThickness = new Thickness(1),
         });
-        var icon = FindChild<Image>(src);
-        if (icon != null)
+
+        // 图标：与格子内同比例留白（88%），外面用同圆角 Layer 裁切出与边框一致的圆角
+        var side = Math.Min(w - 4, h - 4) * 0.88;
+        if (side > 4)
         {
-            ghost.Children.Add(new Image
+            var plate = new Border
             {
-                Source = icon.Source,
-                Stretch = Stretch.Uniform,
-                Margin = new Thickness(2),
-            });
-        }
-        else
-        {
-            var app = (AppEntry)src.Tag;
-            ghost.Children.Add(new TextBlock
-            {
-                Text = string.IsNullOrWhiteSpace(app.Name) ? "?" : app.Name[..1].ToUpperInvariant(),
-                FontSize = Math.Max(10, Math.Min(w, h) * 0.4),
-                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                Foreground = UiColor.Brush(UiColor.IsLight(_theme) ? "#FFFFFF" : "#0C1320", 0.95),
+                CornerRadius = new CornerRadius(radius),
+                Width = side,
+                Height = side,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
-            });
+            };
+            var icon = FindChild<Image>(src);
+            if (icon != null)
+            {
+                plate.Child = new Image { Source = icon.Source, Stretch = Stretch.Uniform };
+            }
+            else
+            {
+                var app = (AppEntry)src.Tag;
+                plate.Background = UiColor.Brush(UiColor.IsLight(_theme) ? "#2E3A48" : "#8FA3C4", 0.45);
+                plate.Child = new TextBlock
+                {
+                    Text = string.IsNullOrWhiteSpace(app.Name) ? "?" : app.Name[..1].ToUpperInvariant(),
+                    FontSize = Math.Max(10, side * 0.45),
+                    FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    Foreground = UiColor.Brush(UiColor.IsLight(_theme) ? "#FFFFFF" : "#0C1320", 0.95),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+            }
+            ghost.Children.Add(plate);
         }
+
         _dragLayer.Children.Add(ghost);
         _ghost = ghost;
         return ghost;
