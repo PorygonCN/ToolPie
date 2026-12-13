@@ -50,6 +50,7 @@ public sealed class LauncherWidget : UserControl
     private Border? _slot;          // 目标格深色占位框（放下位置提示）
     private Button? _sortSource;    // 正在被拖的源按钮
     private int _overTarget = -1;   // 最近一次指针所在格索引（松手落位用）
+    private Button? _pressButton;   // 排序候选：最后一次左键按下的按钮
 
     /// <summary>拖拽移动中：参数为相对本组件左上角的坐标。</summary>
     public event Action<LauncherWidget, Point>? MoveDrag;
@@ -201,7 +202,7 @@ public sealed class LauncherWidget : UserControl
         _root.PointerPressed += OnRootPressed;
         _root.PointerMoved += OnRootMoved;
         _root.PointerReleased += OnRootReleased;
-        _root.PointerCanceled += OnRootReleased;
+        _root.PointerCanceled += OnRootCanceled;
         _root.RightTapped += OnRootRightTapped;
     }
 
@@ -270,29 +271,130 @@ public sealed class LauncherWidget : UserControl
         // 右键交给 RightTapped 弹菜单，不触发拖动
         if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed) return;
 
-        // 兜底：按分组空白处时清掉任何残留的排序幽灵（如上次排序被系统打断）
-        ResetSortVisuals();
-
-        // 按在内部按钮上：交给按钮自身处理（按住即拖排序），不判为空白
+        // 按在内部按钮上：排序（按住即拖）的候选在按钮自身 Pressed 里记录
         if (FindParent<Button>(e.OriginalSource as DependencyObject) != null) return;
 
-        // 按分组空白处：按下即拖整个框，指针一动实时跟手
+        // 按分组空白处：先清残留排序视觉再进入整框拖动
+        ResetSortVisuals();
         _dragActive = true;
         _root.CapturePointer(e.Pointer);
     }
 
     private void OnRootMoved(object sender, PointerRoutedEventArgs e)
     {
-        if (!_dragActive) return;
-        MoveDrag?.Invoke(this, e.GetCurrentPoint(this).Position);
+        if (_dragActive)
+        {
+            MoveDrag?.Invoke(this, e.GetCurrentPoint(this).Position);
+            return;
+        }
+
+        // ---- 按钮排序：所有移动统一在这里收（不依赖按钮自身事件）----
+        if (!_sortActive)
+        {
+            if (_pressButton == null) return;
+            // hover 移动也会持续触发 PointerMoved：没按住左键绝不进排序
+            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) { _pressButton = null; return; }
+            var p = e.GetCurrentPoint(_pressButton).Position;
+            if (Math.Abs(p.X - _pressPoint.X) + Math.Abs(p.Y - _pressPoint.Y) < DragThreshold) return;
+
+            _sortSource = _pressButton;
+            _overTarget = IndexOf(_sortSource);
+            _sortActive = true;
+            _suppressClick = true;
+            _grid.IsHitTestVisible = false;   // 排序中按钮不参与命中：避免掠过时 hover 闪烁卡顿，松手事件也必达根
+            _sortSource.Opacity = 0.45;       // 源格变暗：示意"被拿起"
+            AnimateScale(_sortSource, _s.HoverScale);
+            PositionGhost(e);
+            return;
+        }
+
+        // 排序中：幽灵始终跟随指针，目标格显示占位提示
+        PositionGhost(e);
+        var over = HitIndex(_grid, e.GetCurrentPoint(_grid).Position);
+        var srcIdx = IndexOf(_sortSource!);
+        if (over >= 0 && over != srcIdx)
+        {
+            _overTarget = over;
+            UpdateSlot(over);
+        }
+        else
+        {
+            _overTarget = -1;
+            HideSlot();
+        }
     }
 
     private void OnRootReleased(object sender, PointerRoutedEventArgs e)
     {
-        if (!_dragActive) return;
-        _dragActive = false;
-        _root.ReleasePointerCaptures();
-        MoveEnd?.Invoke(this);
+        if (_dragActive)
+        {
+            _dragActive = false;
+            _root.ReleasePointerCaptures();
+            MoveEnd?.Invoke(this);
+            return;
+        }
+
+        if (_sortActive)
+        {
+            EndSort(e);
+            return;
+        }
+        _pressButton = null;   // 未进入排序 = 普通单击，交回按钮 Click
+    }
+
+    /// <summary>排序被系统打断（失焦/取消捕获）：整轮撤销，不落位。</summary>
+    private void OnRootCanceled(object sender, PointerRoutedEventArgs e)
+    {
+        if (_dragActive)
+        {
+            _dragActive = false;
+            _root.ReleasePointerCaptures();
+            MoveEnd?.Invoke(this);
+        }
+        if (_sortActive)
+        {
+            var src = _sortSource!;
+            ClearDragLayer();
+            RestoreSource(src);
+            _sortActive = false;
+            _sortSource = null;
+            _overTarget = -1;
+            _suppressClick = false;
+        }
+        _pressButton = null;
+        _grid.IsHitTestVisible = true;
+    }
+
+    /// <summary>排序结算：以松手瞬间指针命中格落位（现场命中，不依赖缓存）。</summary>
+    private void EndSort(PointerRoutedEventArgs e)
+    {
+        var src = _sortSource!;
+        var srcIdx = IndexOf(src);
+        var over = HitIndex(_grid, e.GetCurrentPoint(_grid).Position);
+        var landed = over >= 0 && over != srcIdx;
+
+        ClearDragLayer();              // 幽灵 + 占位框先撤
+        RestoreSource(src);
+        _grid.IsHitTestVisible = true;
+        _sortActive = false;
+        _sortSource = null;
+        _overTarget = -1;
+        _pressButton = null;
+
+        if (landed)
+        {
+            // 落位：把按钮从源格挪到指针所在格
+            _grid.Children.RemoveAt(srcIdx);
+            var target = over > srcIdx ? over - 1 : over;
+            _grid.Children.Insert(target, src);
+            ResetCellPositions();
+            FinishSort(src);
+            _suppressClick = true;     // 真排过序：压住本次该按钮的 Click，避免顺手启动程序
+        }
+        else
+        {
+            _suppressClick = false;    // 拖回原格松手：当普通单击，放行 Click 启动
+        }
     }
 
     // ==================== 右下角拖拽调尺寸 ====================
@@ -492,87 +594,14 @@ public sealed class LauncherWidget : UserControl
             AppLauncher.Launch(app, behavior, behavior.CloseAfterLaunch ? closeOverlay : null);
         };
 
-        // 按住图标拖动即排序：拖过阈值后源格半透明、幽灵图标跟随鼠标、目标格深色占位提示。
-        // 阈值内松手仍是普通单击（启动程序不受影响）；任何中断下次按下都会先彻底复位残留。
+        // 排序的按下/移动/释放全部由分组根上的统一逻辑接管（OnRootMoved/Released），这样指针
+        // 无论最终落在哪个按钮/空白上，松手事件都必然冒泡到根；按钮只负责记录按下候选。
         button.PointerPressed += (s, e) =>
         {
             if (e.GetCurrentPoint(button).Properties.IsRightButtonPressed) return;
             ResetSortVisuals();   // 上次排序被系统打断的残留视觉：先清干净再开始
+            _pressButton = button;
             _pressPoint = e.GetCurrentPoint(button).Position;
-        };
-        button.PointerMoved += (s, e) =>
-        {
-            if (!_sortActive)
-            {
-                // hover 移动也会持续触发 PointerMoved：没按住左键绝不进排序（否则仅悬停就会误起幽灵）
-                if (!e.GetCurrentPoint(button).Properties.IsLeftButtonPressed) return;
-                // 按着图标移动超过阈值 → 激活排序：源格半透明 + 幽灵跟随 + 捕获指针
-                var p = e.GetCurrentPoint(button).Position;
-                if (Math.Abs(p.X - _pressPoint.X) + Math.Abs(p.Y - _pressPoint.Y) < DragThreshold) return;
-                _sortSource = button;
-                _overTarget = IndexOf(button);
-                _sortActive = true;
-                _suppressClick = true;
-                button.CapturePointer(e.Pointer);
-                button.Opacity = 0.45;                // 源格变暗，示意"被拿起"
-                AnimateScale(button, _s.HoverScale);
-                PositionGhost(e);
-                return;
-            }
-
-            // 排序中：幽灵图形始终跟随鼠标
-            PositionGhost(e);
-
-            // 目标格占位提示：指针停在哪个格就高亮哪个（源格除外）
-            var over = HitIndex(_grid, e.GetCurrentPoint(_grid).Position);
-            var srcIdx = IndexOf(_sortSource!);
-            if (over >= 0 && over != srcIdx)
-            {
-                _overTarget = over;
-                UpdateSlot(over);
-            }
-            else
-            {
-                _overTarget = -1;
-                HideSlot();
-            }
-        };
-        button.PointerReleased += (s, e) =>
-        {
-            if (!_sortActive) return;   // 未进入排序 = 普通单击，交给 Click 启动
-            _sortActive = false;
-            var src = _sortSource!;
-            var srcIdx = IndexOf(src);
-            // 落位以松手瞬间指针所在格为准（现场命中），不依赖最后几帧 Moved 的缓存
-            // _overTarget——最后一帧 Moved 只要把指针判回源格（缓存的 _overTarget 被置 -1）就永不落位
-            var over = _overTarget >= 0 ? _overTarget : HitIndex(_grid, e.GetCurrentPoint(_grid).Position);
-            var landed = over >= 0 && over != srcIdx;
-            button.ReleasePointerCaptures();
-            ClearDragLayer();           // 幽灵 + 占位框先撤
-            RestoreSource(src);
-            _suppressClick = false;
-            _sortSource = null;
-            if (landed)
-            {
-                // 落位：把按钮从源格挪到落位格
-                _grid.Children.RemoveAt(srcIdx);
-                var target = over > srcIdx ? over - 1 : over;
-                _grid.Children.Insert(target, src);
-                ResetCellPositions();
-                FinishSort(src);
-                e.Handled = true;   // 真排过序：拦下本次 Click，避免顺手启动程序
-            }
-            // 拖过但回到原格松手：当单击处理，交给系统补发本次点击
-        };
-        button.PointerCanceled += (s, e) =>
-        {
-            if (!_sortActive) return;
-            _sortActive = false;
-            button.ReleasePointerCaptures();
-            ClearDragLayer();
-            RestoreSource(_sortSource!);
-            _suppressClick = false;
-            _sortSource = null;
         };
 
         return button;
@@ -594,12 +623,16 @@ public sealed class LauncherWidget : UserControl
         _suppressClick = false;
         _overTarget = -1;
         _pressPoint = default;
+        _pressButton = null;
+        _grid.IsHitTestVisible = true;   // 排序中会临时关掉命中，复位时一并恢复
     }
 
-    /// <summary>创建半透明幽灵图标（底色框 + 图标/首字母），挂到最顶拖层。</summary>
-    private Grid BeginGhost(Button src, double side)
+    /// <summary>创建半透明幽灵图标（底色框 + 图标/首字母），尺寸与原按钮一致，挂到最顶拖层。</summary>
+    private Grid BeginGhost(Button src)
     {
-        var ghost = new Grid { Width = side, Height = side, Opacity = 0.75 };
+        var w = Math.Max(1, src.ActualWidth);
+        var h = Math.Max(1, src.ActualHeight);
+        var ghost = new Grid { Width = w, Height = h, Opacity = 0.8 };
         ghost.Children.Add(new Border
         {
             CornerRadius = new CornerRadius(_s.CornerRadius),
@@ -614,7 +647,7 @@ public sealed class LauncherWidget : UserControl
             {
                 Source = icon.Source,
                 Stretch = Stretch.Uniform,
-                Margin = new Thickness(4),
+                Margin = new Thickness(2),
             });
         }
         else
@@ -623,7 +656,7 @@ public sealed class LauncherWidget : UserControl
             ghost.Children.Add(new TextBlock
             {
                 Text = string.IsNullOrWhiteSpace(app.Name) ? "?" : app.Name[..1].ToUpperInvariant(),
-                FontSize = Math.Max(10, side * 0.45),
+                FontSize = Math.Max(10, Math.Min(w, h) * 0.4),
                 FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                 Foreground = UiColor.Brush(UiColor.IsLight(_theme) ? "#FFFFFF" : "#0C1320", 0.95),
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -638,7 +671,7 @@ public sealed class LauncherWidget : UserControl
     /// <summary>幽灵中心对齐指针（坐标相对本控件；拖层在 Content 层，坐标系一致）。</summary>
     private void PositionGhost(PointerRoutedEventArgs e)
     {
-        var g = _ghost ?? BeginGhost(_sortSource!, _sortSource!.ActualWidth);
+        var g = _ghost ?? BeginGhost(_sortSource!);
         var pos = e.GetCurrentPoint(this).Position;
         Canvas.SetLeft(g, pos.X - g.Width / 2);
         Canvas.SetTop(g, pos.Y - g.Height / 2);
