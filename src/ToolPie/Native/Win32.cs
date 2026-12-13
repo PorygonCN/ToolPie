@@ -399,6 +399,21 @@ public static class Win32
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool DeleteObject(IntPtr hObject);
 
+    // ---- hIcon → 位图句柄（自取像素存 PNG，不再依赖 System.Drawing）----
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ICONINFO
+    {
+        public int fIcon;
+        public uint xHotspot;
+        public uint yHotspot;
+        public IntPtr hbmMask;
+        public IntPtr hbmColor;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetIconInfo(IntPtr hIcon, out ICONINFO piconinfo);
+
     // ---- HBITMAP 原始像素读取（保留 alpha，避免 FromHbitmap 把透明区刷成黑底）----
     [StructLayout(LayoutKind.Sequential)]
     public struct BITMAP

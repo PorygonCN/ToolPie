@@ -95,7 +95,7 @@ public sealed class TrayIcon : IDisposable
         var menu = CreatePopupMenu();
         AppendMenu(menu, MF_STRING, MenuShow, "显示面板");
         AppendMenu(menu, MF_STRING, MenuSettings, "打开设置");
-        AppendMenu(menu, MF_SEPARATOR, IntPtr.Zero, null);
+        AppendMenu(menu, MF_SEPARATOR, IntPtr.Zero, "");
         AppendMenu(menu, MF_STRING, MenuExit, "退出");
 
         GetCursorPos(out var pt);

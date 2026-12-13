@@ -47,8 +47,16 @@ public static class UiColor
         return Windows.UI.Color.FromArgb(a, r, g, b);
     }
 
+    /// <summary>按 (色值, 透明度) 缓存画笔：面板渲染 / 建格 / 设置窗口会反复取同款画刷，
+    /// 共享实例避免每次 new 一个 UI 资源（返回后只读使用，可安全复用）。</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Hex, byte Alpha), Microsoft.UI.Xaml.Media.SolidColorBrush> Cache = new();
+
     public static Microsoft.UI.Xaml.Media.SolidColorBrush Brush(string? hex, double opacity)
-        => new(Parse(hex, opacity));
+    {
+        var a = (byte)Math.Clamp(Math.Round(opacity * 255), 0, 255);
+        var key = ((hex ?? "").Trim().ToUpperInvariant(), a);
+        return Cache.GetOrAdd(key, static k => new(Parse(k.Hex, k.Alpha / 255.0)));
+    }
 
     /// <summary>把颜色转成配置串 "#RRGGBB"。</summary>
     public static string ToHex(Windows.UI.Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";

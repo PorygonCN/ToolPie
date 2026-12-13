@@ -36,10 +36,12 @@ public sealed class LauncherWidget : UserControl
     private Windows.Foundation.Point _resizeStart;
     private double _resizeStartW, _resizeStartH;
 
+    // ---- 格子画刷：构造时算一次，建所有格子共享（不再逐格 new UI 资源）----
+    private readonly SolidColorBrush _cellFlat, _cellFlatBorder, _cellHover, _cellHoverBorder;
+
     // ---- 长按拖拽状态 ----
     private readonly DispatcherQueueTimer _pressTimer;
     private Action? _onLongPress;
-    private Action? _onPressCancel;
     private bool _dragActive;   // 拖动整个分组
     private bool _sortActive;   // 拖动框内按钮排序
     private bool _sortMoved;    // 排序中是否真的移动过
@@ -86,6 +88,13 @@ public sealed class LauncherWidget : UserControl
         (_spanX, _spanY) = _s.IconSpanFor(widget);
         var cols = Math.Max(1, widget.ColSpan / _spanX);
         var rows = Math.Max(1, widget.RowSpan / _spanY);
+
+        // 浅色主题白底/深色主题用配置色——这一组画刷在构造里算一次，建格全部共享
+        var lightCells = UiColor.IsLight(_theme);
+        _cellFlat = lightCells ? UiColor.Brush("#FFFFFF", 0.92) : UiColor.Brush(_s.CellBackground, _s.CellBackgroundOpacity);
+        _cellFlatBorder = lightCells ? UiColor.Brush("#9AA1AA", 0.30) : UiColor.Brush(_s.CellBorderColor, _s.CellBorderOpacity);
+        _cellHover = lightCells ? UiColor.Brush("#FFFFFF", 1.00) : UiColor.Brush(_s.HoverBackground, _s.HoverBackgroundOpacity);
+        _cellHoverBorder = lightCells ? UiColor.Brush("#3B82F6", 1.00) : UiColor.Brush(_s.HoverBorderColor, _s.HoverBorderOpacity);
 
         _pressTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
         _pressTimer.Interval = TimeSpan.FromMilliseconds(LongPressMs);
@@ -346,7 +355,6 @@ public sealed class LauncherWidget : UserControl
     {
         _pressTimer.Stop();
         _onLongPress = null;
-        _onPressCancel = null;
     }
 
     // ==================== 内部按钮拖动排序 ====================
@@ -458,12 +466,13 @@ public sealed class LauncherWidget : UserControl
             if (letterText != null) letterText.FontSize = Math.Max(10, side * 0.45);
         };
 
-        // 浅色主题：格子白底、边框降到半透明淡灰（玻璃处理，不再显硬线），高亮用强调蓝
+        // 浅色主题：格子白底、边框降到半透明淡灰（玻璃处理，不再显硬线），高亮用强调蓝；
+        // 画刷在构造里算过一份，全组共享（light 这一行是 CreateCell 里 letter/文字用到的）
         var light = UiColor.IsLight(_theme);
-        var flat = light ? UiColor.Brush("#FFFFFF", 0.92) : UiColor.Brush(_s.CellBackground, _s.CellBackgroundOpacity);
-        var flatBorder = light ? UiColor.Brush("#9AA1AA", 0.30) : UiColor.Brush(_s.CellBorderColor, _s.CellBorderOpacity);
-        var hover = light ? UiColor.Brush("#FFFFFF", 1.00) : UiColor.Brush(_s.HoverBackground, _s.HoverBackgroundOpacity);
-        var hoverBorder = light ? UiColor.Brush("#3B82F6", 1.00) : UiColor.Brush(_s.HoverBorderColor, _s.HoverBorderOpacity);
+        var flat = _cellFlat;
+        var flatBorder = _cellFlatBorder;
+        var hover = _cellHover;
+        var hoverBorder = _cellHoverBorder;
 
         var button = new Button
         {

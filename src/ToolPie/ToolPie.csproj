@@ -19,7 +19,7 @@
 
     <RootNamespace>ToolPie</RootNamespace>
     <AssemblyName>ToolPie</AssemblyName>
-    <Version>0.5.0</Version>
+    <Version>0.6.0</Version>
     <IsPackable>false</IsPackable>
     <!-- 应用图标：嵌入 exe 资源（文件管理器/任务栏） -->
     <ApplicationIcon>icons\app.ico</ApplicationIcon>
@@ -36,7 +36,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.251106002" />
-    <PackageReference Include="System.Drawing.Common" Version="9.0.0" />
+    
   </ItemGroup>
 
   <!-- dotnet publish 不会带上 WinUI 的 XAML 编译产物（*.pri / *.xbf），

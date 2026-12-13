@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -13,13 +14,23 @@ namespace ToolPie.Services;
 /// 用系统的 256px 图标列表（SHImageList）而不是 SHGFI_LARGEICON 的 32px，
 /// 面板里图标拉大后才不会发糊；.lnk 先解析出目标程序的路径，
 /// 拿目标程序自身的图标，避免快捷方式叠加图标带出左下角小箭头。
+/// 写盘不再依赖 System.Drawing：把像素读出来用自带 Png 编码器落盘。
 /// </summary>
 public static class IconService
 {
     public static string CacheDir { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ToolPie", "icons");
 
+    /// <summary>path → 已解析的图标缓存文件（含失败缓存为 null，避免重复提取）。</summary>
+    private static readonly ConcurrentDictionary<string, string?> PathCache = new();
+
+    /// <summary>缓存文件 → 已解码位图：cell 反复重建时避免每次重新解码磁盘 PNG。</summary>
+    private static readonly ConcurrentDictionary<string, BitmapImage> ImageCache = new();
+
     public static string? GetCachedIconPath(string path)
+        => PathCache.GetOrAdd(path, p => ExtractAndCache(p));
+
+    private static string? ExtractAndCache(string path)
     {
         try
         {
@@ -74,20 +85,48 @@ public static class IconService
         list.GetIcon(info.iIcon, ILD_TRANSPARENT, out var hIcon);
         if (hIcon == IntPtr.Zero) return false;
 
-        // hIcon 归图片列表所有，不能 DestroyIcon；Clone 一份自有的再落盘
-        using (var icon = (System.Drawing.Icon)System.Drawing.Icon.FromHandle(hIcon).Clone())
-        using (var bmp = icon.ToBitmap())
-        {
-            bmp.Save(outFile, System.Drawing.Imaging.ImageFormat.Png);
-        }
-        return true;
+        // hIcon 归图片列表所有，不能 DestroyIcon
+        return TrySaveIconPng(hIcon, outFile);
     }
 
-    /// <summary>
-    /// 用 IShellItemImageFactory 取 256×256 高清图标（资源管理器提取图标的官方路径）。
-    /// 旧方案（SHGFI_LARGEICON 索引 + SHIL_JUMBO）的 32px 列表索引与 256px 列表经常对不上，
-    /// 对 256 尺寸图标会拿到空白 hIcon——这个接口直接从 shell item 出 256px HBITMAP，索引天然正确。
-    /// </summary>
+    /// <summary>hIcon → 位图像素 → PNG。ICONINFO 拆出颜色位图后走 DIB 像素读取，
+    /// 无 alpha 的（单色/老式图标）用 AND mask 合成透明区。</summary>
+    private static bool TrySaveIconPng(IntPtr hIcon, string outFile)
+    {
+        if (!GetIconInfo(hIcon, out var ico)) return false;
+        try
+        {
+            if (ico.hbmColor != IntPtr.Zero
+                && TryReadHbmPixels(ico.hbmColor, out var w, out var h, out var bgra))
+            {
+                // 32bpp 带 alpha 的图标直接写
+                if (HasRealAlpha(bgra))
+                {
+                    Png.Save(outFile, w, h, bgra);
+                    return true;
+                }
+                // 全透明 = 颜色图无 alpha（单色图标），用 AND mask 决定 alpha
+                if (ico.hbmMask != IntPtr.Zero && ApplyAndMask(bgra, w, h, ico.hbmMask))
+                {
+                    Png.Save(outFile, w, h, bgra);
+                    return true;
+                }
+            }
+            return false;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("icon png save failed: " + ex.Message);
+            return false;
+        }
+        finally
+        {
+            if (ico.hbmColor != IntPtr.Zero) DeleteObject(ico.hbmColor);
+            if (ico.hbmMask != IntPtr.Zero) DeleteObject(ico.hbmMask);
+        }
+    }
+
+    /// <summary>IShellItemImageFactory 提取 256×256 高清图标（资源管理器同款路径）。</summary>
     private static bool TryShellItemIcon(string path, string outFile)
     {
         try
@@ -96,17 +135,17 @@ public static class IconService
             if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out var factory) != 0 || factory == null)
                 return false;
 
-var hbm = IntPtr.Zero;
+            var hbm = IntPtr.Zero;
             var hr = factory.GetImage(new POINT { X = 256, Y = 256 }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, out hbm);
             Marshal.ReleaseComObject(factory);
             if (hr != 0 || hbm == IntPtr.Zero) return false;
 
             try
             {
-                // FromHbitmap 会丢掉 HBITMAP 的 alpha → 透明区变纯黑（图标黑边的根因）。
-                // 用 GetDIBits 读原始 32bpp BGRA（top-down），逐字节搬进 ARGB 位图，保住 alpha。
-                using (var bmp = BitmapFromHbmAlpha(hbm))
-                    bmp.Save(outFile, System.Drawing.Imaging.ImageFormat.Png);
+                // FromHbitmap 会丢掉 HBITMAP 的 alpha → 透明区变纯黑。GetDIBits 读原始
+                // 32bpp BGRA（top-down），保留 alpha 后交给 PNG 编码器落盘。
+                if (!TryReadHbmPixels(hbm, out var w, out var h, out var bgra)) return false;
+                Png.Save(outFile, w, h, bgra);
                 return true;
             }
             finally
@@ -121,22 +160,24 @@ var hbm = IntPtr.Zero;
         }
     }
 
-    /// <summary>从 HBITMAP 读取带 alpha 的 32bpp 像素，返回 System.Drawing.Bitmap。</summary>
-    private static System.Drawing.Bitmap BitmapFromHbmAlpha(IntPtr hbm)
+    /// <summary>GetDIBits 以 32bpp top-down 读 HBITMAP 的原始 BGRA 像素。</summary>
+    private static bool TryReadHbmPixels(IntPtr hbm, out int w, out int h, out byte[] bgra)
     {
+        w = h = 0;
+        bgra = Array.Empty<byte>();
         var bm = new BITMAP();
         if (GetObject(hbm, Marshal.SizeOf<BITMAP>(), out bm) == 0 || bm.bmWidth <= 0 || bm.bmHeight <= 0)
-            return System.Drawing.Bitmap.FromHbitmap(hbm);
+            return false;
 
-        var w = bm.bmWidth;
-        var h = bm.bmHeight;
+        w = bm.bmWidth;
+        h = bm.bmHeight;
         var bi = new BITMAPINFO
         {
             bmiHeader = new BITMAPINFOHEADER
             {
                 biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
                 biWidth = w,
-                biHeight = -h,   // 负数 = top-down，行序与 GDI+ LockBits 一致
+                biHeight = -h,   // 负数 = top-down，与输出字节序一致
                 biPlanes = 1,
                 biBitCount = 32,
                 biCompression = 0, // BI_RGB
@@ -153,23 +194,61 @@ var hbm = IntPtr.Zero;
         {
             ReleaseDC(IntPtr.Zero, dc);
         }
-        if (read <= 0) return System.Drawing.Bitmap.FromHbitmap(hbm);
+        if (read <= 0) return false;
 
-        var result = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        var data = result.LockBits(
-            new System.Drawing.Rectangle(0, 0, w, h),
-            System.Drawing.Imaging.ImageLockMode.WriteOnly,
-            System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        bgra = pixels;
+        return true;
+    }
+
+    private static bool HasRealAlpha(byte[] bgra)
+    {
+        for (var i = 3; i < bgra.Length; i += 4)
+            if (bgra[i] != 0) return true;
+        return false;
+    }
+
+    /// <summary>用 AND mask（1bpp）把全透明的图像合成出 alpha：mask 位为 1 处透明，
+    /// 其余保持原色（单色图标 mask 之外即前景，alpha 抬到不透明）。</summary>
+    private static bool ApplyAndMask(byte[] bgra, int w, int h, IntPtr hbmMask)
+    {
+        var rowBytes = ((w + 31) / 32) * 4;
+        var mask = new byte[rowBytes * h];
+        var bi = new BITMAPINFO
+        {
+            bmiHeader = new BITMAPINFOHEADER
+            {
+                biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
+                biWidth = w,
+                biHeight = -h,
+                biPlanes = 1,
+                biBitCount = 1,
+                biCompression = 0,
+            },
+        };
+        var dc = GetDC(IntPtr.Zero);
+        int read;
         try
         {
-            // DIB 32bpp 是 BGRA，与 Format32bppArgb 在内存中的字节序相同，直接拷贝
-            Marshal.Copy(pixels, 0, data.Scan0, pixels.Length);
+            read = GetDIBits(dc, hbmMask, 0, (uint)h, mask, ref bi, 0);
         }
         finally
         {
-            result.UnlockBits(data);
+            ReleaseDC(IntPtr.Zero, dc);
         }
-        return result;
+        if (read <= 0) return false;
+
+        for (var y = 0; y < h; y++)
+        {
+            var src = y * rowBytes;
+            for (var x = 0; x < w; x++)
+            {
+                var on = (mask[src + x / 8] >> (7 - (x % 8))) & 1;
+                var idx = (y * w + x) * 4 + 3;
+                if (on == 1) bgra[idx] = 0;
+                else if (bgra[idx] == 0) bgra[idx] = 255;
+            }
+        }
+        return true;
     }
 
     /// <summary>解析 .lnk 的目标路径（最多递归 3 层，防快捷方式套快捷方式）。</summary>
@@ -204,9 +283,12 @@ var hbm = IntPtr.Zero;
     {
         var file = GetCachedIconPath(path);
         if (file == null) return null;
+        if (ImageCache.TryGetValue(file, out var cached)) return cached;
         try
         {
-            return new BitmapImage(new Uri(file));
+            var img = new BitmapImage(new Uri(file));
+            ImageCache[file] = img;   // 同一缓存文件只解码一次，多格共享
+            return img;
         }
         catch
         {

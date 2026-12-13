@@ -25,6 +25,12 @@ public sealed class CanvasHost : UserControl
     private readonly List<WidgetInstance> _widgets;
     private readonly Action? _persist;
     private readonly bool _editMode;
+    /// <summary>空白命中层共享画刷（alpha=1 透明黑，肉眼不可见但保证参与命中测试）。</summary>
+    private static readonly SolidColorBrush HitLayerBrush = new(Windows.UI.Color.FromArgb(1, 0, 0, 0));
+
+    /// <summary>编辑模式蓝色边界框共享画刷。</summary>
+    private static readonly SolidColorBrush EditBoundaryBrush = new(Windows.UI.Color.FromArgb(255, 80, 150, 255));
+
     private readonly Action<WidgetInstance>? _widgetClicked;
     private readonly Canvas _stage = new();
     private readonly Dictionary<LauncherWidget, WidgetInstance> _byUi = new();
@@ -34,7 +40,6 @@ public sealed class CanvasHost : UserControl
     public GridMetrics? Metrics => _metrics;
 
     public event Action? CloseRequested;
-    public event Action? WidgetClicked;
 
     /// <summary>编辑模式（设置窗口预览）：布局/内容有改动时触发（用于标记「尚未保存」）。</summary>
     public event Action? Edited;
@@ -151,7 +156,7 @@ public sealed class CanvasHost : UserControl
         {
             Width = ActualWidth,
             Height = ActualHeight,
-            Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(1, 0, 0, 0)),
+            Fill = HitLayerBrush,
         });
 
         if (_editMode)
@@ -161,7 +166,7 @@ public sealed class CanvasHost : UserControl
             {
                 Width = ActualWidth,
                 Height = ActualHeight,
-                Stroke = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 80, 150, 255)),
+                Stroke = EditBoundaryBrush,
                 StrokeThickness = 3,
                 IsHitTestVisible = false,
             });
@@ -678,7 +683,6 @@ public sealed class CanvasHost : UserControl
                 Id = Guid.NewGuid().ToString("N")[..8],
                 Name = Path.GetFileNameWithoutExtension(full),
                 Path = full,
-                Icon = null,
             };
             _apps.Apps.Add(app);
             w.Apps.Add(app.Id);
