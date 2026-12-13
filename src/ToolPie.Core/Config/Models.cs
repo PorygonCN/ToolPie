@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace ToolPie.Config;
 
@@ -55,10 +56,9 @@ public sealed class OverlayConfig
     public int AnimationMs { get; set; } = 200;
 }
 
-/// <summary>程序框与内部程序的外观：边框、底色、悬停反馈。</summary>
-public sealed class WidgetStyleConfig
+/// <summary>程序框外观：边框、底色、柔光、圆角。</summary>
+public sealed class WidgetFrameStyle
 {
-    // ---- 程序框（整个框）----
     public bool ShowBorder { get; set; } = true;
     public string BorderColor { get; set; } = "#7FA3D9";
     public double BorderOpacity { get; set; } = 0.20;
@@ -72,34 +72,13 @@ public sealed class WidgetStyleConfig
     public double GlowOpacity { get; set; } = 0.06;
     public double GlowThickness { get; set; } = 3;
 
-    // ---- 内部程序（框里每一个应用格）----
-    public bool CellShowBorder { get; set; } = false;
-    public string CellBorderColor { get; set; } = "#9DBBEA";
-    public double CellBorderOpacity { get; set; } = 0.15;
-    public string CellBackground { get; set; } = "#162746";
-    public double CellBackgroundOpacity { get; set; } = 0.42;
+    /// <summary>圆角（程序框与内部程序格共用）。</summary>
+    public int CornerRadius { get; set; } = 20;
+}
 
-    // ---- 内部程序：名称 ----
-    /// <summary>是否在图标下方显示应用名称；关闭则图标占满整格。</summary>
-    public bool CellShowLabel { get; set; } = true;
-
-    /// <summary>名称区高度 = 组件高度 × 该比例（随组件高度等比缩放）。</summary>
-    public double CellLabelHeightRatio { get; set; } = 0.24;
-
-    /// <summary>名称字号 = 名称区高度 × 该比例（行高恒等于名称区高度，保证单行不溢出）。</summary>
-    public double CellLabelFontRatio { get; set; } = 0.62;
-
-    /// <summary>悬停时用提示浮层补全被省略的名称。</summary>
-    public bool CellHoverTooltip { get; set; } = true;
-
-    // ---- 内部单个组件的大小（以「格子数」为单位）----
-    /// <summary>单个应用格横向占几格：1=与格子等大，2=横向占两格（组件随之变大）。</summary>
-    public double CellSpanX { get; set; } = 1;
-
-    /// <summary>单个应用格纵向占几格。</summary>
-    public double CellSpanY { get; set; } = 1;
-
-    // ---- 布局边距 ----
+/// <summary>布局边距：程序框内外的空隙。</summary>
+public sealed class WidgetLayoutStyle
+{
     /// <summary>程序框外边距：相邻框之间留出的空隙（每侧取一半）。</summary>
     public double BoxMargin { get; set; } = 6;
 
@@ -108,33 +87,124 @@ public sealed class WidgetStyleConfig
 
     /// <summary>内部应用格之间的间隔。</summary>
     public double CellSpacing { get; set; } = 6;
+}
 
-    // ---- 程序组 header（标题栏）----
+/// <summary>内部程序：框里每一个应用格的外观、名称、占格。</summary>
+public sealed class WidgetCellStyle
+{
+    public bool ShowBorder { get; set; } = false;
+    public string BorderColor { get; set; } = "#9DBBEA";
+    public double BorderOpacity { get; set; } = 0.15;
+    public string Background { get; set; } = "#162746";
+    public double BackgroundOpacity { get; set; } = 0.42;
+
+    /// <summary>是否在图标下方显示应用名称；关闭则图标占满整格。</summary>
+    public bool ShowLabel { get; set; } = true;
+
+    /// <summary>名称区高度 = 组件高度 × 该比例（随组件高度等比缩放）。</summary>
+    public double LabelHeightRatio { get; set; } = 0.24;
+
+    /// <summary>名称字号 = 名称区高度 × 该比例（行高恒等于名称区高度，保证单行不溢出）。</summary>
+    public double LabelFontRatio { get; set; } = 0.62;
+
+    /// <summary>悬停时用提示浮层补全被省略的名称。</summary>
+    public bool HoverTooltip { get; set; } = true;
+
+    /// <summary>单个应用格横向占几格：1=与格子等大，2=横向占两格（组件随之变大）。</summary>
+    public double SpanX { get; set; } = 1;
+
+    /// <summary>单个应用格纵向占几格。</summary>
+    public double SpanY { get; set; } = 1;
+}
+
+/// <summary>程序组 header（标题栏）。</summary>
+public sealed class WidgetHeaderStyle
+{
     /// <summary>是否显示程序组 header（标题 + 设置按钮）。</summary>
-    public bool ShowHeader { get; set; } = true;
+    public bool Show { get; set; } = true;
+
     /// <summary>header 高度（像素）。</summary>
-    public double HeaderHeight { get; set; } = 26;
+    public double Height { get; set; } = 26;
+
     /// <summary>header 标题字号。</summary>
-    public double HeaderFontSize { get; set; } = 12;
+    public double FontSize { get; set; } = 12;
+}
 
-    // ---- 悬停（hover）----
-    public bool HoverAnimation { get; set; } = true;
-    public double HoverScale { get; set; } = 1.04;
-    public string HoverBorderColor { get; set; } = "#7FA3D9";
-    public double HoverBorderOpacity { get; set; } = 0.30;
-    public string HoverBackground { get; set; } = "#1A2C4A";
-    public double HoverBackgroundOpacity { get; set; } = 0.32;
+/// <summary>悬停（hover）反馈。</summary>
+public sealed class WidgetHoverStyle
+{
+    public bool Animation { get; set; } = true;
+    public double Scale { get; set; } = 1.04;
+    public string BorderColor { get; set; } = "#7FA3D9";
+    public double BorderOpacity { get; set; } = 0.30;
+    public string Background { get; set; } = "#1A2C4A";
+    public double BackgroundOpacity { get; set; } = 0.32;
+}
 
-    /// <summary>内部程序格圆角。</summary>
-    public int CornerRadius { get; set; } = 20;
+/// <summary>程序框组件样式：分组与设置窗口「程序框样式」页的 Section 一一对应。</summary>
+public sealed class WidgetStyleConfig
+{
+    /// <summary>程序框外观：边框、底色、柔光、圆角。</summary>
+    public WidgetFrameStyle Frame { get; set; } = new();
+
+    /// <summary>布局边距：程序框内外的空隙。</summary>
+    public WidgetLayoutStyle Layout { get; set; } = new();
+
+    /// <summary>内部程序：框里每一个应用格的外观、名称、占格。</summary>
+    public WidgetCellStyle Cell { get; set; } = new();
+
+    /// <summary>程序组 header（标题栏）。</summary>
+    public WidgetHeaderStyle Header { get; set; } = new();
+
+    /// <summary>悬停（hover）反馈。</summary>
+    public WidgetHoverStyle Hover { get; set; } = new();
 
     /// <summary>计算某程序组的实际图标占格数（IconSpan>0 时覆盖全局值）。</summary>
     public (int x, int y) IconSpanFor(WidgetInstance widget)
     {
         var span = Math.Max(0, widget.IconSpan);
         if (span > 0) return (span, span);
-        return (Math.Max(1, (int)Math.Round(CellSpanX)), Math.Max(1, (int)Math.Round(CellSpanY)));
+        return (Math.Max(1, (int)Math.Round(Cell.SpanX)), Math.Max(1, (int)Math.Round(Cell.SpanY)));
     }
+
+    // ---- 旧平铺字段的只读兼容转发（[JsonIgnore]：不参与 JSON 序列化）----
+    // JSON 与设置窗口统一走 Frame/Layout/Cell/Header/Hover 分层结构；
+    // 渲染/编辑代码仍可按旧字段名读取，避免在几十处引用点做机械化替换。
+
+    [JsonIgnore] public bool ShowBorder { get => Frame.ShowBorder; set => Frame.ShowBorder = value; }
+    [JsonIgnore] public string BorderColor { get => Frame.BorderColor; set => Frame.BorderColor = value; }
+    [JsonIgnore] public double BorderOpacity { get => Frame.BorderOpacity; set => Frame.BorderOpacity = value; }
+    [JsonIgnore] public double BorderThickness { get => Frame.BorderThickness; set => Frame.BorderThickness = value; }
+    [JsonIgnore] public string Background { get => Frame.Background; set => Frame.Background = value; }
+    [JsonIgnore] public double BackgroundOpacity { get => Frame.BackgroundOpacity; set => Frame.BackgroundOpacity = value; }
+    [JsonIgnore] public bool Glow { get => Frame.Glow; set => Frame.Glow = value; }
+    [JsonIgnore] public string GlowColor { get => Frame.GlowColor; set => Frame.GlowColor = value; }
+    [JsonIgnore] public double GlowOpacity { get => Frame.GlowOpacity; set => Frame.GlowOpacity = value; }
+    [JsonIgnore] public double GlowThickness { get => Frame.GlowThickness; set => Frame.GlowThickness = value; }
+    [JsonIgnore] public int CornerRadius { get => Frame.CornerRadius; set => Frame.CornerRadius = value; }
+    [JsonIgnore] public double BoxMargin { get => Layout.BoxMargin; set => Layout.BoxMargin = value; }
+    [JsonIgnore] public double BoxPadding { get => Layout.BoxPadding; set => Layout.BoxPadding = value; }
+    [JsonIgnore] public double CellSpacing { get => Layout.CellSpacing; set => Layout.CellSpacing = value; }
+    [JsonIgnore] public bool CellShowBorder { get => Cell.ShowBorder; set => Cell.ShowBorder = value; }
+    [JsonIgnore] public string CellBorderColor { get => Cell.BorderColor; set => Cell.BorderColor = value; }
+    [JsonIgnore] public double CellBorderOpacity { get => Cell.BorderOpacity; set => Cell.BorderOpacity = value; }
+    [JsonIgnore] public string CellBackground { get => Cell.Background; set => Cell.Background = value; }
+    [JsonIgnore] public double CellBackgroundOpacity { get => Cell.BackgroundOpacity; set => Cell.BackgroundOpacity = value; }
+    [JsonIgnore] public bool CellShowLabel { get => Cell.ShowLabel; set => Cell.ShowLabel = value; }
+    [JsonIgnore] public double CellLabelHeightRatio { get => Cell.LabelHeightRatio; set => Cell.LabelHeightRatio = value; }
+    [JsonIgnore] public double CellLabelFontRatio { get => Cell.LabelFontRatio; set => Cell.LabelFontRatio = value; }
+    [JsonIgnore] public bool CellHoverTooltip { get => Cell.HoverTooltip; set => Cell.HoverTooltip = value; }
+    [JsonIgnore] public double CellSpanX { get => Cell.SpanX; set => Cell.SpanX = value; }
+    [JsonIgnore] public double CellSpanY { get => Cell.SpanY; set => Cell.SpanY = value; }
+    [JsonIgnore] public bool ShowHeader { get => Header.Show; set => Header.Show = value; }
+    [JsonIgnore] public double HeaderHeight { get => Header.Height; set => Header.Height = value; }
+    [JsonIgnore] public double HeaderFontSize { get => Header.FontSize; set => Header.FontSize = value; }
+    [JsonIgnore] public bool HoverAnimation { get => Hover.Animation; set => Hover.Animation = value; }
+    [JsonIgnore] public double HoverScale { get => Hover.Scale; set => Hover.Scale = value; }
+    [JsonIgnore] public string HoverBorderColor { get => Hover.BorderColor; set => Hover.BorderColor = value; }
+    [JsonIgnore] public double HoverBorderOpacity { get => Hover.BorderOpacity; set => Hover.BorderOpacity = value; }
+    [JsonIgnore] public string HoverBackground { get => Hover.Background; set => Hover.Background = value; }
+    [JsonIgnore] public double HoverBackgroundOpacity { get => Hover.BackgroundOpacity; set => Hover.BackgroundOpacity = value; }
 }
 
 public sealed class BehaviorConfig
@@ -175,11 +245,23 @@ public sealed class ConfigSection
     public int HotReloadDebounceMs { get; set; } = 300;
 }
 
-/// <summary>三合一配置根：窗口/样式/行为 + 应用库 + 画布布局，全部落在单个 toolpie.json。</summary>
+/// <summary>
+/// 三合一配置根：程序（Window）+ 组件（Widget）/ 应用库（Apps）/ 画布布局（Canvas），全部落在单个 toolpie.json。
+/// 顶层四节与设置窗口「程序设置 / 组件设置」两大组一一对应：
+/// Window = 程序设置；Widget｜Apps｜Canvas = 组件设置。
+/// </summary>
 public sealed class ToolPieConfig
 {
+    /// <summary>程序设置：热键、画布网格、面板外观、交互行为、主题。</summary>
     public WindowConfig Window { get; set; } = new();
+
+    /// <summary>组件设置 · 程序框样式：Frame / Layout / Cell / Header / Hover。</summary>
+    public WidgetStyleConfig Widget { get; set; } = new();
+
+    /// <summary>组件设置 · 应用库。</summary>
     public AppsConfig Apps { get; set; } = new();
+
+    /// <summary>组件设置 · 画布布局。</summary>
     public CanvasFile Canvas { get; set; } = new();
 }
 
@@ -188,7 +270,6 @@ public sealed class WindowConfig
     public HotkeyConfig Hotkey { get; set; } = new();
     public CanvasConfig Canvas { get; set; } = new();
     public OverlayConfig Overlay { get; set; } = new();
-    public WidgetStyleConfig Widget { get; set; } = new();
     public BehaviorConfig Behavior { get; set; } = new();
     public ConfigSection Config { get; set; } = new();
 

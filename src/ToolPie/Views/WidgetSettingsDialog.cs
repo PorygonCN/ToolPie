@@ -44,7 +44,7 @@ public sealed class WidgetSettingsDialog : ContentDialog
     /// <param name="hwnd">宿主窗口句柄（文件选择用；IntPtr.Zero 时隐藏「添加 exe」按钮）。</param>
     public WidgetSettingsDialog(
         XamlRoot root,
-        WindowConfig cfg,
+        WidgetStyleConfig style,
         AppsConfig apps,
         WidgetInstance widget,
         IntPtr hwnd = default,
@@ -53,7 +53,7 @@ public sealed class WidgetSettingsDialog : ContentDialog
         XamlRoot = root;
         _widget = widget;
         _apps = apps;
-        _style = cfg.Widget;
+        _style = style;
         _hwnd = hwnd;
         _uiQueue = uiQueue;
 

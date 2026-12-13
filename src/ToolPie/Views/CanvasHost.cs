@@ -20,6 +20,7 @@ namespace ToolPie.Views;
 public sealed class CanvasHost : UserControl
 {
     private readonly WindowConfig _cfg;
+    private readonly WidgetStyleConfig _style;
     private readonly AppsConfig _apps;
     private readonly List<WidgetInstance> _widgets;
     private readonly Action? _persist;
@@ -58,6 +59,7 @@ public sealed class CanvasHost : UserControl
     /// </summary>
     public CanvasHost(
         WindowConfig cfg,
+        WidgetStyleConfig style,
         AppsConfig apps,
         List<WidgetInstance> widgets,
         Action? persist = null,
@@ -66,6 +68,7 @@ public sealed class CanvasHost : UserControl
         double? backgroundFloor = null)
     {
         _cfg = cfg;
+        _style = style;
         _apps = apps;
         _widgets = widgets;
         _persist = persist;
@@ -118,7 +121,7 @@ public sealed class CanvasHost : UserControl
         var m = GridMetrics.Compute(
             ActualWidth, ActualHeight,
             _cfg.Canvas.Columns, _cfg.Canvas.CellMinSize, _cfg.Canvas.PaddingMode,
-            Math.Max(0, _cfg.Widget.BoxMargin));
+            Math.Max(0, _style.Layout.BoxMargin));
 
         _metrics = m;
         Log.Info($"canvas metrics: avail={ActualWidth:0.}x{ActualHeight:0.} columns={m.Columns} rows={m.Rows} cell={m.CellSize:0.} pad=({m.PadLeft:0.},{m.PadTop:0.})");
@@ -150,7 +153,7 @@ public sealed class CanvasHost : UserControl
             }
 
             var apps = ResolveApps(w);
-            var widget = new LauncherWidget(w, apps, m.CellSize, _cfg,
+            var widget = new LauncherWidget(w, apps, m.CellSize, _cfg, _style,
                 () => CloseRequested?.Invoke(),
                 _editMode ? () => _widgetClicked?.Invoke(w) : null);
 
@@ -502,7 +505,7 @@ public sealed class CanvasHost : UserControl
                 return;
             }
 
-            var capacity = LayoutValidator.Capacity(widget, _cfg.Widget);
+            var capacity = LayoutValidator.Capacity(widget, _style);
             var added = false;
             foreach (var item in items)
             {

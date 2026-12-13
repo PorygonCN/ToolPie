@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace ToolPie.Config;
@@ -38,6 +39,7 @@ public sealed class ConfigService
     public ToolPieConfig Root => _root;
 
     public WindowConfig Window => _root.Window;
+    public WidgetStyleConfig Widget => _root.Widget;
     public AppsConfig Apps => _root.Apps;
     public CanvasFile Canvas => _root.Canvas;
 
@@ -58,9 +60,10 @@ public sealed class ConfigService
         return svc;
     }
 
-    /// <summary>纯反序列化（不写盘、不备份），供 ConfigValidator 与热加载预校验复用。</summary>
+    /// <summary>纯反序列化（不写盘、不备份），供 ConfigValidator 与热加载预校验复用。
+    /// 反序列化前先做一次结构迁移，保证旧版 Window.Widget 平铺结构落到新顶层 Widget 分组。</summary>
     public static ToolPieConfig? Deserialize(string json)
-        => JsonSerializer.Deserialize<ToolPieConfig>(json, Read);
+        => JsonSerializer.Deserialize<ToolPieConfig>(NormalizeStructure(json), Read);
 
     private static ToolPieConfig? LoadRoot(string file)
     {
@@ -74,7 +77,13 @@ public sealed class ConfigService
                 WriteAtomic(file, restored, Header);
                 return restored;
             }
-            return Deserialize(json);
+            var normalized = NormalizeStructure(json);
+            if (!string.Equals(normalized, json, StringComparison.Ordinal))
+            {
+                // 旧结构（Window.Widget 平铺）→ 迁移为顶层 Widget 分组，并把新结构写回盘（保留 .bak）
+                WriteRaw(file, Header + "\n" + normalized);
+            }
+            return Deserialize(normalized);
         }
         catch (JsonException ex)
         {
@@ -154,10 +163,122 @@ public sealed class ConfigService
         catch { return null; }
     }
 
+    // ==================== 结构迁移：Window.Widget 平铺 → 顶层 Widget 分组 ====================
+    // 旧版把程序框样式（31 个平铺字段）埋在 window.widget 下，与设置窗口「组件设置」分组错位。
+    // 新版把 widget 提为顶层节点并拆成 frame/layout/cell/header/hover 五个子段：
+    // 配置文件结构从此与设置窗口分组一一对应（见 Models.ToolPieConfig 注释）。
+
+    /// <summary>旧平铺字段 →（新分组, 新字段名）。</summary>
+    private static readonly (string Old, string Group, string New)[] WidgetFieldMap =
+    {
+        // 程序框外观
+        ("ShowBorder", "Frame", "ShowBorder"),
+        ("BorderColor", "Frame", "BorderColor"),
+        ("BorderOpacity", "Frame", "BorderOpacity"),
+        ("BorderThickness", "Frame", "BorderThickness"),
+        ("Background", "Frame", "Background"),
+        ("BackgroundOpacity", "Frame", "BackgroundOpacity"),
+        ("Glow", "Frame", "Glow"),
+        ("GlowColor", "Frame", "GlowColor"),
+        ("GlowOpacity", "Frame", "GlowOpacity"),
+        ("GlowThickness", "Frame", "GlowThickness"),
+        ("CornerRadius", "Frame", "CornerRadius"),
+        // 布局边距
+        ("BoxMargin", "Layout", "BoxMargin"),
+        ("BoxPadding", "Layout", "BoxPadding"),
+        ("CellSpacing", "Layout", "CellSpacing"),
+        // 内部程序
+        ("CellShowBorder", "Cell", "ShowBorder"),
+        ("CellBorderColor", "Cell", "BorderColor"),
+        ("CellBorderOpacity", "Cell", "BorderOpacity"),
+        ("CellBackground", "Cell", "Background"),
+        ("CellBackgroundOpacity", "Cell", "BackgroundOpacity"),
+        ("CellShowLabel", "Cell", "ShowLabel"),
+        ("CellLabelHeightRatio", "Cell", "LabelHeightRatio"),
+        ("CellLabelFontRatio", "Cell", "LabelFontRatio"),
+        ("CellHoverTooltip", "Cell", "HoverTooltip"),
+        ("CellSpanX", "Cell", "SpanX"),
+        ("CellSpanY", "Cell", "SpanY"),
+        // 程序组 header
+        ("ShowHeader", "Header", "Show"),
+        ("HeaderHeight", "Header", "Height"),
+        ("HeaderFontSize", "Header", "FontSize"),
+        // 悬停
+        ("HoverAnimation", "Hover", "Animation"),
+        ("HoverScale", "Hover", "Scale"),
+        ("HoverBorderColor", "Hover", "BorderColor"),
+        ("HoverBorderOpacity", "Hover", "BorderOpacity"),
+        ("HoverBackground", "Hover", "Background"),
+        ("HoverBackgroundOpacity", "Hover", "BackgroundOpacity"),
+    };
+
+    /// <summary>
+    /// 结构迁移：旧版 window.widget 平铺 → 顶层 widget 分组（键名大小写不敏感）。
+    /// 已是新结构 / 无 widget 节点 / 解析失败时原样返回，交由反序列化与校验层照常处理。
+    /// </summary>
+    public static string NormalizeStructure(string json)
+    {
+        try
+        {
+            if (JsonNode.Parse(json, documentOptions: new JsonDocumentOptions
+                {
+                    CommentHandling = JsonCommentHandling.Skip,
+                    AllowTrailingCommas = true,
+                }) is not JsonObject root) return json;
+
+            var window = FindObject(root, "Window");
+            if (window == null) return json;
+            var old = FindObject(window, "Widget");
+            if (old == null) return json;   // 已是新结构（顶层 widget 由反序列化落模型）
+
+            var widget = new JsonObject();
+            foreach (var group in new[] { "Frame", "Layout", "Cell", "Header", "Hover" })
+                widget[group] = new JsonObject();
+
+            foreach (var f in WidgetFieldMap)
+            {
+                var value = FindValue(old, f.Old);
+                if (value == null || widget[f.Group] is not JsonObject target) continue;
+                target[f.New] = value.DeepClone();
+            }
+
+            // 移除 window 下的旧 widget 节点（用户手改时键名大小写可能不同）
+            var oldKeys = new List<string>();
+            foreach (var kv in window) oldKeys.Add(kv.Key);
+            foreach (var key in oldKeys)
+                if (string.Equals(key, "Widget", StringComparison.OrdinalIgnoreCase))
+                    window.Remove(key);
+            root["Widget"] = widget;
+            return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        }
+        catch
+        {
+            return json;   // 解析失败原样返回（保持原有报错路径）
+        }
+    }
+
+    /// <summary>大小写不敏感取子对象（用户手改配置时键名大小写可能不同）。</summary>
+    private static JsonObject? FindObject(JsonObject obj, string key)
+    {
+        foreach (var kv in obj)
+            if (string.Equals(kv.Key, key, StringComparison.OrdinalIgnoreCase))
+                return kv.Value as JsonObject;
+        return null;
+    }
+
+    /// <summary>大小写不敏感取值。</summary>
+    private static JsonNode? FindValue(JsonObject obj, string key)
+    {
+        foreach (var kv in obj)
+            if (string.Equals(kv.Key, key, StringComparison.OrdinalIgnoreCase))
+                return kv.Value;
+        return null;
+    }
+
     /// <summary>整体保存到单文件 toolpie.json（设置页「保存」与画布拖拽落盘共用）。</summary>
-    public static void SaveAll(WindowConfig window, AppsConfig apps, CanvasFile canvas)
+    public static void SaveAll(WindowConfig window, WidgetStyleConfig widget, AppsConfig apps, CanvasFile canvas)
         => WriteAtomic(ConfigFile,
-            new ToolPieConfig { Window = window, Apps = apps, Canvas = canvas }, Header);
+            new ToolPieConfig { Window = window, Widget = widget, Apps = apps, Canvas = canvas }, Header);
 
     /// <summary>放弃内存改动：从盘上重读配置，替换到同一实例（引用不动，各持有方自然生效）。</summary>
     public void Reload()
@@ -186,12 +307,30 @@ public sealed class ConfigService
         File.Move(tmp, file, true);
     }
 
+    /// <summary>
+    /// 以原始文本原子写盘（结构迁移专用：迁移后的 JSON 已是新文件内容，不再走泛型序列化，
+    /// 避免把 JSON 文本整体当字符串再包一层引号转义；同样保留 .bak 备份）。
+    /// </summary>
+    private static void WriteRaw(string file, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var tmp = file + ".tmp";
+        File.WriteAllText(tmp, text);
+        try
+        {
+            if (File.Exists(file)) File.Copy(file, file + ".bak", true);
+        }
+        catch { /* 忽略 */ }
+        File.Move(tmp, file, true);
+    }
+
     private const string Header =
-        "// ToolPie 全部配置（三合一：窗口/样式/行为 + 应用库 + 画布布局，支持 // 注释，保存后自动生效）";
+        "// ToolPie 全部配置（三合一：程序设置 Window + 组件设置 Widget/Apps/Canvas，支持 // 注释，保存后自动生效）";
 
     private static ToolPieConfig DefaultRoot() => new()
     {
         Window = new WindowConfig(),
+        Widget = new WidgetStyleConfig(),
         Apps = DefaultAppsConfig(),
         Canvas = DefaultCanvasConfig(),
     };

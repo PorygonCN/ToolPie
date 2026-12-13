@@ -67,7 +67,7 @@ public class ConfigValidatorTests
     {
         var cfg = ValidConfig();
         var widget = cfg.Canvas.Widgets[0];  // 3×2 格
-        var style = cfg.Window.Widget;       // 全局 span=1×1 → 容量 6
+        var style = cfg.Widget;              // 全局 span=1×1 → 容量 6
 
         Assert.Equal(6, ToolPie.Core.Layout.LayoutValidator.Capacity(widget, style));
 

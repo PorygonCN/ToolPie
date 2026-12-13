@@ -71,10 +71,11 @@ public sealed class LauncherWidget : UserControl
         IReadOnlyList<AppEntry> apps,
         double cellSize,
         WindowConfig cfg,
+        WidgetStyleConfig style,
         Action closeOverlay,
         Action? onCellClick = null)
     {
-        _s = cfg.Widget;
+        _s = style;
         _theme = cfg.Theme;
         _animMs = Math.Clamp(cfg.Overlay.AnimationMs, 0, 1000);
         _widget = widget;

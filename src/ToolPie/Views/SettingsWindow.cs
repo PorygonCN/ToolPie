@@ -234,7 +234,10 @@ public sealed partial class SettingsWindow : Window
 
     // ==================== 左侧导航 ====================
 
-    /// <summary>重建左侧菜单：程序设置（通用参数）+ 组件设置（程序组管理）。</summary>
+    /// <summary>
+/// 重建左侧菜单：按 section 的 Group 字段输出「程序设置 / 组件设置」两栏。
+/// 分组顺序与配置文件顶层结构对应（Window = 程序设置；Widget/Apps/Canvas = 组件设置）。
+/// </summary>
     private void RebuildNav()
     {
         _navStack.Children.Clear();
@@ -243,12 +246,19 @@ public sealed partial class SettingsWindow : Window
         for (var i = 0; i < _settingsSections.Count; i++)
         {
             var s = _settingsSections[i];
+            if (s.Group == "组件设置") continue;   // 归到下方组件设置栏
             var item = NavItem(s.Title, s.Page);
             if (i == 0) { item.IsChecked = true; _contentHost.Content = s.Page; }
             _navStack.Children.Add(item);
         }
 
         _navStack.Children.Add(NavGroup("组件设置"));
+        for (var i = 0; i < _settingsSections.Count; i++)
+        {
+            var s = _settingsSections[i];
+            if (s.Group != "组件设置") continue;
+            _navStack.Children.Add(NavItem(s.Title, s.Page));
+        }
         _navStack.Children.Add(NavItem("程序组", BuildComponentsPage()));
     }
 
@@ -287,7 +297,7 @@ public sealed partial class SettingsWindow : Window
 
         foreach (var w in _cfg.Canvas.Widgets.ToList())
         {
-            var capacity = LayoutValidator.Capacity(w, _cfg.Window.Widget);
+            var capacity = LayoutValidator.Capacity(w, _cfg.Widget);
             var card = new Border
             {
                 Background = UiColor.Brush("#1E1E1E", 1),
@@ -367,7 +377,7 @@ public sealed partial class SettingsWindow : Window
     {
         try
         {
-            var dlg = new WidgetSettingsDialog(Content.XamlRoot, _cfg.Window, _cfg.Apps, widget, _hwnd, _uiQueue);
+            var dlg = new WidgetSettingsDialog(Content.XamlRoot, _cfg.Widget, _cfg.Apps, widget, _hwnd, _uiQueue);
             dlg.Saved += () =>
             {
                 RebuildNav();
@@ -411,7 +421,7 @@ public sealed partial class SettingsWindow : Window
                 return;
             }
 
-            ConfigService.SaveAll(_cfg.Window, _cfg.Apps, _cfg.Canvas);   // 校验通过才真正写盘
+            ConfigService.SaveAll(_cfg.Window, _cfg.Widget, _cfg.Apps, _cfg.Canvas);   // 校验通过才真正写盘
             SetStatus("已保存到 toolpie.json（正在显示的面板即时刷新）");
             ConfigSaved?.Invoke();
         }
@@ -428,7 +438,7 @@ public sealed partial class SettingsWindow : Window
         try
         {
             if (!File.Exists(ConfigService.ConfigFile))
-                ConfigService.SaveAll(_cfg.Window, _cfg.Apps, _cfg.Canvas);
+                ConfigService.SaveAll(_cfg.Window, _cfg.Widget, _cfg.Apps, _cfg.Canvas);
             Process.Start(new ProcessStartInfo(ConfigService.ConfigFile) { UseShellExecute = true });
             SetStatus("已用默认程序打开 toolpie.json");
         }

@@ -29,14 +29,14 @@ public sealed partial class SettingsWindow
     private NumberBox _cellSpanYBox = null!;
     private readonly List<(CheckBox Box, Action<bool> Setter)> _toggles = new();
 
-    /// <summary>一个设置分组：左侧菜单标题 + 对应的设置内容页。</summary>
-    private sealed record SettingsSection(string Title, UIElement Page);
+    /// <summary>一个设置分组：所属大组（程序设置/组件设置）+ 左侧菜单标题 + 对应的设置内容页。</summary>
+    private sealed record SettingsSection(string Group, string Title, UIElement Page);
 
     /// <summary>把原「设置」单页按主题拆成若干分组页，供左侧菜单聚合。</summary>
     private List<SettingsSection> BuildSettingsSections()
     {
         var o = _cfg.Window.Overlay;
-        var w = _cfg.Window.Widget;
+        var w = _cfg.Widget;
         var sections = new List<SettingsSection>();
 
         // ---- 热键与画布 ----
@@ -54,14 +54,7 @@ public sealed partial class SettingsWindow
             stack.Children.Add(Row("网格列数", _columnsBox));
             stack.Children.Add(Row("格子最小边长", _cellMinBox));
 
-            _boxMarginBox = new NumberBox { Value = w.BoxMargin, Minimum = 0, Maximum = 40, SmallChange = 1 };
-            _boxPaddingBox = new NumberBox { Value = w.BoxPadding, Minimum = 0, Maximum = 40, SmallChange = 1 };
-            _cellSpacingBox = new NumberBox { Value = w.CellSpacing, Minimum = 0, Maximum = 40, SmallChange = 1 };
-            stack.Children.Add(Row("组件框外边距（框与框之间）", _boxMarginBox));
-            stack.Children.Add(Row("组件框内边距（边框到子格）", _boxPaddingBox));
-            stack.Children.Add(Row("子组件间隔", _cellSpacingBox));
-
-            sections.Add(new("热键与网格", Page(stack)));
+            sections.Add(new("程序设置", "热键与网格", Page(stack)));
         }
 
         // ---- 面板外观：面板 + 程序框 + 柔光 ----
@@ -86,29 +79,35 @@ public sealed partial class SettingsWindow
             stack.Children.Add(Check("边缘晕影（中心通透、四周渐深）", o.Vignette, v => o.Vignette = v));
             stack.Children.Add(SliderRow("晕影强度（边缘额外加深的浓度）", o.VignetteStrength, 1, v => o.VignetteStrength = v));
 
+            sections.Add(new("程序设置", "面板外观", Page(stack)));
+        }
+
+        // ---- 程序外观：内部程序 + 悬停 ----
+        {
+            var stack = NewStack();
+
             stack.Children.Add(Section("外观：程序框"));
             stack.Children.Add(Check("程序框显示边框", w.ShowBorder, v => w.ShowBorder = v));
             stack.Children.Add(ColorRow("程序框边框 / 浓度", () => w.BorderColor, v => w.BorderColor = v,
                 () => w.BorderOpacity, v => w.BorderOpacity = v));
             stack.Children.Add(ColorRow("程序框底色 / 浓度", () => w.Background, v => w.Background = v,
                 () => w.BackgroundOpacity, v => w.BackgroundOpacity = v));
-
             stack.Children.Add(Check("柔光外圈（把硬边框化成软边）", w.Glow, v => w.Glow = v));
             stack.Children.Add(ColorRow("柔光颜色 / 浓度", () => w.GlowColor, v => w.GlowColor = v,
                 () => w.GlowOpacity, v => w.GlowOpacity = v));
-
             _borderThicknessBox = new NumberBox { Value = w.BorderThickness, Minimum = 0, Maximum = 8, SmallChange = 1 };
             _cornerRadiusBox = new NumberBox { Value = w.CornerRadius, Minimum = 0, Maximum = 32, SmallChange = 1 };
             _glowThicknessBox = new NumberBox { Value = w.GlowThickness, Minimum = 0, Maximum = 24, SmallChange = 1 };
             stack.Children.Add(Row("边框粗细 / 圆角（程序框与内部格共用）", Two(_borderThicknessBox, _cornerRadiusBox)));
             stack.Children.Add(Row("柔光粗细", _glowThicknessBox));
 
-            sections.Add(new("面板外观", Page(stack)));
-        }
-
-        // ---- 程序外观：内部程序 + 悬停 ----
-        {
-            var stack = NewStack();
+            stack.Children.Add(Section("布局边距"));
+            _boxMarginBox = new NumberBox { Value = w.BoxMargin, Minimum = 0, Maximum = 40, SmallChange = 1 };
+            _boxPaddingBox = new NumberBox { Value = w.BoxPadding, Minimum = 0, Maximum = 40, SmallChange = 1 };
+            _cellSpacingBox = new NumberBox { Value = w.CellSpacing, Minimum = 0, Maximum = 40, SmallChange = 1 };
+            stack.Children.Add(Row("程序框外边距（框与框之间）", _boxMarginBox));
+            stack.Children.Add(Row("程序框内边距（边框到子格）", _boxPaddingBox));
+            stack.Children.Add(Row("子组件间隔", _cellSpacingBox));
 
             stack.Children.Add(Section("外观：内部程序"));
             stack.Children.Add(Check("内部程序显示边框", w.CellShowBorder, v => w.CellShowBorder = v));
@@ -141,7 +140,7 @@ public sealed partial class SettingsWindow
             stack.Children.Add(Row("悬停放大倍数", _hoverScaleBox));
             stack.Children.Add(Row("动画时长（毫秒）", _animMsBox));
 
-            sections.Add(new("程序外观", Page(stack)));
+            sections.Add(new("组件设置", "程序框样式", Page(stack)));
         }
 
         // ---- 交互行为 ----
@@ -174,7 +173,7 @@ public sealed partial class SettingsWindow
             };
             stack.Children.Add(tip);
 
-            sections.Add(new("交互行为", Page(stack)));
+            sections.Add(new("程序设置", "交互行为", Page(stack)));
         }
 
         return sections;
@@ -351,17 +350,17 @@ public sealed partial class SettingsWindow
         _cfg.Window.Canvas.Columns = (int)_columnsBox.Value;
         _cfg.Window.Canvas.CellMinSize = (int)_cellMinBox.Value;
 
-        _cfg.Window.Widget.BorderThickness = _borderThicknessBox.Value;
-        _cfg.Window.Widget.CornerRadius = (int)_cornerRadiusBox.Value;
-        _cfg.Window.Widget.HoverScale = _hoverScaleBox.Value;
-        _cfg.Window.Widget.GlowThickness = _glowThicknessBox.Value;
-        _cfg.Window.Widget.BoxMargin = _boxMarginBox.Value;
-        _cfg.Window.Widget.BoxPadding = _boxPaddingBox.Value;
-        _cfg.Window.Widget.CellSpacing = _cellSpacingBox.Value;
-        _cfg.Window.Widget.CellLabelHeightRatio = _labelRatioBox.Value;
-        _cfg.Window.Widget.CellLabelFontRatio = _labelFontRatioBox.Value;
-        _cfg.Window.Widget.CellSpanX = _cellSpanXBox.Value;
-        _cfg.Window.Widget.CellSpanY = _cellSpanYBox.Value;
+        _cfg.Widget.BorderThickness = _borderThicknessBox.Value;
+        _cfg.Widget.CornerRadius = (int)_cornerRadiusBox.Value;
+        _cfg.Widget.HoverScale = _hoverScaleBox.Value;
+        _cfg.Widget.GlowThickness = _glowThicknessBox.Value;
+        _cfg.Widget.BoxMargin = _boxMarginBox.Value;
+        _cfg.Widget.BoxPadding = _boxPaddingBox.Value;
+        _cfg.Widget.CellSpacing = _cellSpacingBox.Value;
+        _cfg.Widget.CellLabelHeightRatio = _labelRatioBox.Value;
+        _cfg.Widget.CellLabelFontRatio = _labelFontRatioBox.Value;
+        _cfg.Widget.CellSpanX = _cellSpanXBox.Value;
+        _cfg.Widget.CellSpanY = _cellSpanYBox.Value;
         _cfg.Window.Overlay.AnimationMs = (int)_animMsBox.Value;
 
         foreach (var (box, setter) in _toggles)

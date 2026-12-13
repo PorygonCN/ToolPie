@@ -20,6 +20,7 @@ namespace ToolPie.Views;
 public sealed partial class OverlayWindow : Window
 {
     private WindowConfig _config;
+    private WidgetStyleConfig _widgetStyle = new();
     private readonly IntPtr _hwnd;
     private readonly AppWindow _appWindow;
     private OverlappedPresenter _presenter = null!;   // 按窗口模式切换（非只读：Reload 会重建）
@@ -38,11 +39,12 @@ public sealed partial class OverlayWindow : Window
 
     public event Action? RequestClose;
 
-    public OverlayWindow(WindowConfig config, AppsConfig apps, CanvasFile canvas)
+    public OverlayWindow(WindowConfig config, WidgetStyleConfig widget, AppsConfig apps, CanvasFile canvas)
     {
         InitializeComponent();
 
         _config = config;
+        _widgetStyle = widget;
         _apps = apps;
         _canvasFile = canvas;
         _hwnd = WindowNative.GetWindowHandle(this);
@@ -66,7 +68,7 @@ public sealed partial class OverlayWindow : Window
     /// <summary>创建画布并接入 overlay 内的右键菜单 / 编辑回调。</summary>
     private void BuildCanvas()
     {
-        _canvas = new CanvasHost(_config, _apps, _canvasFile.Widgets, PersistCanvas);
+        _canvas = new CanvasHost(_config, _widgetStyle, _apps, _canvasFile.Widgets, PersistCanvas);
         _canvas.CloseRequested += () => Hide();
         _canvas.CanvasMenuRequested += OnCanvasMenu;
         _canvas.OpenWidgetSettingsRequested += OnOpenWidgetSettings;
@@ -77,10 +79,11 @@ public sealed partial class OverlayWindow : Window
     }
 
     /// <summary>配置热加载后重建画布（沿用同一窗口）。</summary>
-    public void Reload(WindowConfig config, AppsConfig apps, CanvasFile canvas)
+    public void Reload(WindowConfig config, WidgetStyleConfig widget, AppsConfig apps, CanvasFile canvas)
     {
         var modeChanged = _config.WindowMode != config.WindowMode;
         _config = config;
+        _widgetStyle = widget;
         _apps = apps;           // 热重载后拖拽/排序要写这份新文件（连同应用库一起落盘）
         _canvasFile = canvas;
         ApplyTheme();
@@ -135,7 +138,7 @@ public sealed partial class OverlayWindow : Window
     private void PersistCanvas()
     {
         ConfigWatcher.SuppressNext = true;
-        ConfigService.SaveAll(_config, _apps, _canvasFile);
+        ConfigService.SaveAll(_config, _widgetStyle, _apps, _canvasFile);
         Log.Info("overlay layout persisted");
     }
 
@@ -383,11 +386,11 @@ public sealed partial class OverlayWindow : Window
     /// <summary>打开程序组专属设置弹窗（overlay 内）。</summary>
     private void OnOpenWidgetSettings(WidgetInstance widget)
     {
-        var dlg = new WidgetSettingsDialog(Content.XamlRoot, _config, _apps, widget, _hwnd, DispatcherQueue.GetForCurrentThread());
+        var dlg = new WidgetSettingsDialog(Content.XamlRoot, _widgetStyle, _apps, widget, _hwnd, DispatcherQueue.GetForCurrentThread());
         dlg.Saved += () =>
         {
             PersistCanvas();
-            Reload(_config, _apps, _canvasFile);
+            Reload(_config, _widgetStyle, _apps, _canvasFile);
         };
         _ = dlg.ShowAsync();
     }
@@ -407,7 +410,7 @@ public sealed partial class OverlayWindow : Window
         _apps.Apps.Add(app);
         if (!widget.Apps.Contains(id)) widget.Apps.Add(id);
         PersistCanvas();
-        Reload(_config, _apps, _canvasFile);
+        Reload(_config, _widgetStyle, _apps, _canvasFile);
         StatusNotified?.Invoke($"已添加程序：{app.Name}");
     }
 
@@ -415,7 +418,7 @@ public sealed partial class OverlayWindow : Window
     private void OnEditApp(WidgetInstance widget, AppEntry app)
     {
         var dlg = new AppPropertiesDialog(Content.XamlRoot, app);
-        dlg.Saved += () => { PersistCanvas(); Reload(_config, _apps, _canvasFile); };
+        dlg.Saved += () => { PersistCanvas(); Reload(_config, _widgetStyle, _apps, _canvasFile); };
         _ = dlg.ShowAsync();
     }
 
