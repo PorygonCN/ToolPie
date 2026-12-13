@@ -53,6 +53,10 @@ public sealed class OverlayConfig
     public double VignetteStrength { get; set; } = 0.35;
 
     public bool ShowGridLines { get; set; }
+
+    /// <summary>右下角显示版本号（作为比对是否最新发布的依据）。</summary>
+    public bool ShowVersion { get; set; } = true;
+
     public int AnimationMs { get; set; } = 200;
 }
 

@@ -78,6 +78,15 @@ public sealed partial class SettingsWindow
             stack.Children.Add(Check("显示网格线", o.ShowGridLines, v => o.ShowGridLines = v));
             stack.Children.Add(Check("边缘晕影（中心通透、四周渐深）", o.Vignette, v => o.Vignette = v));
             stack.Children.Add(SliderRow("晕影强度（边缘额外加深的浓度）", o.VignetteStrength, 1, v => o.VignetteStrength = v));
+            stack.Children.Add(Check("右下角显示版本号（判断是否最新发布用）", o.ShowVersion, v => o.ShowVersion = v));
+
+            stack.Children.Add(Section("关于"));
+            stack.Children.Add(new TextBlock
+            {
+                Text = $"ToolPie v{AppInfo.Version}",
+                Opacity = 0.75,
+                TextWrapping = TextWrapping.Wrap,
+            });
 
             sections.Add(new("程序设置", "面板外观", Page(stack)));
         }

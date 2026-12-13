@@ -28,6 +28,7 @@ public sealed class CanvasHost : UserControl
     private readonly Action<WidgetInstance>? _widgetClicked;
     private readonly Canvas _stage = new();
     private readonly Dictionary<LauncherWidget, WidgetInstance> _byUi = new();
+    private TextBlock? _versionBadge;
     private GridMetrics? _metrics;
 
     public GridMetrics? Metrics => _metrics;
@@ -77,14 +78,17 @@ public sealed class CanvasHost : UserControl
         _bgFloor = backgroundFloor ?? 0;
 
         Content = _stage;
-        // 空白处右键菜单挂在 CanvasHost 本体而不是 _stage：_stage 是无背景的 Canvas，
-        // 不可命中——空白处右键的命中对象落在本控件层，挂在 _stage 上永远收不到事件；
-        // 挂在本体后，命中分组的事件同样会冒泡到此，由分组自己处理时置 Handled。
-        RightTapped += (_, e) =>
+        // 空白处右键菜单：用 PointerPressed（右键按下即弹）而不是 RightTapped 手势——
+        // RightTapped 是「按下+同点松开」的组合手势，在拖拽/caption/窗口捕获等场景下
+        // 手势可能不被识别（实测程序框内右键正常、空白处失效，正是指针命中在无捕获层上）。
+        // 命中分组的按下由分组自己处理（其内部会置 Handled），这里只在空白处触发。
+        PointerPressed += (_, e) =>
         {
-            // 命中分组时由它自己处理，空白处才弹画布菜单
+            var p = e.GetCurrentPoint(this);
+            if (!p.Properties.IsRightButtonPressed) return;
+            // 命中分组内部时交给分组自己处理（添加程序/设置/删除）
             if (VisualTree.FindParent<LauncherWidget>(e.OriginalSource as DependencyObject) != null) return;
-            CanvasMenuRequested?.Invoke(e.GetPosition(this));
+            CanvasMenuRequested?.Invoke(p.Position);
             e.Handled = true;
         };
         // 面板底色：盖在毛玻璃之上，颜色与浓度都来自配置（0 = 只剩毛玻璃）
@@ -187,6 +191,25 @@ public sealed class CanvasHost : UserControl
             _stage.Children.Add(widget);
 
             Log.Info($"placed widget '{w.Id}' {w.ColSpan}x{w.RowSpan} at ({m.Left(w.Col):0.},{m.Top(w.Row):0.}) size={widget.Width:0.}x{widget.Height:0.} apps={apps.Count}");
+        }
+
+        // 右下角版本号角标：作为比对「是否最新发布」的依据，可配置开关
+        if (_cfg.Overlay.ShowVersion)
+        {
+            _versionBadge ??= new TextBlock
+            {
+                IsHitTestVisible = false,
+                FontSize = 12,
+                Opacity = 0.6,
+                Text = $"v{AppInfo.Version}",
+            };
+            // Canvas 只有 Left/Top；先自测量再按右下角定位
+            _versionBadge.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var bw = Math.Max(_versionBadge.DesiredSize.Width, _versionBadge.Text.Length * 7.0);
+            var bh = Math.Max(_versionBadge.DesiredSize.Height, 16.0);
+            Canvas.SetLeft(_versionBadge, ActualWidth - bw - 14);
+            Canvas.SetTop(_versionBadge, ActualHeight - bh - 10);
+            _stage.Children.Add(_versionBadge);
         }
 
         // 重建后恢复平移锁定状态（Ctrl 拖动期间不响应分组交互）
