@@ -126,6 +126,10 @@ public sealed class CanvasHost : UserControl
         _metrics = m;
         Log.Info($"canvas metrics: avail={ActualWidth:0.}x{ActualHeight:0.} columns={m.Columns} rows={m.Rows} cell={m.CellSize:0.} pad=({m.PadLeft:0.},{m.PadTop:0.})");
 
+        // 绘制前兜底：把任何重叠/越界修正到空位，保证画布上不存在持久重叠。
+        // 覆盖旧配置脏数据与任何遗漏路径；有改动才落盘，避免固定布局反复写。
+        if (FixOverlaps()) SaveLayout();
+
         _stage.Children.Clear();
         _byUi.Clear();
 
@@ -380,6 +384,61 @@ public sealed class CanvasHost : UserControl
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// 绘制前兜底：把任何重叠/越界的程序框修正到附近空位（序号靠后者让位），
+    /// 保证画布上不存在持久重叠。返回是否有改动（有改动时由调用方落盘）。
+    /// 整个画布确实放不下时保持原样，由布局校验在保存时给出明确报错。
+    /// </summary>
+    private bool FixOverlaps()
+    {
+        var m = _metrics;
+        if (m == null) return false;
+
+        var changed = false;
+        for (var i = 0; i < _widgets.Count; i++)
+        {
+            var w = _widgets[i];
+            var spanX = Math.Min(Math.Max(1, w.ColSpan), Math.Max(1, m.Columns));
+            var spanY = Math.Min(Math.Max(1, w.RowSpan), Math.Max(1, m.Rows));
+            var col = w.Col;
+            var row = w.Row;
+
+            // 越界：先尝试就近拉回，失败则退到左上角
+            if (!m.Fits(col, row, spanX, spanY))
+            {
+                var restore = FindFreeSlot(col, row, spanX, spanY, w);
+                col = restore?.col ?? 0;
+                row = restore?.row ?? 0;
+                changed = true;
+            }
+
+            // 与序号更早的框重叠：后者让位，挪到最近空位
+            for (var j = 0; j < i; j++)
+            {
+                var o = _widgets[j];
+                if (ReferenceEquals(o, w) || !Overlaps(col, row, spanX, spanY, o)) continue;
+                var slot = FindFreeSlot(col, row, spanX, spanY, w);
+                if (slot != null)
+                {
+                    col = slot.Value.col;
+                    row = slot.Value.row;
+                }
+                changed = true;
+                break;
+            }
+
+            if (col != w.Col || row != w.Row)
+            {
+                w.Col = col;
+                w.Row = row;
+            }
+        }
+
+        if (changed)
+            StatusNotified?.Invoke("检测到程序框重叠/越界，已自动调整布局到空位");
+        return changed;
     }
 
     private List<AppEntry> ResolveApps(WidgetInstance w)
