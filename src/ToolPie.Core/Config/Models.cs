@@ -64,43 +64,48 @@ public sealed class OverlayConfig
 public sealed class WidgetFrameStyle
 {
     public bool ShowBorder { get; set; } = true;
-    public string BorderColor { get; set; } = "#7FA3D9";
-    public double BorderOpacity { get; set; } = 0.20;
+    public string BorderColor { get; set; } = "#B7CBF0";   // 发丝级浅钢蓝描边：比色块描边更"设计感"
+    public double BorderOpacity { get; set; } = 0.16;
     public double BorderThickness { get; set; } = 1;
-    public string Background { get; set; } = "#12203A";
-    public double BackgroundOpacity { get; set; } = 0.30;
+    public string Background { get; set; } = "#101A2C";    // 更实的深海军底：卡片有存在感而非漂浮半透明
+    public double BackgroundOpacity { get; set; } = 0.62;
 
-    /// <summary>柔光外圈：在实线边框外再套一层很淡的粗边，把锐利的硬线化成软边。</summary>
+    /// <summary>柔光外圈：在实线边框外再套一层很淡的粗边，把锐利的硬线化成软边。
+    /// 已退居兜底视觉（投影失效时的柔和边缘）。</summary>
     public bool Glow { get; set; } = true;
     public string GlowColor { get; set; } = "#5C7FB2";
     public double GlowOpacity { get; set; } = 0.06;
     public double GlowThickness { get; set; } = 3;
 
-    /// <summary>圆角（分组与内部程序格共用）。</summary>
-    public int CornerRadius { get; set; } = 20;
+    /// <summary>真实投影：ThemeShadow 把卡片"浮"起（需画布表面作接收者），
+    /// 与柔光不同，它给的是自下而上的柔和离焦阴影，是卡片层级感的主要来源。</summary>
+    public bool Shadow { get; set; } = true;
+
+    /// <summary>圆角（分组与内部程序格共用）：收紧到 12，阶梯圆角比统一大圆角更精致。</summary>
+    public int CornerRadius { get; set; } = 12;
 }
 
 /// <summary>布局边距：分组内外的空隙。</summary>
 public sealed class WidgetLayoutStyle
 {
     /// <summary>分组外边距：相邻框之间留出的空隙（每侧取一半）。</summary>
-    public double BoxMargin { get; set; } = 6;
+    public double BoxMargin { get; set; } = 8;
 
     /// <summary>分组内边距：边框到内部应用格的距离。</summary>
-    public double BoxPadding { get; set; } = 6;
+    public double BoxPadding { get; set; } = 8;
 
     /// <summary>内部应用格之间的间隔。</summary>
-    public double CellSpacing { get; set; } = 6;
+    public double CellSpacing { get; set; } = 8;
 }
 
 /// <summary>内部程序：框里每一个应用格的外观、名称、占格。</summary>
 public sealed class WidgetCellStyle
 {
-    public bool ShowBorder { get; set; } = false;
-    public string BorderColor { get; set; } = "#9DBBEA";
-    public double BorderOpacity { get; set; } = 0.15;
-    public string Background { get; set; } = "#162746";
-    public double BackgroundOpacity { get; set; } = 0.42;
+    public bool ShowBorder { get; set; } = true;          // 程序瓷片带发丝边框：每个 app 是明确的"片"
+    public string BorderColor { get; set; } = "#E8F0FF";
+    public double BorderOpacity { get; set; } = 0.10;
+    public string Background { get; set; } = "#FFFFFF";   // 浅色瓷片：比卡片底更亮一线，浮在深底上
+    public double BackgroundOpacity { get; set; } = 0.07;
 
     /// <summary>是否在图标下方显示应用名称；关闭则图标占满整格。</summary>
     public bool ShowLabel { get; set; } = true;
@@ -127,22 +132,22 @@ public sealed class WidgetHeaderStyle
     /// <summary>是否显示分组 header（标题 + 设置按钮）。</summary>
     public bool Show { get; set; } = true;
 
-    /// <summary>header 高度（像素）。</summary>
-    public double Height { get; set; } = 26;
+    /// <summary>header 高度（像素）：放高一点给标题留出呼吸感。</summary>
+    public double Height { get; set; } = 34;
 
     /// <summary>header 标题字号。</summary>
-    public double FontSize { get; set; } = 12;
+    public double FontSize { get; set; } = 15;
 }
 
 /// <summary>悬停（hover）反馈。</summary>
 public sealed class WidgetHoverStyle
 {
     public bool Animation { get; set; } = true;
-    public double Scale { get; set; } = 1.04;
-    public string BorderColor { get; set; } = "#7FA3D9";
-    public double BorderOpacity { get; set; } = 0.30;
-    public string Background { get; set; } = "#1A2C4A";
-    public double BackgroundOpacity { get; set; } = 0.32;
+    public double Scale { get; set; } = 1.05;
+    public string BorderColor { get; set; } = "#5B9CFF";  // 精炼强调蓝：悬停只亮一圈描边，不炸色
+    public double BorderOpacity { get; set; } = 0.70;
+    public string Background { get; set; } = "#FFFFFF";   // 悬停瓷片更亮一层：聚光灯效果
+    public double BackgroundOpacity { get; set; } = 0.12;
 }
 
 /// <summary>分组组件样式：分组与设置窗口「分组样式」页的 Section 一一对应。</summary>

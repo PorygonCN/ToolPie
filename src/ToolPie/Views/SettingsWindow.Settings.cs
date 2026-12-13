@@ -104,6 +104,7 @@ public sealed partial class SettingsWindow
             stack.Children.Add(Check("柔光外圈（把硬边框化成软边）", w.Glow, v => w.Glow = v));
             stack.Children.Add(ColorRow("柔光颜色 / 浓度", () => w.GlowColor, v => w.GlowColor = v,
                 () => w.GlowOpacity, v => w.GlowOpacity = v));
+            stack.Children.Add(Check("分组投影（卡片浮起的柔和阴影）", w.Frame.Shadow, v => w.Frame.Shadow = v));
             _borderThicknessBox = new NumberBox { Value = w.BorderThickness, Minimum = 0, Maximum = 8, SmallChange = 1 };
             _cornerRadiusBox = new NumberBox { Value = w.CornerRadius, Minimum = 0, Maximum = 32, SmallChange = 1 };
             _glowThicknessBox = new NumberBox { Value = w.GlowThickness, Minimum = 0, Maximum = 24, SmallChange = 1 };

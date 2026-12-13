@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using Path = System.IO.Path;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
@@ -204,6 +205,20 @@ public sealed class CanvasHost : UserControl
             widget.Width = Math.Max(1, m.Width(w.ColSpan));
             widget.Height = Math.Max(1, m.Height(w.RowSpan));
             _stage.Children.Add(widget);
+
+            // 卡片层级感：让分组浮起投下柔和阴影（ThemeShadow 以画布表面作接收者）。
+            // 编辑模式（设置窗口预览）不加：预览区要的是扁平的格子参照系。
+            if (!_editMode && _style.Frame.Shadow)
+            {
+                try
+                {
+                    var ts = new ThemeShadow();
+                    ts.Receivers.Add(this);              // 画布背景即投影落面
+                    widget.Translation = new Vector3(0, 0, 24);   // 抬高 24px 激活离焦阴影
+                    widget.Shadow = ts;
+                }
+                catch (Exception ex) { Log.Error("widget shadow failed: " + ex.Message); }
+            }
 
             Log.Info($"placed widget '{w.Id}' {w.ColSpan}x{w.RowSpan} at ({m.Left(w.Col):0.},{m.Top(w.Row):0.}) size={widget.Width:0.}x{widget.Height:0.} apps={apps.Count}");
         }

@@ -148,9 +148,27 @@ public sealed class LauncherWidget : UserControl
         }
         contentGrid.Children.Add(_grid);
 
+        // 顶缘高光线：卡片顶部一条 1px 亮线，模拟"受光"的玻璃边缘；
+        // 浅色主题下白线会在白底上糊掉，只在深色主题加。
+        var frameLayers = new Grid();
+        frameLayers.Children.Add(contentGrid);
+        if (!light)
+        {
+            var radius = Math.Max(0, _s.CornerRadius);
+            frameLayers.Children.Add(new Border
+            {
+                Height = 1,
+                VerticalAlignment = VerticalAlignment.Top,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Margin = new Thickness(radius, 1, radius, 0),
+                Background = UiColor.Brush("#FFFFFF", 0.09),
+                IsHitTestVisible = false,
+            });
+        }
+
         var frame = new Border
         {
-            Child = contentGrid,
+            Child = frameLayers,
             CornerRadius = new CornerRadius(_s.CornerRadius),
             BorderBrush = frameBorder,
             BorderThickness = new Thickness(_s.ShowBorder ? _s.BorderThickness : 0),
@@ -210,7 +228,8 @@ public sealed class LauncherWidget : UserControl
         _root.RightTapped += OnRootRightTapped;
     }
 
-    /// <summary>分组 header：标题（居中）+ 右侧设置按钮（齿轮）。</summary>
+    /// <summary>分组 header：强调色块 + 标题（半粗、加字距）+ 右侧设置按钮。
+    /// 精修排版：标题加大加粗、字距拉开；齿轮换乘真实图标；底部一条发丝分隔线。</summary>
     private FrameworkElement BuildHeader()
     {
         var header = new Grid
@@ -218,40 +237,72 @@ public sealed class LauncherWidget : UserControl
             Height = Math.Max(10, _s.HeaderHeight),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var titleSize = Math.Clamp(_s.HeaderFontSize, 8, 40);
+        var light = UiColor.IsLight(_theme);
+
+        // 分组"身份标"：标题前的小强调圆角块，给每组分一个可辨认的锚点
+        var mark = new Border
+        {
+            Width = 7,
+            Height = 7,
+            CornerRadius = new CornerRadius(2),
+            Background = UiColor.Brush("#5B9CFF", 0.9),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(4, 0, 9, 0),
+        };
+        Grid.SetColumn(mark, 0);
+        header.Children.Add(mark);
 
         var title = new TextBlock
         {
             Text = string.IsNullOrWhiteSpace(_widget.Title) ? _widget.Id : _widget.Title,
-            FontSize = Math.Clamp(_s.HeaderFontSize, 8, 40),
-            Foreground = new SolidColorBrush(UiColor.LabelText(_theme, 0.85)),
+            FontSize = titleSize,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            CharacterSpacing = 40,                   // 0.4em 微字距：大字标题立刻有出版感
+            Foreground = new SolidColorBrush(UiColor.LabelText(_theme, light ? 0.88 : 0.92)),
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Left,
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap,
         };
-        Grid.SetColumn(title, 0);
+        Grid.SetColumn(title, 1);
         header.Children.Add(title);
 
+        // 设置按钮：真实图标（不是字符），更小更收敛，悬停呈圆角胶囊
         var settingsBtn = new Button
         {
-            Content = "⚙",
-            FontSize = Math.Clamp(_s.HeaderFontSize, 8, 40),
-            Width = Math.Max(20, _s.HeaderHeight),
-            Height = Math.Max(20, _s.HeaderHeight),
+            Content = new SymbolIcon { Symbol = Symbol.Setting },
+            Width = Math.Max(20, _s.HeaderHeight * 0.62),
+            Height = Math.Max(20, _s.HeaderHeight * 0.62),
             Padding = new Thickness(0),
             Background = UiColor.Brush("#000000", 0),
             BorderThickness = new Thickness(0),
-            Foreground = new SolidColorBrush(UiColor.LabelText(_theme, 0.75)),
-            HorizontalAlignment = HorizontalAlignment.Right,
+            CornerRadius = new CornerRadius(7),
             VerticalAlignment = VerticalAlignment.Center,
         };
+        Grid.SetColumn(settingsBtn, 2);
+        header.Children.Add(settingsBtn);
         settingsBtn.Click += (_, _) => HeaderSettingsClicked?.Invoke(this);
         // 齿轮右键也弹分组菜单
         settingsBtn.RightTapped += (_, _) => WidgetMenuRequested?.Invoke(this, new Point(0, 0));
-        Grid.SetColumn(settingsBtn, 1);
-        header.Children.Add(settingsBtn);
+
+        // 标题区与内容区的发丝分隔线：比悬浮一片多一层结构
+        var divider = new Border
+        {
+            Height = 1,
+            Background = UiColor.Brush(light ? "#1A1D21" : "#FFFFFF", light ? 0.09 : 0.055),
+            VerticalAlignment = VerticalAlignment.Bottom,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Margin = new Thickness(4, 0, 4, 0),
+            IsHitTestVisible = false,
+        };
+        Grid.SetColumnSpan(divider, 3);
+        header.Children.Add(divider);
+
         return header;
     }
 
@@ -533,7 +584,8 @@ public sealed class LauncherWidget : UserControl
                 FontSize = Math.Clamp(labelHeight * fontRatio, 8, 400),
                 LineHeight = labelHeight,               // 行高跟名称区高度一致，单行不会溢出
                 LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-                Opacity = 0.85,
+                CharacterSpacing = 40,                  // 微字距小标签：克制的小字是高级感的来源
+                Opacity = 0.9,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 TextWrapping = TextWrapping.NoWrap,
                 TextAlignment = TextAlignment.Center,
@@ -567,7 +619,7 @@ public sealed class LauncherWidget : UserControl
             }
 
             var availH = Math.Max(0, h - lh);
-            var side = Math.Min(e.NewSize.Width, availH);   // 占满可用区域（去掉内边距后），不再额外缩水
+            var side = Math.Min(e.NewSize.Width, availH) * 0.88;   // 略让出瓷片边缘：图标不再顶着边框
             if (side < 4) return;
             iconBox.Width = side;
             iconBox.Height = side;
