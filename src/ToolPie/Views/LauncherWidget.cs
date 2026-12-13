@@ -271,6 +271,9 @@ public sealed class LauncherWidget : UserControl
         // 右键交给 RightTapped 弹菜单，不触发拖动
         if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed) return;
 
+        // 兜底：按分组空白处时清掉任何残留的排序幽灵（如上次排序被系统打断）
+        ResetSortVisuals();
+
         // 按在内部按钮上：交给按钮自身处理（按住即拖排序），不判为空白
         if (FindParent<Button>(e.OriginalSource as DependencyObject) != null) return;
 
@@ -502,6 +505,8 @@ public sealed class LauncherWidget : UserControl
         {
             if (!_sortActive)
             {
+                // hover 移动也会持续触发 PointerMoved：没按住左键绝不进排序（否则仅悬停就会误起幽灵）
+                if (!e.GetCurrentPoint(button).Properties.IsLeftButtonPressed) return;
                 // 按着图标移动超过阈值 → 激活排序：源格半透明 + 幽灵跟随 + 捕获指针
                 var p = e.GetCurrentPoint(button).Position;
                 if (Math.Abs(p.X - _pressPoint.X) + Math.Abs(p.Y - _pressPoint.Y) < DragThreshold) return;
