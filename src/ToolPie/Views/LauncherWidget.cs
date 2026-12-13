@@ -45,6 +45,13 @@ public sealed class LauncherWidget : UserControl
     private bool _sortMoved;        // 排序中是否真的移动过
     private bool _suppressClick;    // 已进入排序，压住单击
 
+    // ---- 拖动排序视觉层：幽灵跟随 + 目标格占位提示 ----
+    private readonly Canvas _dragLayer = new() { IsHitTestVisible = false };
+    private Grid? _ghost;           // 跟随指针的半透明图标
+    private Border? _slot;          // 目标格深色占位框（放下位置提示）
+    private Button? _sortSource;    // 正在被拖的源按钮
+    private int _overTarget = -1;   // 最近一次指针所在格索引（松手落位用）
+
     /// <summary>拖拽移动中：参数为相对本组件左上角的坐标。</summary>
     public event Action<LauncherWidget, Point>? MoveDrag;
     public event Action<LauncherWidget>? MoveEnd;
@@ -187,6 +194,8 @@ public sealed class LauncherWidget : UserControl
         grip.PointerReleased += OnGripReleased;
         grip.PointerCanceled += OnGripReleased;
         host.Children.Add(grip);
+        // 拖动排序的幽灵/占位层：挂最顶，IsHitTestVisible=false 不拦任何命中
+        host.Children.Add(_dragLayer);
         Content = host;
 
         // 长按「分组空白处」→ 拖动移动整个框
@@ -481,70 +490,214 @@ public sealed class LauncherWidget : UserControl
             AppLauncher.Launch(app, behavior, behavior.CloseAfterLaunch ? closeOverlay : null);
         };
 
-        // 按住图标拖动即排序：移动超过阈值进入排序（浮动 + 捕获指针），
-        // 阈值内松手仍是普通单击（启动程序不受影响）
+        // 按住图标拖动即排序：拖过阈值后源格半透明、幽灵图标跟随鼠标、目标格深色占位提示。
+        // 阈值内松手仍是普通单击（启动程序不受影响）；任何中断下次按下都会先彻底复位残留。
         button.PointerPressed += (s, e) =>
         {
-            if (_sortActive || e.GetCurrentPoint(button).Properties.IsRightButtonPressed) return;
+            if (e.GetCurrentPoint(button).Properties.IsRightButtonPressed) return;
+            ResetSortVisuals();   // 上次排序被系统打断的残留视觉：先清干净再开始
             _pressPoint = e.GetCurrentPoint(button).Position;
         };
         button.PointerMoved += (s, e) =>
         {
             if (!_sortActive)
             {
-                // 按着图标移动超过阈值 → 进入排序（浮动 + 捕获指针，位置实时跟手）
+                // 按着图标移动超过阈值 → 激活排序：源格半透明 + 幽灵跟随 + 捕获指针
                 var p = e.GetCurrentPoint(button).Position;
                 if (Math.Abs(p.X - _pressPoint.X) + Math.Abs(p.Y - _pressPoint.Y) < DragThreshold) return;
+                _sortSource = button;
+                _overTarget = IndexOf(button);
                 _sortActive = true;
                 _sortMoved = false;
                 _suppressClick = true;
                 button.CapturePointer(e.Pointer);
-                button.Opacity = 0.55;
-                AnimateScale(button, _s.HoverScale);   // 进入排序才浮动
-                button.Background = hover;
-                button.BorderBrush = hoverBorder;
+                button.Opacity = 0.45;                // 源格变暗，示意"被拿起"
+                AnimateScale(button, _s.HoverScale);
+                PositionGhost(e);
+                return;
             }
 
-            var local = e.GetCurrentPoint(_grid).Position;
-            var over = HitIndex(_grid, local);
-            var idx = IndexOf(button);
-            if (over < 0 || over == idx) return;
+            // 排序中：幽灵图形始终跟随鼠标
+            PositionGhost(e);
 
-            // 把拖动中的按钮移到目标格：先移除再插入（目标在源之后要前移一格），位置实时跟随
-            _grid.Children.RemoveAt(idx);
-            var target = over > idx ? over - 1 : over;
-            _grid.Children.Insert(target, button);
-            ResetCellPositions();
-            _sortMoved = true;
+            // 目标格占位提示：指针停在哪个格就高亮哪个（源格除外）
+            var over = HitIndex(_grid, e.GetCurrentPoint(_grid).Position);
+            var srcIdx = IndexOf(_sortSource!);
+            if (over >= 0 && over != srcIdx)
+            {
+                _overTarget = over;
+                _sortMoved = true;
+                UpdateSlot(over);
+            }
+            else
+            {
+                _overTarget = -1;
+                HideSlot();
+            }
         };
         button.PointerReleased += (s, e) =>
         {
             if (!_sortActive) return;   // 未进入排序 = 普通单击，交给 Click 启动
             _sortActive = false;
-            _suppressClick = false;
+            var src = _sortSource!;
+            var srcIdx = IndexOf(src);
+            var landed = _sortMoved && _overTarget >= 0 && _overTarget != srcIdx;
             button.ReleasePointerCaptures();
-            button.Opacity = 1;
-            AnimateScale(button, 1);   // 松手恢复
-            button.Background = flat;
-            button.BorderBrush = flatBorder;
-            if (_sortMoved)
+            ClearDragLayer();           // 幽灵 + 占位框先撤
+            RestoreSource(src);
+            _suppressClick = false;
+            _sortSource = null;
+            if (landed)
             {
-                FinishSort(button);
+                // 落位：把按钮从源格挪到占位提示的格子
+                _grid.Children.RemoveAt(srcIdx);
+                var target = _overTarget > srcIdx ? _overTarget - 1 : _overTarget;
+                _grid.Children.Insert(target, src);
+                ResetCellPositions();
+                FinishSort(src);
                 e.Handled = true;   // 真排过序：拦下本次 Click，避免顺手启动程序
             }
-            // 进入排序但没拖出格（阈值内松手）：交给系统在该按钮上补发这一次点击
+            // 拖过但回到原格松手：当单击处理，交给系统补发本次点击
         };
         button.PointerCanceled += (s, e) =>
         {
+            if (!_sortActive) return;
             _sortActive = false;
             button.ReleasePointerCaptures();
-            button.Opacity = 1;
-            AnimateScale(button, 1);
-            button.Background = flat;
-            button.BorderBrush = flatBorder;
+            ClearDragLayer();
+            RestoreSource(_sortSource!);
+            _suppressClick = false;
+            _sortSource = null;
         };
 
         return button;
+    }
+
+    /// <summary>彻底复位一次排序状态/视觉。上次排序若被系统打断（失焦/取消），
+    /// 源按钮会留下半透明残留，下次任何按钮按下时先调它，保证拖拽永远能重新开始。</summary>
+    private void ResetSortVisuals()
+    {
+        // 不管残留是哪个按钮（_sortSource 可能已丢），逐个扫描恢复所有变暗的格子
+        foreach (var child in _grid.Children)
+            if (child is Button b && b.Opacity < 1) RestoreSource(b);
+        if (_sortSource != null) RestoreSource(_sortSource);
+        _dragLayer.Children.Clear();
+        _ghost = null;
+        _slot = null;
+        _sortSource = null;
+        _sortActive = false;
+        _sortMoved = false;
+        _suppressClick = false;
+        _overTarget = -1;
+        _pressPoint = default;
+    }
+
+    /// <summary>创建半透明幽灵图标（底色框 + 图标/首字母），挂到最顶拖层。</summary>
+    private Grid BeginGhost(Button src, double side)
+    {
+        var ghost = new Grid { Width = side, Height = side, Opacity = 0.75 };
+        ghost.Children.Add(new Border
+        {
+            CornerRadius = new CornerRadius(_s.CornerRadius),
+            Background = _cellHover,
+            BorderBrush = _cellHoverBorder,
+            BorderThickness = new Thickness(1),
+        });
+        var icon = FindChild<Image>(src);
+        if (icon != null)
+        {
+            ghost.Children.Add(new Image
+            {
+                Source = icon.Source,
+                Stretch = Stretch.Uniform,
+                Margin = new Thickness(4),
+            });
+        }
+        else
+        {
+            var app = (AppEntry)src.Tag;
+            ghost.Children.Add(new TextBlock
+            {
+                Text = string.IsNullOrWhiteSpace(app.Name) ? "?" : app.Name[..1].ToUpperInvariant(),
+                FontSize = Math.Max(10, side * 0.45),
+                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                Foreground = UiColor.Brush(UiColor.IsLight(_theme) ? "#FFFFFF" : "#0C1320", 0.95),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+        }
+        _dragLayer.Children.Add(ghost);
+        _ghost = ghost;
+        return ghost;
+    }
+
+    /// <summary>幽灵中心对齐指针（坐标相对本控件；拖层在 Content 层，坐标系一致）。</summary>
+    private void PositionGhost(PointerRoutedEventArgs e)
+    {
+        var g = _ghost ?? BeginGhost(_sortSource!, _sortSource!.ActualWidth);
+        var pos = e.GetCurrentPoint(this).Position;
+        Canvas.SetLeft(g, pos.X - g.Width / 2);
+        Canvas.SetTop(g, pos.Y - g.Height / 2);
+    }
+
+    /// <summary>在指定格子上显示深色占位框（放置位置提示）。</summary>
+    private void UpdateSlot(int index)
+    {
+        if (_slot == null)
+        {
+            _slot = new Border
+            {
+                CornerRadius = new CornerRadius(_s.CornerRadius),
+                Background = UiColor.Brush("#0B1220", 0.35),   // 深色半透明：虚拟占位
+                BorderBrush = UiColor.Brush("#3B82F6", 0.85),  // 蓝描边：当前位置提示
+                BorderThickness = new Thickness(1.5),
+            };
+            _dragLayer.Children.Add(_slot);
+        }
+        var cell = (FrameworkElement)_grid.Children[index];
+        var b = cell.TransformToVisual(this).TransformBounds(new Rect(0, 0, cell.ActualWidth, cell.ActualHeight));
+        Canvas.SetLeft(_slot, b.X + 2);
+        Canvas.SetTop(_slot, b.Y + 2);
+        _slot.Width = Math.Max(0, b.Width - 4);
+        _slot.Height = Math.Max(0, b.Height - 4);
+    }
+
+    private void HideSlot()
+    {
+        if (_slot == null) return;
+        _dragLayer.Children.Remove(_slot);
+        _slot = null;
+    }
+
+    private void ClearDragLayer()
+    {
+        HideSlot();
+        if (_ghost != null)
+        {
+            _dragLayer.Children.Remove(_ghost);
+            _ghost = null;
+        }
+    }
+
+    /// <summary>把拖起的源按钮恢复为普通外观（透明度/缩放/底色/描边）。</summary>
+    private void RestoreSource(Button b)
+    {
+        b.Opacity = 1;
+        AnimateScale(b, 1);
+        b.Background = _cellFlat;
+        b.BorderBrush = _cellFlatBorder;
+    }
+
+    private static T? FindChild<T>(DependencyObject? root) where T : DependencyObject
+    {
+        if (root == null) return null;
+        if (root is T direct) return direct;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var hit = FindChild<T>(VisualTreeHelper.GetChild(root, i));
+            if (hit != null) return hit;
+        }
+        return null;
     }
 
     /// <summary>排序结束：按当前格子顺序（children 顺序）写回配置里的 Apps 顺序并落盘。</summary>
