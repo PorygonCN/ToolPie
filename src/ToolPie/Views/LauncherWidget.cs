@@ -42,7 +42,6 @@ public sealed class LauncherWidget : UserControl
     private Point _pressPoint;      // 按钮排序：按下位置，移动超过阈值即进入排序
     private bool _dragActive;       // 拖动整个分组
     private bool _sortActive;       // 拖动框内按钮排序
-    private bool _sortMoved;        // 排序中是否真的移动过
     private bool _suppressClick;    // 已进入排序，压住单击
 
     // ---- 拖动排序视觉层：幽灵跟随 + 目标格占位提示 ----
@@ -513,7 +512,6 @@ public sealed class LauncherWidget : UserControl
                 _sortSource = button;
                 _overTarget = IndexOf(button);
                 _sortActive = true;
-                _sortMoved = false;
                 _suppressClick = true;
                 button.CapturePointer(e.Pointer);
                 button.Opacity = 0.45;                // 源格变暗，示意"被拿起"
@@ -531,7 +529,6 @@ public sealed class LauncherWidget : UserControl
             if (over >= 0 && over != srcIdx)
             {
                 _overTarget = over;
-                _sortMoved = true;
                 UpdateSlot(over);
             }
             else
@@ -546,7 +543,10 @@ public sealed class LauncherWidget : UserControl
             _sortActive = false;
             var src = _sortSource!;
             var srcIdx = IndexOf(src);
-            var landed = _sortMoved && _overTarget >= 0 && _overTarget != srcIdx;
+            // 落位以松手瞬间指针所在格为准（现场命中），不依赖最后几帧 Moved 的缓存
+            // _overTarget——最后一帧 Moved 只要把指针判回源格（缓存的 _overTarget 被置 -1）就永不落位
+            var over = _overTarget >= 0 ? _overTarget : HitIndex(_grid, e.GetCurrentPoint(_grid).Position);
+            var landed = over >= 0 && over != srcIdx;
             button.ReleasePointerCaptures();
             ClearDragLayer();           // 幽灵 + 占位框先撤
             RestoreSource(src);
@@ -554,9 +554,9 @@ public sealed class LauncherWidget : UserControl
             _sortSource = null;
             if (landed)
             {
-                // 落位：把按钮从源格挪到占位提示的格子
+                // 落位：把按钮从源格挪到落位格
                 _grid.Children.RemoveAt(srcIdx);
-                var target = _overTarget > srcIdx ? _overTarget - 1 : _overTarget;
+                var target = over > srcIdx ? over - 1 : over;
                 _grid.Children.Insert(target, src);
                 ResetCellPositions();
                 FinishSort(src);
@@ -591,7 +591,6 @@ public sealed class LauncherWidget : UserControl
         _slot = null;
         _sortSource = null;
         _sortActive = false;
-        _sortMoved = false;
         _suppressClick = false;
         _overTarget = -1;
         _pressPoint = default;
