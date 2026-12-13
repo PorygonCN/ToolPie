@@ -167,12 +167,23 @@ public sealed class WidgetSettingsDialog : ContentDialog
     {
         try
         {
-            var file = await picker.PickSingleFileAsync();
-            if (file == null) return;
+            var files = await picker.PickMultipleFilesAsync();
+            if (files == null || files.Count == 0) return;
+            var paths = files.Select(f => f.Path).ToList();
             UiSafe(() =>
             {
-                if (AddFromPath(file.Path)) ApplyCapacityHint($"已添加：{Path.GetFileName(file.Path)}");
-                else _status.Text = "未添加（重复，或不支持的类型）";
+                var ok = 0;
+                var dups = 0;
+                foreach (var path in paths)
+                {
+                    if (AddFromPath(path)) ok++;
+                    else dups++;
+                }
+                RefreshList();
+                if (ok > 0)
+                    ApplyCapacityHint(dups > 0 ? $"已添加 {ok} 个（{dups} 个重复/不支持）" : $"已添加 {ok} 个程序");
+                else
+                    _status.Text = "未添加（重复，或不支持的类型）";
             });
         }
         catch (Exception ex)

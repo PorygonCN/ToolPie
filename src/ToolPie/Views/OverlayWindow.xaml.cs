@@ -398,23 +398,26 @@ public sealed partial class OverlayWindow : Window
         _ = dlg.ShowAsync();
     }
 
-    /// <summary>添加程序：选择 exe/lnk 文件后加入应用库并挂到目标分组。</summary>
+    /// <summary>添加程序：多选 exe/lnk 文件后全部加入应用库并挂到目标分组。</summary>
     private async void OnAddApp(WidgetInstance widget)
     {
         var picker = new Windows.Storage.Pickers.FileOpenPicker();
         WinRT.Interop.InitializeWithWindow.Initialize(picker, _hwnd);
         picker.FileTypeFilter.Add(".exe");
         picker.FileTypeFilter.Add(".lnk");
-        var file = await picker.PickSingleFileAsync();
-        if (file == null) return;
+        var files = await picker.PickMultipleFilesAsync();
+        if (files == null || files.Count == 0) return;
 
-        var id = "app_" + Guid.NewGuid().ToString("N")[..6];
-        var app = new AppEntry { Id = id, Name = Path.GetFileNameWithoutExtension(file.Name), Path = file.Path };
-        _apps.Apps.Add(app);
-        if (!widget.Apps.Contains(id)) widget.Apps.Add(id);
+        foreach (var file in files)
+        {
+            var id = "app_" + Guid.NewGuid().ToString("N")[..6];
+            var app = new AppEntry { Id = id, Name = Path.GetFileNameWithoutExtension(file.Name), Path = file.Path };
+            _apps.Apps.Add(app);
+            if (!widget.Apps.Contains(id)) widget.Apps.Add(id);
+        }
         PersistCanvas();
         Reload(_config, _widgetStyle, _apps, _canvasFile);
-        StatusNotified?.Invoke($"已添加程序：{app.Name}");
+        StatusNotified?.Invoke($"已添加 {files.Count} 个程序到分组「{widget.Title}」");
     }
 
     /// <summary>快捷方式属性编辑：启动参数、工作目录、提权等。</summary>
