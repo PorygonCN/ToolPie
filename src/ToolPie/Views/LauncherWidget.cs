@@ -50,6 +50,7 @@ public sealed class LauncherWidget : UserControl
     private Border? _slot;          // 目标格深色占位框（放下位置提示）
     private Button? _sortSource;    // 正在被拖的源按钮
     private int _overTarget = -1;   // 最近一次指针所在格索引（松手落位用）
+    private int _lastLoggedOver = -2;   // 诊断：上次记录的命中格，仅用于抑制重复日志
     private Button? _pressButton;   // 排序候选：最后一次左键按下的按钮
 
     /// <summary>拖拽移动中：参数为相对本组件左上角的坐标。</summary>
@@ -200,9 +201,12 @@ public sealed class LauncherWidget : UserControl
 
         // 长按「分组空白处」→ 拖动移动整个框
         _root.PointerPressed += OnRootPressed;
-        _root.PointerMoved += OnRootMoved;
-        _root.PointerReleased += OnRootReleased;
-        _root.PointerCanceled += OnRootCanceled;
+        // 移动/释放/取消用 handledEventsToo 注册：ButtonBase 按下时会捕获按钮自身指针，
+        // 并把冒泡上来的移动/释放事件标为已处理，普通 += 监听会被堵死（正是"点击后拖不起来"的根因）。
+        // handledEventsToo 不受 Handled 影响，事件只要到达根就必达——排序与组拖同构的前提才成立。
+        _root.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnRootMoved), true);
+        _root.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(OnRootReleased), true);
+        _root.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler(OnRootCanceled), true);
         _root.RightTapped += OnRootRightTapped;
     }
 
@@ -313,6 +317,11 @@ public sealed class LauncherWidget : UserControl
         // 排序中：幽灵始终跟随指针，目标格显示占位提示
         PositionGhost(e);
         var over = HitIndex(_grid, e.GetCurrentPoint(_grid).Position);
+        if (over != _lastLoggedOver)
+        {
+            Log.Info($"[sort] MOVE over={over} srcIdx={IndexOf(_sortSource!)} pos={e.GetCurrentPoint(_grid).Position}");
+            _lastLoggedOver = over;
+        }
         var srcIdx = IndexOf(_sortSource!);
         if (over >= 0 && over != srcIdx)
         {
@@ -375,12 +384,21 @@ public sealed class LauncherWidget : UserControl
         _pressButton = null;
     }
 
-    /// <summary>排序结算：以松手瞬间指针命中格落位（现场命中，不依赖缓存）。</summary>
+    /// <summary>排序结算：以拖动过程中最后一次高亮的目标格落位（与幽灵/占位提示所见即所得），
+    /// 不再在松手瞬间用指针坐标重新求格——那会引入与拖动过程不一致的坐标换算误差。</summary>
     private void EndSort(PointerRoutedEventArgs e)
     {
         var src = _sortSource!;
         var srcIdx = IndexOf(src);
-        var over = HitIndex(_grid, e.GetCurrentPoint(_grid).Position);
+        var over = _overTarget;   // 拖动中实时高亮的格 = 用户看到的占位提示
+        if (over < 0)
+        {
+            // 拖动中从未落到其它格：可能一直压在源格（拖起又落回）或拖出网格外。
+            // 用松手瞬间的现场命中区分：落在原格 = 单击；网格外/空白 = 整轮取消。
+            var fresh = HitIndex(_grid, e.GetCurrentPoint(_grid).Position);
+            if (fresh == srcIdx) over = srcIdx;
+        }
+        Log.Info($"[sort] END srcIdx={srcIdx} over={over} pointerGrid={e.GetCurrentPoint(_grid).Position}");
         var landed = over >= 0 && over != srcIdx;
 
         ClearDragLayer();              // 幽灵 + 占位框先撤
@@ -396,18 +414,23 @@ public sealed class LauncherWidget : UserControl
 
         if (landed)
         {
-            // 落位：把按钮从源格挪到指针所在格（真排过序，不触发启动）
-            _grid.Children.RemoveAt(srcIdx);
-            var target = over > srcIdx ? over - 1 : over;
-            _grid.Children.Insert(target, src);
-            ResetCellPositions();
+            // 松手结算 =「与幽灵标记的目标格真·互换」：源格图标 <-> 目标格图标原地交换。
+            // 关键：不能做 Children[srcIdx] = tgtEl 这类下标原位替换 — UIElementCollection 对
+            // 「集合里已存在的元素」做下标赋值时会被摘除再插入，索引互相干扰、落位不可控；
+            // 这里把整个 children 顺序取出来交换后整体重建，顺序必然精确反映互换结果。
+            Log.Info($"[sort] SWAP {srcIdx} <-> {over}");
+            var order = _grid.Children.ToList();
+            (order[srcIdx], order[over]) = (order[over], order[srcIdx]);
+            _grid.Children.Clear();
+            foreach (var el in order) _grid.Children.Add(el);
+            ResetCellPositions();     // 重摆：children 顺序即格子位置，与列表一致
             FinishSort(src);
         }
         else if (over == srcIdx)
         {
             click?.Invoke();   // 拖起后又落回原格 = 普通单击，补发启动
         }
-        // over < 0（网格外/空白）＝整轮取消，什么都不做
+        // over < 0（从未离开源格/网格外）＝整轮取消，什么都不做
     }
 
     // ==================== 右下角拖拽调尺寸 ====================
@@ -599,19 +622,26 @@ public sealed class LauncherWidget : UserControl
         // 排序与单击的按下/移动/释放全部由分组根统一接管（与整框拖动同构）：按下即把指针捕获到根，
         // 之后移动/松手/取消必达根，与按钮自身手势、指针实际位置彻底解耦。按钮只负责记录按下
         // 候选、登记"该按钮被单击时应做的事"，根在松手时统一补发（系统 Click 因捕获接管不再触发）。
-        button.PointerPressed += (s, e) =>
-        {
-            if (e.GetCurrentPoint(button).Properties.IsRightButtonPressed) return;
-            ResetSortVisuals();   // 上次排序被系统打断的残留视觉：先清干净再开始
-            _pressButton = button;
-            _pressPoint = e.GetCurrentPoint(button).Position;
-            _pendingClick = () =>
+        // 必须用 AddHandler(handledEventsToo:true) 注册按下：ButtonBase 类处理器会劫持按下事件并标为
+        // 已处理，普通 += 的实例监听根本不会被调用（候选记录不上 → 拖不起来）。
+        button.AddHandler(UIElement.PointerPressedEvent,
+            new PointerEventHandler((s, e) =>
             {
-                if (onCellClick != null) onCellClick();   // 编辑模式：打开分组设置
-                else AppLauncher.Launch(app, behavior, behavior.CloseAfterLaunch ? closeOverlay : null);
-            };
-            _root.CapturePointer(e.Pointer);   // 接管指针：同整框拖动，移动/释放/取消必达根
-        };
+                if (e.GetCurrentPoint(button).Properties.IsRightButtonPressed) return;
+                ResetSortVisuals();   // 上次排序被系统打断的残留视觉：先清干净再开始
+                _pressButton = button;
+                _pressPoint = e.GetCurrentPoint(button).Position;
+                _pendingClick = () =>
+                {
+                    if (onCellClick != null) onCellClick();   // 编辑模式：打开分组设置
+                    else AppLauncher.Launch(app, behavior, behavior.CloseAfterLaunch ? closeOverlay : null);
+                };
+                // 接管指针：同整框拖动，移动/释放/取消必达根。优先抢到根；
+                // 若 ButtonBase 仍攥着指针不肯放，退而捕获按钮自身——移动/释放/取消同样冒泡到根
+                // （上面的 handledEventsToo 兜底，绝不会被 Handled 吞掉）。
+                if (!_root.CapturePointer(e.Pointer)) button.CapturePointer(e.Pointer);
+            }),
+            true);
 
         return button;
     }
@@ -775,13 +805,27 @@ public sealed class LauncherWidget : UserControl
         }
     }
 
-    /// <summary>命中检测：优先返回包含该点的格子；都不包含则返回中心距离最近的格子。</summary>
+    /// <summary>按网格几何定位格子矩形（列定义宽 × 行定义高 + 间距），不动任何子元素状态。
+    /// 排序中源格被 hover 缩放放大，TransformToVisual/ActualWidth 得到的边界会压进相邻格，
+    /// 界线附近被误判回源格 → 邻格换位没反应。几何求值完全不受缩放影响。</summary>
+    private static Rect CellLayoutRect(Grid grid, int index)
+    {
+        var el = (FrameworkElement)grid.Children[index];
+        var col = Grid.GetColumn(el);
+        var row = Grid.GetRow(el);
+        var w = grid.ColumnDefinitions[col].Width.Value;
+        var h = grid.RowDefinitions[row].Height.Value;
+        var gx = Math.Max(0, grid.ColumnSpacing);
+        var gy = Math.Max(0, grid.RowSpacing);
+        return new Rect(col * (w + gx), row * (h + gy), w, h);
+    }
+
+    /// <summary>命中检测：按网格几何求每格矩形，优先返回包含该点的格子；都不包含则返回中心距离最近的格子。</summary>
     private static int HitIndex(Grid grid, Point local)
     {
         for (var i = 0; i < grid.Children.Count; i++)
         {
-            var el = (FrameworkElement)grid.Children[i];
-            var b = el.TransformToVisual(grid).TransformBounds(new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+            var b = CellLayoutRect(grid, i);
             if (b.Contains(local)) return i;
         }
 
@@ -789,8 +833,7 @@ public sealed class LauncherWidget : UserControl
         var index = 0;
         for (var i = 0; i < grid.Children.Count; i++)
         {
-            var el = (FrameworkElement)grid.Children[i];
-            var b = el.TransformToVisual(grid).TransformBounds(new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+            var b = CellLayoutRect(grid, i);
             var cx = b.X + b.Width / 2;
             var cy = b.Y + b.Height / 2;
             var d = Math.Pow(cx - local.X, 2) + Math.Pow(cy - local.Y, 2);
