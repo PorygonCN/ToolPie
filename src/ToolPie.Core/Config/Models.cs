@@ -73,7 +73,7 @@ public sealed class WidgetStyleConfig
     public double GlowThickness { get; set; } = 3;
 
     // ---- 内部程序（框里每一个应用格）----
-    public bool CellShowBorder { get; set; } = true;
+    public bool CellShowBorder { get; set; } = false;
     public string CellBorderColor { get; set; } = "#9DBBEA";
     public double CellBorderOpacity { get; set; } = 0.15;
     public string CellBackground { get; set; } = "#162746";
