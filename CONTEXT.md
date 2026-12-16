@@ -6,7 +6,7 @@
 WinUI 3 桌面快捷启动器（托盘 + 全局热键唤出透明 Launcher 面板 + 设置窗口）。
 主线目标：**以最精简代码实现全部功能，样式/功能不缩水，产物体积尽量最小，性能尽力提升**。
 
-## 当前形态（v0.9.21）
+## 当前形态（v0.9.22）
 ```
 publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
   Launcher（~0.3MB，单文件）内嵌 payload.zip
@@ -27,6 +27,7 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 | 0.9.19 | 压缩层路线：启动器内嵌 zip，37.3→10.5MB 单 exe | `077e868` |
 | 0.9.20 | 修复热键重载不生效（对比实际注册值 + 按值随消息传递） | `0ea423c` |
 | 0.9.21 | 图标异步提取：后台预热 + Lazy 按路径串行化 | `2c1f346` |
+| 0.9.22 | 图标自愈（坏缓存识别/ImageFailed 兜底重试）+ 毛玻璃关闭改实心面板 + 设置页重组 | `2fdf008` |
 
 ## 关键文件
 | 文件 | 职责 |
@@ -36,10 +37,10 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 | `src/ToolPie/ToolPie.csproj` | 版本号；`CopyWinUIResToPublish`（Publish 后拷 xbf/pri，顶层 glob 干净构建会漏） |
 | `src/ToolPie/App.xaml.cs` | OnLaunched：热键注册、ConfigWatcher、热键重载调度 |
 | `src/ToolPie/Services/HotkeyService.cs` | `Register()` + `RegisteredPrimary/Backup`（重载对比基准） |
-| `src/ToolPie/Services/IconService.cs` | 图标提取缓存；`GetCachedBitmap` 快路径 / `Prewarm` / Lazy 串行 |
+| `src/ToolPie/Services/IconService.cs` | 图标提取缓存；`GetCachedBitmap` 快路径 / `Prewarm` / Lazy 串行 / PNG 骨架校验 + `InvalidateCache` 自愈 |
 | `src/ToolPie/Native/NativeMessageWindow.cs` | 消息线程；`WM_RELOAD_HOTKEY` 携带 `_pendingPrimary/Backup` 按值传递 |
 | `src/ToolPie/Views/CanvasHost.cs` | 脏标记；构造时 `IconService.Prewarm` 全部 app 路径 |
-| `src/ToolPie/Views/LauncherWidget.cs` | 格子绘制；未缓存图标先字母占位 + `LoadIconLate` 后台换图 |
+| `src/ToolPie/Views/LauncherWidget.cs` | 格子绘制；未缓存先字母占位 + `LoadIconLate` 后台换图，ImageFailed 兜底重试 |
 | `src/ToolPie.Core/` | 配置模型/读写（JSONC 三合一）、`HotkeyParser`、`ConfigValidator` |
 | `build-single.ps1` | [1/4]publish 目录→[2/4]zip→[3/4]launcher 单文件→[4/4]校验 |
 | `scripts/restart.ps1` | [1/4]kill→[2/4]build-single→[3/4]start→[4/4]done（`-Inner`/`-NoBuild`） |
@@ -60,10 +61,35 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 Behavior 类（关闭行为/置顶/全屏模式等）在事件处理时读实时 `_config`，天然热生效。
 ⚠️ 不放行的项：`Config.HotReload`/`HotReloadDebounceMs` 只在启动时生效（watcher 只建一次）。
 
+## 设置项生效检查（v0.9.22 审计结论）
+所有设置「保存即热生效，无需重启」。唯一例外见上（`Config.HotReload` 组，只启动读）。
+
+| 分组 | 生效方式 | 备注 |
+|---|---|---|
+| 热键 | 立即重注册 | v0.9.20 修复（对比 RegisteredPrimary 按值传递） |
+| 窗口模式（全屏/无边框/窗口） | 立即切 presenter | 日志 `window mode=`；avail 变化可验证 |
+| 主题 | 立即重载 | overlay 生效；设置窗口固定深色 |
+| 毛玻璃开关 | 立即 | **v0.9.22 语义**：开=磨砂透出；关=`SystemBackdrop=null` 实心不透明面板 |
+| 毛玻璃色调/浓度/亮度 | 立即 | 仅 acrylic 开启时生效；关时被忽略（画布底色恒不透明） |
+| 底色/透明/网格线/晕影/版本号 | 立即 | 画布重建生效（BuildBackground） |
+| 组件样式（边框/柔光/投影/圆角/边距/标签/悬停） | 立即 | 整棵画布重建（Reload→BuildCanvas） |
+| 交互开关（关闭/置顶/全屏/焦点） | 即时事件读取 | 事件处理读实时 `_config`，天然热生效 |
+
+被修掉的历史问题：毛玻璃「关」此前是零参量 acrylic——DWM 采样模糊仍在、开关形同虚设
+（v0.9.22 改为完全摘 backdrop + 画布不透明）/ 图标缓存坏 PNG 静默空白（v0.9.22 自愈）。
+
+## 设置窗口结构（v0.9.22 重组为 6 页）
+- 程序设置：**热键与画布** / **面板外观** / **交互行为** / **关于**
+- 组件设置：**分组与布局**（分组外观 + 布局边距）/ **程序与悬停**（程序外观 + 悬停与动画）
+- 每页顶部固定一行「保存后即时生效，无需重启」提示；交互页底部提示保存时机。
+
 ## 性能特性
 - 唤出零重渲染：`CanvasHost` 脏标记 + 尺寸兜底（v0.9.18，实测 Show 不重建）
 - 图标异步：后台预热全部 app 路径；未命中先字母占位，`LoadIconLate` 经 DispatcherQueue
-  回 UI 解码换图；`Lazy(ExecutionAndPublication)` 保证同路径一次提取（避免并发写 PNG 冲突）
+  回 UI 解码换图；`Lazy(ExecutionAndPublication)` 保证同路径一次提取（避免并发写 PNG 冲突）。
+  v0.9.22 自愈：缓存文件做 PNG 骨架校验（签名+IEND，坏文件自动删）；快速/延迟两条路径都挂
+  `ImageFailed`（BitmapImage 解码失败是异步事件，非构造异常）→ 无效化缓存 + 字母占位 + 有界重试；
+  首回提取失败会清 CachePlans 延时重试一次（Lazy 会把 null 也缓存住）
 - 启动：单进程 0.5s 就绪被压缩层抵消回双进程，但唤出/渲染收益保留
 
 ## 已知边界 / 约束
@@ -72,6 +98,8 @@ Behavior 类（关闭行为/置顶/全屏模式等）在事件处理时读实时
 - 37MB 是架构地板：SDK 投影 23.7 + WinUI 7 + 其他投影 ~6；WinUI3 不支持 Trim，不裁剪
 - 框架依赖 .NET 单文件不支持压缩（NETSDK1176）→ 压缩只能靠 Launcher
 - 配置热键当前为 `Alt+Space`（VK Space）；默认模型 `Win+Alt+Space`
+- 毛玻璃「开」才能实时透出桌面；「关」= 摘掉 backdrop 实心面板。锐利直透在本栈不可行：
+   acrylic 0/0 自带 DWM 采样模糊、分层窗口黑屏、DWM 边距黑屏（已系统性验证，勿再试）
 
 ## 环境要点
 - Windows + pwsh；`%LOCALAPPDATA%\ToolPie\logs\toolpie-YYYYMMDD.log`

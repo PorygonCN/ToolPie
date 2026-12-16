@@ -42,11 +42,13 @@ public sealed partial class SettingsWindow
         // ---- 热键与画布 ----
         {
             var stack = NewStack();
+            stack.Children.Add(Hint("保存后即时生效（配置热加载），无需重启。"));
 
             stack.Children.Add(Section("热键"));
             _hotkeyBox = new TextBox { Text = _cfg.Window.Hotkey.Primary, Width = 240 };
             _hotkeyBox.KeyDown += OnHotkeyKeyDown;
             stack.Children.Add(Row("主唤起键（点击后直接按下组合键即可录入）", _hotkeyBox));
+            stack.Children.Add(Hint("保存后前台实例会立即按新值重新注册（无需重启）。"));
 
             stack.Children.Add(Section("画布"));
             _columnsBox = new NumberBox { Value = _cfg.Window.Canvas.Columns, Minimum = 1, Maximum = 64 };
@@ -54,12 +56,13 @@ public sealed partial class SettingsWindow
             stack.Children.Add(Row("网格列数", _columnsBox));
             stack.Children.Add(Row("格子最小边长", _cellMinBox));
 
-            sections.Add(new("程序设置", "热键与网格", Page(stack)));
+            sections.Add(new("程序设置", "热键与画布", Page(stack)));
         }
 
-        // ---- 面板外观：面板 + 分组 + 柔光 ----
+        // ---- 面板外观：主题 + 毛玻璃 + 底色/网格线 ----
         {
             var stack = NewStack();
+            stack.Children.Add(Hint("保存后即时生效（配置热加载），无需重启。"));
 
             stack.Children.Add(Section("界面主题"));
             stack.Children.Add(ChoiceBlock("界面主题（overlay 与设置窗口的明暗风格）",
@@ -67,16 +70,16 @@ public sealed partial class SettingsWindow
                 _cfg.Window.Theme switch { "light" => 1, "system" => 2, _ => 0 },
                 i => { _cfg.Window.Theme = i switch { 1 => "light", 2 => "system", _ => "dark" }; SetStatus("主题已改（设置窗口固定深色，overlay 本体保存后生效）"); }));
 
-            stack.Children.Add(Section("外观：面板"));
-            // 视觉模型：开 = 直透 + 磨砂（桌面实时透出）；关 = 摘掉 backdrop 的实心面板。
-            // 不能拿「零参量 acrylic」当关——DWM 采样模糊仍在，开关会形同虚设（见 EnsureBackdrop）。
+            stack.Children.Add(Section("毛玻璃（背景透出）"));
             stack.Children.Add(Check("启用毛玻璃（磨砂）", o.Acrylic, v => o.Acrylic = v));
-            stack.Children.Add(Hint("开启 = 背景实时透出桌面 + 可调磨砂（色调 / 浓度 / 亮度生效）；\n关闭 = 移除毛玻璃、面板变为实心不透明（无透出无模糊，开关效果明确）。\n「毛玻璃色调 / 浓度 / 亮度」仅开启时生效；「面板底色透明度」的成分也仅开启时生效（关闭时底色恒为不透明）。"));
-            stack.Children.Add(ColorRow("面板底色 / 透明度", () => o.Background, v => o.Background = v,
-                () => o.BackgroundOpacity, v => o.BackgroundOpacity = v));
+            stack.Children.Add(Hint("开启 = 背景实时透出桌面 + 可调磨砂（色调 / 浓度 / 亮度生效）；\n关闭 = 移除毛玻璃、面板变为实心不透明（无透出无模糊，开关效果明确）。\n「毛玻璃色调 / 浓度 / 亮度」与「面板底色透明度」仅开启时生效（关闭时底色恒为不透明）。"));
             stack.Children.Add(ColorRow("毛玻璃色调 / 浓度", () => o.AcrylicTint, v => o.AcrylicTint = v,
                 () => o.AcrylicOpacity, v => o.AcrylicOpacity = v));
             stack.Children.Add(SliderRow("毛玻璃亮度层浓度（越低越透）", o.AcrylicLuminosity, 1.0, v => o.AcrylicLuminosity = v));
+
+            stack.Children.Add(Section("面板底色与网格"));
+            stack.Children.Add(ColorRow("面板底色 / 透明度", () => o.Background, v => o.Background = v,
+                () => o.BackgroundOpacity, v => o.BackgroundOpacity = v));
             stack.Children.Add(ColorRow("网格线颜色 / 浓度", () => o.GridLineColor, v => o.GridLineColor = v,
                 () => o.GridLineOpacity, v => o.GridLineOpacity = v));
             stack.Children.Add(Check("显示网格线", o.ShowGridLines, v => o.ShowGridLines = v));
@@ -84,22 +87,61 @@ public sealed partial class SettingsWindow
             stack.Children.Add(SliderRow("晕影强度（边缘额外加深的浓度）", o.VignetteStrength, 1, v => o.VignetteStrength = v));
             stack.Children.Add(Check("右下角显示版本号（判断是否最新发布用）", o.ShowVersion, v => o.ShowVersion = v));
 
-            stack.Children.Add(Section("关于"));
-            stack.Children.Add(new TextBlock
-            {
-                Text = $"ToolPie v{AppInfo.Version}",
-                Opacity = 0.75,
-                TextWrapping = TextWrapping.Wrap,
-            });
-
             sections.Add(new("程序设置", "面板外观", Page(stack)));
         }
 
-        // ---- 程序外观：内部程序 + 悬停 ----
+        // ---- 关于 ----
         {
             var stack = NewStack();
+            stack.Children.Add(new TextBlock
+            {
+                Text = $"ToolPie v{AppInfo.Version}",
+                Opacity = 0.9,
+                TextWrapping = TextWrapping.Wrap,
+            });
+            stack.Children.Add(Hint("配置：%APPDATA%\\ToolPie\\toolpie.json（改完保存即热生效）\n日志：%LOCALAPPDATA%\\ToolPie\\logs\\toolpie-YYYYMMDD.log\n图标缓存：%LOCALAPPDATA%\\ToolPie\\icons"));
 
-            stack.Children.Add(Section("外观：分组"));
+            sections.Add(new("程序设置", "关于", Page(stack)));
+        }
+
+        // ---- 交互行为 ----
+        {
+            var stack = NewStack();
+            stack.Children.Add(Hint("保存后即时生效（配置热加载），无需重启。"));
+
+            stack.Children.Add(Section("呈现方式"));
+            stack.Children.Add(ChoiceBlock("overlay 呈现方式",
+                new[] { "全屏", "无边框窗口", "窗口" },
+                _cfg.Window.WindowMode switch { "borderless" => 1, "windowed" => 2, _ => 0 },
+                i => _cfg.Window.WindowMode = i switch { 1 => "borderless", 2 => "windowed", _ => "fullscreen" }));
+
+            stack.Children.Add(Section("关闭行为"));
+            stack.Children.Add(Check("点空白处关闭面板", _cfg.Window.Behavior.CloseOnBlankClick, v => _cfg.Window.Behavior.CloseOnBlankClick = v));
+            stack.Children.Add(Check("按 Esc 关闭面板", _cfg.Window.Behavior.CloseOnEscape, v => _cfg.Window.Behavior.CloseOnEscape = v));
+            stack.Children.Add(Check("再次按热键关闭面板", _cfg.Window.Behavior.ToggleOnHotkey, v => _cfg.Window.Behavior.ToggleOnHotkey = v));
+            stack.Children.Add(Check("失去焦点自动关闭", _cfg.Window.Behavior.CloseOnFocusLost, v => _cfg.Window.Behavior.CloseOnFocusLost = v));
+            stack.Children.Add(Check("启动应用后关闭面板", _cfg.Window.Behavior.CloseAfterLaunch, v => _cfg.Window.Behavior.CloseAfterLaunch = v));
+
+            stack.Children.Add(Section("置顶与全屏"));
+            stack.Children.Add(Check("每次唤出时提升到最前一次", _cfg.Window.Behavior.TopmostOnShow, v => _cfg.Window.Behavior.TopmostOnShow = v));
+            stack.Children.Add(Check("抵抗全屏应用抢占置顶（可能闪烁）", _cfg.Window.Behavior.ResistFullscreenApps, v => _cfg.Window.Behavior.ResistFullscreenApps = v));
+            stack.Children.Add(Check("F11 式独占全屏（取消勾选则回到置顶覆盖）", _cfg.Window.Behavior.FullscreenMode == "exclusive",
+                v => _cfg.Window.Behavior.FullscreenMode = v ? "exclusive" : "topmost"));
+
+            stack.Children.Add(Section("启动与焦点"));
+            stack.Children.Add(Check("关闭后尝试把焦点交给新应用", _cfg.Window.Behavior.FocusTargetAfterLaunch, v => _cfg.Window.Behavior.FocusTargetAfterLaunch = v));
+
+            stack.Children.Add(Hint("改动即时写入内存，在右下角「保存」时落到 toolpie.json；保存后无需重启。"));
+
+            sections.Add(new("程序设置", "交互行为", Page(stack)));
+        }
+
+        // ---- 组件：分组与布局 ----
+        {
+            var stack = NewStack();
+            stack.Children.Add(Hint("保存后即时生效（配置热加载），无需重启。"));
+
+            stack.Children.Add(Section("分组外观"));
             stack.Children.Add(Check("分组显示边框", w.Frame.ShowBorder, v => w.Frame.ShowBorder = v));
             stack.Children.Add(ColorRow("分组边框 / 浓度", () => w.Frame.BorderColor, v => w.Frame.BorderColor = v,
                 () => w.Frame.BorderOpacity, v => w.Frame.BorderOpacity = v));
@@ -123,17 +165,22 @@ public sealed partial class SettingsWindow
             stack.Children.Add(Row("分组内边距（边框到子格）", _boxPaddingBox));
             stack.Children.Add(Row("子组件间隔", _cellSpacingBox));
 
-            stack.Children.Add(Section("外观：内部程序"));
+            sections.Add(new("组件设置", "分组与布局", Page(stack)));
+        }
+
+        // ---- 组件：程序与悬停 ----
+        {
+            var stack = NewStack();
+            stack.Children.Add(Hint("保存后即时生效（配置热加载），无需重启。"));
+
+            stack.Children.Add(Section("内部程序外观"));
             stack.Children.Add(Check("内部程序显示边框", w.Cell.ShowBorder, v => w.Cell.ShowBorder = v));
             stack.Children.Add(Check("显示应用名称（关闭则图标占满整格）", w.Cell.ShowLabel, v => w.Cell.ShowLabel = v));
             stack.Children.Add(Check("悬停显示完整名称", w.Cell.HoverTooltip, v => w.Cell.HoverTooltip = v));
-
             _labelRatioBox = new NumberBox { Value = w.Cell.LabelHeightRatio, Minimum = 0.1, Maximum = 0.45, SmallChange = 0.01 };
             stack.Children.Add(Row("名称区高度比例（占格子高度）", _labelRatioBox));
-
             _labelFontRatioBox = new NumberBox { Value = w.Cell.LabelFontRatio, Minimum = 0.2, Maximum = 0.9, SmallChange = 0.02 };
             stack.Children.Add(Row("名称字号比例（占名称区高度）", _labelFontRatioBox));
-
             _cellSpanXBox = new NumberBox { Value = w.Cell.SpanX, Minimum = 1, Maximum = 8, SmallChange = 1 };
             _cellSpanYBox = new NumberBox { Value = w.Cell.SpanY, Minimum = 1, Maximum = 8, SmallChange = 1 };
             stack.Children.Add(Row("图标默认占几格（宽 × 高；单个分组可在 overlay 中覆盖）", Two(_cellSpanXBox, _cellSpanYBox)));
@@ -142,52 +189,18 @@ public sealed partial class SettingsWindow
             stack.Children.Add(ColorRow("内部程序底色 / 浓度", () => w.Cell.Background, v => w.Cell.Background = v,
                 () => w.Cell.BackgroundOpacity, v => w.Cell.BackgroundOpacity = v));
 
-            stack.Children.Add(Section("外观：悬停（hover）"));
+            stack.Children.Add(Section("悬停与动画"));
             stack.Children.Add(Check("悬停动画", w.Hover.Animation, v => w.Hover.Animation = v));
             stack.Children.Add(ColorRow("悬停边框 / 浓度", () => w.Hover.BorderColor, v => w.Hover.BorderColor = v,
                 () => w.Hover.BorderOpacity, v => w.Hover.BorderOpacity = v));
             stack.Children.Add(ColorRow("悬停底色 / 浓度", () => w.Hover.Background, v => w.Hover.Background = v,
                 () => w.Hover.BackgroundOpacity, v => w.Hover.BackgroundOpacity = v));
-
             _hoverScaleBox = new NumberBox { Value = w.Hover.Scale, Minimum = 1, Maximum = 1.3, SmallChange = 0.01 };
             _animMsBox = new NumberBox { Value = o.AnimationMs, Minimum = 0, Maximum = 1000, SmallChange = 50 };
             stack.Children.Add(Row("悬停放大倍数", _hoverScaleBox));
-            stack.Children.Add(Row("动画时长（毫秒）", _animMsBox));
+            stack.Children.Add(Row("面板动画时长（毫秒）", _animMsBox));
 
-            sections.Add(new("组件设置", "组件样式", Page(stack)));
-        }
-
-        // ---- 交互行为 ----
-        {
-            var stack = NewStack();
-
-            stack.Children.Add(Section("覆盖层显示"));
-            stack.Children.Add(ChoiceBlock("overlay 呈现方式",
-                new[] { "全屏", "无边框窗口", "窗口" },
-                _cfg.Window.WindowMode switch { "borderless" => 1, "windowed" => 2, _ => 0 },
-                i => _cfg.Window.WindowMode = i switch { 1 => "borderless", 2 => "windowed", _ => "fullscreen" }));
-
-            stack.Children.Add(Section("交互（全部可配置）"));
-            stack.Children.Add(Check("点空白处关闭面板", _cfg.Window.Behavior.CloseOnBlankClick, v => _cfg.Window.Behavior.CloseOnBlankClick = v));
-            stack.Children.Add(Check("按 Esc 关闭面板", _cfg.Window.Behavior.CloseOnEscape, v => _cfg.Window.Behavior.CloseOnEscape = v));
-            stack.Children.Add(Check("再次按热键关闭面板", _cfg.Window.Behavior.ToggleOnHotkey, v => _cfg.Window.Behavior.ToggleOnHotkey = v));
-            stack.Children.Add(Check("失去焦点自动关闭", _cfg.Window.Behavior.CloseOnFocusLost, v => _cfg.Window.Behavior.CloseOnFocusLost = v));
-            stack.Children.Add(Check("启动应用后关闭面板", _cfg.Window.Behavior.CloseAfterLaunch, v => _cfg.Window.Behavior.CloseAfterLaunch = v));
-            stack.Children.Add(Check("抵抗全屏应用抢占置顶（可能闪烁）", _cfg.Window.Behavior.ResistFullscreenApps, v => _cfg.Window.Behavior.ResistFullscreenApps = v));
-            stack.Children.Add(Check("每次唤出时提升到最前一次", _cfg.Window.Behavior.TopmostOnShow, v => _cfg.Window.Behavior.TopmostOnShow = v));
-            stack.Children.Add(Check("F11 式独占全屏（取消勾选则回到置顶覆盖）", _cfg.Window.Behavior.FullscreenMode == "exclusive",
-                v => _cfg.Window.Behavior.FullscreenMode = v ? "exclusive" : "topmost"));
-            stack.Children.Add(Check("关闭后尝试把焦点交给新应用", _cfg.Window.Behavior.FocusTargetAfterLaunch, v => _cfg.Window.Behavior.FocusTargetAfterLaunch = v));
-
-            var tip = new TextBlock
-            {
-                Text = "改动即时写入内存，在右下角「保存」时落到 toolpie.json",
-                Margin = new Thickness(0, 14, 0, 0),
-                Opacity = 0.7,
-            };
-            stack.Children.Add(tip);
-
-            sections.Add(new("程序设置", "交互行为", Page(stack)));
+            sections.Add(new("组件设置", "程序与悬停", Page(stack)));
         }
 
         return sections;
