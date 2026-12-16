@@ -29,6 +29,15 @@ public sealed class CanvasHost : UserControl
     /// <summary>空白命中层共享画刷（alpha=1 透明黑，肉眼不可见但保证参与命中测试）。</summary>
     private static readonly SolidColorBrush HitLayerBrush = new(Windows.UI.Color.FromArgb(1, 0, 0, 0));
 
+    /// <summary>直透模式（关毛玻璃）的画布底色 = 纯色键品红（ARGB 255,0,255）。
+    /// 与 OverlayWindow.PlainChromaKeyColorRef（COLORREF 0x00FF00FF）严格同值：
+    /// 整片与色键相同的像素被 LWA_COLORKEY 检成全透明，背景锐利透出桌面；其余像素（组件）保持实心。</summary>
+    private static readonly SolidColorBrush ChromaKeyBrush = new(Windows.UI.Color.FromArgb(255, 255, 0, 255));
+
+    /// <summary>是否处于直透色键模式：仅真实 overlay（非设置预览）且未开毛玻璃时生效。
+    /// 设置窗口预览是普通窗口（白底），绝不能把底色涂成色键。</summary>
+    private bool PlainChromaMode => !_editMode && !_cfg.Overlay.Acrylic;
+
     /// <summary>编辑模式蓝色边界框共享画刷。</summary>
     private static readonly SolidColorBrush EditBoundaryBrush = new(Windows.UI.Color.FromArgb(255, 80, 150, 255));
 
@@ -153,12 +162,15 @@ public sealed class CanvasHost : UserControl
         // 底色为 0/纯毛玻璃时 CanvasHost 自身背景完全透明，空白处整棵 visual 树
         // 无命中对象，右键按下连路由事件都产生不了——之前挂 RightTapped / PointerPressed
         // 都收不到就是这个原因。分组画在本层之上，其内部命中不受影响、仍由分组自己处理。
-        _stage.Children.Add(new Rectangle
-        {
-            Width = ActualWidth,
-            Height = ActualHeight,
-            Fill = HitLayerBrush,
-        });
+        // 直透色键模式下画布底色 = 纯色键（实心不透明）已能承担命中测试，再叠命中矩形会把
+        // 每一像素都混出「不等于色键」的颜色、整窗抠不透明，因此必须跳过。
+        if (!PlainChromaMode)
+            _stage.Children.Add(new Rectangle
+            {
+                Width = ActualWidth,
+                Height = ActualHeight,
+                Fill = HitLayerBrush,
+            });
 
         if (_editMode)
         {
@@ -173,7 +185,7 @@ public sealed class CanvasHost : UserControl
             });
         }
 
-        if (_cfg.Overlay.ShowGridLines) DrawGridLines(m);
+        if (_cfg.Overlay.ShowGridLines && !PlainChromaMode) DrawGridLines(m);
 
         foreach (var w in _widgets)
         {
@@ -184,9 +196,13 @@ public sealed class CanvasHost : UserControl
             }
 
             var apps = ResolveApps(w);
+            // 直透色键模式下卡片底色必须完全不透明：半透明卡片会与色键混出「不等于色键」的颜色，
+            // 呈现为不透明的紫色卡；打成纯色才能让卡实心且不被色键污染。
             var widget = new LauncherWidget(w, apps, m.CellSize, _cfg, _style,
                 () => CloseRequested?.Invoke(),
-                _editMode ? () => _widgetClicked?.Invoke(w) : null);
+                _editMode ? () => _widgetClicked?.Invoke(w) : null,
+                // 注意参数顺序：chromaOpaque 在可省略形参之后，必须用命名实参
+                chromaOpaque: PlainChromaMode);
 
             // 长按拖动：实时吸附网格移动，释放后落盘
             widget.MoveDrag += OnMoveDrag;
@@ -512,6 +528,10 @@ public sealed class CanvasHost : UserControl
     /// 浅色主题用浅色预设底（深色配置色在浅色下无意义），并抬高不透明度保证可辨。</summary>
     private Brush BuildBackground()
     {
+        // 直透色键模式：空白处必须涂成「纯色键」（不透明、无渐变），LWA_COLORKEY 才能整片抠透明。
+        // 任何半透明/渐变叠加都会让像素不再等于色键，从而整窗变实心。
+        if (PlainChromaMode) return ChromaKeyBrush;
+
         var o = _cfg.Overlay;
         var light = UiColor.IsLight(_cfg.Theme);
         // 编辑模式（设置窗口预览）下强制底色不透明度至少一个下限，浅色背景下也能看清格子

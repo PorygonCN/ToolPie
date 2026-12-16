@@ -30,7 +30,11 @@ public sealed partial class OverlayWindow : Window
     private bool _exApplied;
     private int _appliedEx;
     private string? _backdropKey;       // backdrop 参数字符串指纹：没变化就跳过重挂
-    private bool _layeredApplied;       // 直透模式：分层透明（WS_EX_LAYERED + LWA_ALPHA）已挂
+    private bool _layeredApplied;       // 直透模式：分层透明（WS_EX_LAYERED + LWA_COLORKEY）已挂
+
+    /// <summary>直透模式色键（品红 ARGB 255,0,255 ↔ COLORREF 0x00FF00FF）：与 CanvasHost 的
+    /// 直透底色严格同值（见 CanvasHost.PlainChromaKey），匹配像素整片透明、其余像素实心。</summary>
+    private const uint PlainChromaKeyColorRef = 0x00FF00FF;
     private bool _rectApplied;          // 全屏模式：位置已推
     private RECT _lastRect;             // 全屏模式：上次位置
     private bool _floatingRectApplied;  // 浮窗模式：初始居中只做一次
@@ -143,31 +147,28 @@ public sealed partial class OverlayWindow : Window
     }
 
     /// <summary>按配置维护窗口背景。视觉模型：直透 → 毛玻璃 = 直透 + 磨砂。
-    /// 「关磨砂」= 直透模式：不走 SystemBackdrop——实测 acrylic 材质的采样模糊无法随参数归零，
-    /// 0/0 下依旧糊，所以换用窗口分层透明（WS_EX_LAYERED + SetLayeredWindowAttributes LWA_ALPHA）：
-    /// 身后的内容清晰、实时透出，明暗由「直透不透明度」与 CanvasHost 的「面板底色/透明度」共同控制
-    /// （同 Electron transparent: true 的底层机制；WinUI3 无官方透明窗口 API，这是社区唯一务实路径）。
+    /// 「关磨砂」= 色键直透：不走 SystemBackdrop（acrylic 材质自带采样模糊，参数归零也消不掉），
+    /// 改用 LWA_COLORKEY 透明——画面中与「纯色键」一致的像素整片透明，身后内容清晰、锐利、实时透出；
+    /// 其余像素（分组/文字）保持完全不透明，不受整体透明度影响（这是 Windows 原生对
+    /// 「透明背景 + 不透明内容」的唯一机制，与 Electron transparent 的达成路径不同但效果一致）。
     /// 「开磨砂」= 走 TunableAcrylicBackdrop（composition 管道），AcrylicTint/AcrylicOpacity/AcrylicLuminosity 真实生效。
     /// 用参数字符串指纹跳过无变化的重挂，避免每次唤出重建。</summary>
     private void EnsureBackdrop()
     {
         var o = _config.Overlay;
-        // 关毛玻璃一律走分层透明直透（清晰不模糊）。「全屏+独占」模式也一样：该模式下
-        // acrylic 采样可用，说明 DWM 身后有可合成的画面，分层 alpha 同样透得出。
+        // 关毛玻璃一律走色键直透。「全屏+独占」模式也一样：该模式下 acrylic 采样可用，
+        // 说明 DWM 身后有可合成的画面，色键透明同样透得出。
         var wantPlain = !o.Acrylic;
 
-        var key = wantPlain
-            ? $"plain|{o.PlainOpacity:0.###}"
-            : $"acrylic|{o.AcrylicTint}|{o.AcrylicOpacity:0.###}|{o.AcrylicLuminosity:0.###}|{_config.Theme}";
+        var key = wantPlain ? "plain" : $"acrylic|{o.AcrylicTint}|{o.AcrylicOpacity:0.###}|{o.AcrylicLuminosity:0.###}|{_config.Theme}";
         if (key == _backdropKey) return;
 
         if (wantPlain)
         {
             SystemBackdrop = null;
-            var alpha = (byte)Math.Round(Math.Clamp(o.PlainOpacity, 0.05, 1.0) * 255);
-            ApplyLayered(alpha);
+            ApplyLayered();
             _backdropKey = key;
-            Log.Info($"backdrop applied: plain alpha={alpha}");
+            Log.Info("backdrop applied: plain colorkey");
             return;
         }
 
@@ -186,13 +187,15 @@ public sealed partial class OverlayWindow : Window
         Log.Info($"backdrop applied: acrylic={acrylic} tint={tintOpacity:N2} lum={luminosity:N2}");
     }
 
-    /// <summary>挂分层透明：WS_EX_LAYERED + LWA_ALPHA，整窗按 alpha 与身后的画面清晰合成。</summary>
-    private void ApplyLayered(byte alpha)
+    /// <summary>挂分层透明：WS_EX_LAYERED + LWA_COLORKEY|LWA_ALPHA(255)。
+    /// 画面中与纯色键完全一致的像素整片透明（身后内容锐利透出）；其余像素（组件/文字）
+    /// 按 alpha=255 保持完全实心——「透明背景 + 不透明内容」。（背景层色键见 CanvasHost。）</summary>
+    private void ApplyLayered()
     {
         var ex = GetWindowLongPtrSafe(_hwnd, GWL_EXSTYLE).ToInt64() & 0xFFFFFFFF;
         if ((ex & WS_EX_LAYERED) == 0)
             SetWindowLongPtrSafe(_hwnd, GWL_EXSTYLE, new nint((int)ex | WS_EX_LAYERED));
-        SetLayeredWindowAttributes(_hwnd, 0, alpha, LWA_ALPHA);
+        SetLayeredWindowAttributes(_hwnd, PlainChromaKeyColorRef, 255, LWA_COLORKEY | LWA_ALPHA);
         _layeredApplied = true;
     }
 

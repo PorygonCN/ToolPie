@@ -44,6 +44,11 @@ public static class Win32
     /// <summary>SetLayeredWindowAttributes 的 alpha 模式标志。</summary>
     public const uint LWA_ALPHA = 0x00000002;
 
+    /// <summary>SetLayeredWindowAttributes 的色键（指定颜色像素全透明）模式标志。
+    /// 这是 Windows 原生「透明背景 + 不透明内容」的唯一途径：色键像素直接透出身后画面（锐利），
+    /// 其余像素完全不透明（组件保持实心，不受整体透明度影响）。</summary>
+    public const uint LWA_COLORKEY = 0x00000001;
+
     public const uint WS_POPUP = 0x80000000;
     public const uint WS_THICKFRAME = 0x00040000;
     public const uint WS_MAXIMIZEBOX = 0x00010000;
