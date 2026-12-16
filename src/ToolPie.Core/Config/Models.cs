@@ -39,8 +39,8 @@ public sealed class OverlayConfig
     /// 关闭毛玻璃 = 零色调零亮度纯直透（见 TunableAcrylicBackdrop），此为叠加模糊的唯一开关。</summary>
     public double AcrylicLuminosity { get; set; } = 0.28;
 
-    /// <summary>直透模式（关闭毛玻璃）时窗口整体不透明度：0=全透（身后内容清晰可见），1=不透明纯色底。
-    /// 经 WS_EX_LAYERED + LWA_ALPHA 实现，画面清晰不模糊、实时透出；开毛玻璃时此项不参与。</summary>
+    /// <summary>已弃用：直透模式不再走整体透明度（实测 WinUI3 分层窗口整窗黑屏），现改走
+    /// 零色调零亮度的磨砂「近直透」（见 OverlayWindow.EnsureBackdrop）。此字段仅保留兼容旧存档，不再参与渲染。</summary>
     public double PlainOpacity { get; set; } = 0.55;
 
     /// <summary>毛玻璃之上的面板底色（十六进制 #RRGGBB）。</summary>

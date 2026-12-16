@@ -80,8 +80,7 @@ public sealed class LauncherWidget : UserControl
         WindowConfig cfg,
         WidgetStyleConfig style,
         Action closeOverlay,
-        Action? onCellClick = null,
-        bool chromaOpaque = false)
+        Action? onCellClick = null)
     {
         _s = style;
         _theme = cfg.Theme;
@@ -129,13 +128,11 @@ public sealed class LauncherWidget : UserControl
 
         // 浅色主题下分组用浅色玻璃卡片：白底 + 极淡深灰细描边（透光不显硬线）。
         // 分组本身不做悬停变色，反馈交给内部格子；深色主题仍用配置里的描边/底色。
-        // 直透色键模式（chromaOpaque）下卡片底必须完全不透明：半透明会和色键混色成不透明的紫卡，
-        // 且卡内半透明格子会在色键下露出颜色异常。格子在实心卡上合成，颜色观感与毛玻璃模式一致。
         var light = UiColor.IsLight(_theme);
         var frameBorder = light ? UiColor.Brush("#2E3A48", Math.Min(Math.Max(_s.BorderOpacity, 0.15), 0.35))
             : UiColor.Brush(_s.BorderColor, _s.BorderOpacity);
-        var frameBg = light ? UiColor.Brush("#FFFFFF", chromaOpaque ? 1.0 : Math.Max(_s.BackgroundOpacity, 0.80))
-            : UiColor.Brush(_s.Background, chromaOpaque ? 1.0 : _s.BackgroundOpacity);
+        var frameBg = light ? UiColor.Brush("#FFFFFF", Math.Max(_s.BackgroundOpacity, 0.80))
+            : UiColor.Brush(_s.Background, _s.BackgroundOpacity);
 
         // 内容区：header（标题 + 设置按钮）+ 应用格子
         var contentGrid = new Grid();
