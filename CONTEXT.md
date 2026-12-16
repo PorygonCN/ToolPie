@@ -7,7 +7,7 @@ WinUI 3 桌面快捷启动器（托盘 + 全局热键唤出透明 Launcher 面�
 主线目标：**以最精简代码实现全部功能，样式/功能不缩水，产物体积尽量最小，性能尽力提升**。
 已开源：GitHub `PorygonCN/ToolPie`（MIT，见 README/README.zh-CN）。
 
-## 当前形态（v0.10.2）
+## 当前形态（v0.11.0）
 ```
 publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
   Launcher（~0.3MB，单文件）内嵌 payload.zip
@@ -34,6 +34,7 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 | 0.10.0 | 新功能：overlay 内图标可跨分组拖动（排序指针飞出本组边界 → 宿主接管全局幽灵 + 目标分组高亮/满员红，松手按落点格插入 `WidgetInstance.Apps` 并落盘重绘；`HitTileIndex` 用 cell→组件视觉坐标做命中，避开 BoxPadding/header 偏移） | `3f578a6` |
 | 0.10.1 | 修复分组图标与桌面图标不一致（.lnk 带自定义 IconLocation 时优先用它，与资源管理器一致；图标源候选链 `IconLocation → 目标程序 → .lnk 本体`，逐候选提取首个成功；缓存布局版本 2 强制旧图标重提） | `eddc341` |
 | 0.10.2 | 修复小图标渲染成居中一角（很多图标资源在 256×256 画布中央画小块内容、四周透明/淡辉光，Stretch.Uniform 只能整张缩小把它挤成小图居中；落盘前按 alpha≥96 内容边界裁剪透明留白并留 5% 边距，缓存布局 v4 强制重提） | `d389e0c` |
+| 0.11.0 | 新组件：待办面板（画布右键「添加组件 → 待办面板」；输入回车/点添加入列、勾选即完成并自动隐藏但记录保留在 `WidgetInstance.Todos`；`WidgetInstance.Type=apps/todo` 区分组件类型，待办跳过应用容量校验；`CanvasHost` 泛化到共享接口 `IWidgetView`，跨组拖动/拖文件入组对待办面板放行，组/面板共用移动/缩放/右键 chrome） | `3ad479a` |
 
 ## 关键文件
 | 文件 | 职责 |
@@ -45,15 +46,17 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 | `src/ToolPie/Services/HotkeyService.cs` | `Register()` + `RegisteredPrimary/Backup`（重载对比基准） |
 | `src/ToolPie/Services/IconService.cs` | 图标提取缓存；`GetCachedBitmap` 快路径 / `Prewarm` / Lazy 串行 / PNG 骨架校验 + `InvalidateCache` 自愈 |
 | `src/ToolPie/Native/NativeMessageWindow.cs` | 消息线程；`WM_RELOAD_HOTKEY` 携带 `_pendingPrimary/Backup` 按值传递 |
-| `src/ToolPie/Views/CanvasHost.cs` | 脏标记；构造时 `IconService.Prewarm` 全部 app 路径 |
+| `src/ToolPie/Views/CanvasHost.cs` | 脏标记；构造时 `IconService.Prewarm` 全部 app 路径；按 `WidgetInstance.Type` 分发到 `LauncherWidget`/`TodoWidget` |
 | `src/ToolPie/Views/LauncherWidget.cs` | 格子绘制；未缓存先字母占位 + `LoadIconLate` 后台换图，ImageFailed 兜底重试 |
+| `src/ToolPie/Views/IWidgetView.cs` | 组件通用契约（MoveDrag/MoveEnd/菜单/缩放）：宿主用同一套逻辑处理分组与待办面板 |
+| `src/ToolPie/Views/TodoWidget.cs` | 待办面板：待办列表 + 底部输入条，新增/勾选经 `Changed` 落盘 |
 | `src/ToolPie.Core/` | 配置模型/读写（JSONC 三合一）、`HotkeyParser`、`ConfigValidator` |
 | `build-single.ps1` | [1/4]publish 目录→[2/4]zip→[3/4]launcher 单文件→[4/4]校验 |
 | `scripts/restart.ps1` | [1/4]kill→[2/4]build-single→[3/4]start→[4/4]done（`-Inner`/`-NoBuild`） |
 
 ## 质量关卡（每次改动必跑）
 1. `dotnet build src\ToolPie -c Release` → 0 警告 0 错误（Launcher 也 build）
-2. `dotnet test tests\ToolPie.Tests -c Release` → 31/31
+2. `dotnet test tests\ToolPie.Tests -c Release` → 36/36
 3. `scripts\restart.ps1` 全链路；确认 `publish/ToolPie.exe` 可运行
 4. 版本号同步：ToolPie.csproj 与 Launcher.csproj 同版本（代码改动才 bump）
 5. 提交（长中文 `-m` 可能被命令扫描器拒 → 用简短 ASCII 信息）
