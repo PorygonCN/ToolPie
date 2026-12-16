@@ -16,7 +16,7 @@ namespace ToolPie.Views;
 
 /// <summary>分组组件：内部按占格数排布图标（colSpan × rowSpan 个格子）。
 /// 按住分组空白处可拖动移动；按住内部程序按钮拖动可排序。</summary>
-public sealed class LauncherWidget : UserControl
+public sealed class LauncherWidget : UserControl, IWidgetView
 {
     private const double DragThreshold = 10; // 进入拖拽/排序的最小位移：小于它的松手视为单击
 
@@ -56,8 +56,8 @@ public sealed class LauncherWidget : UserControl
     private bool _crossActive;      // 排序中指针飞出了本组边界：接力已在宿主（全局幽灵+目标高亮）手中
 
     /// <summary>拖拽移动中：参数为相对本组件左上角的坐标。</summary>
-    public event Action<LauncherWidget, Point>? MoveDrag;
-    public event Action<LauncherWidget>? MoveEnd;
+    public event Action<IWidgetView, Point>? MoveDrag;
+    public event Action<IWidgetView>? MoveEnd;
     public event Action? AppsReordered;
 
     // ---- 跨分组拖动交接：排序指针飞出本组边界时，把接力交给宿主画全局幽灵并在松手时移动应用 ----
@@ -70,14 +70,14 @@ public sealed class LauncherWidget : UserControl
 
     // ---- overlay 内右键菜单 / header / 尺寸拖拽 ----
     /// <summary>分组右键（空白处或 header）：由宿主弹出分组菜单。</summary>
-    public event Action<LauncherWidget, Point>? WidgetMenuRequested;
+    public event Action<IWidgetView, Point>? WidgetMenuRequested;
     /// <summary>分组内快捷方式右键：参数为应用与指针位置。</summary>
     public event Action<LauncherWidget, AppEntry, Point>? AppMenuRequested;
     /// <summary>点击 header 的设置按钮。</summary>
-    public event Action<LauncherWidget>? HeaderSettingsClicked;
+    public event Action<IWidgetView>? HeaderSettingsClicked;
     /// <summary>右下角拖拽调尺寸：参数为拖拽后的宽高（像素）。</summary>
-    public event Action<LauncherWidget, double, double>? ResizeDrag;
-    public event Action<LauncherWidget>? ResizeEnd;
+    public event Action<IWidgetView, double, double>? ResizeDrag;
+    public event Action<IWidgetView>? ResizeEnd;
 
     /// <summary>编辑模式下点击内部程序触发的回调（设置窗口用它打开分组设置）。</summary>
     public WidgetInstance Model => _widget;

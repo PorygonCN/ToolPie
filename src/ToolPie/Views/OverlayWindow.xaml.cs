@@ -378,7 +378,8 @@ public sealed partial class OverlayWindow : Window
         // 无边框浮窗：没有标题栏可拖，空白处按下时交给系统 caption 拖动（移动整窗）
         if (_config.WindowMode == "borderless")
         {
-            if (FindParent<LauncherWidget>(e.OriginalSource as DependencyObject) != null) return;
+            if (FindParent<LauncherWidget>(e.OriginalSource as DependencyObject) != null
+                || FindParent<TodoWidget>(e.OriginalSource as DependencyObject) != null) return;
             ReleaseCapture();
             SendMessage(_hwnd, WM_NCLBUTTONDOWN, new nint(HTCAPTION), IntPtr.Zero);
             return;
@@ -386,8 +387,9 @@ public sealed partial class OverlayWindow : Window
 
         if (!_config.Behavior.CloseOnBlankClick) return;
 
-        // 命中分组内部（含按钮与框内空白）不算空白：那片区域要留给拖动/排序
-        if (FindParent<LauncherWidget>(e.OriginalSource as DependencyObject) != null) return;
+        // 命中组件内部（含按钮与框内空白）不算空白：那片区域要留给拖动/排序
+        if (FindParent<LauncherWidget>(e.OriginalSource as DependencyObject) != null
+            || FindParent<TodoWidget>(e.OriginalSource as DependencyObject) != null) return;
 
         Hide();
         RequestClose?.Invoke();
@@ -407,7 +409,14 @@ public sealed partial class OverlayWindow : Window
             if (!string.IsNullOrWhiteSpace(w.Title)) Log.Info($"widget added: {w.Title}");
             StatusNotified?.Invoke($"已添加分组 {w.Id}");
         };
+        var todo = new Microsoft.UI.Xaml.Controls.MenuFlyoutItem { Text = "待办面板" };
+        todo.Click += (_, _) =>
+        {
+            var w = _canvas.AddWidget("todo", cols: 5, rows: 6);
+            StatusNotified?.Invoke($"已添加待办面板 {w.Id}");
+        };
         add.Items.Add(group);
+        add.Items.Add(todo);
         menu.Items.Add(add);
         menu.ShowAt(_canvas, pos);
     }

@@ -69,4 +69,29 @@ public class LayoutValidatorTests
         Assert.False(LayoutValidator.Overlaps(0, 2, 2, 2, a));  // 下缘相切
         Assert.True(LayoutValidator.Overlaps(1, 1, 2, 2, a));   // 中心压住
     }
+
+    [Fact]
+    public void TodoWidget_SkipsAppCapacityCheck()
+    {
+        // 待办面板没有应用格：即使 1×1 格、App 字段塞了东西，也不该报应用容量问题
+        var todo = new WidgetInstance
+        {
+            Id = "todo1",
+            Type = "todo",
+            ColSpan = 1,
+            RowSpan = 1,
+            Apps = { "x", "y", "z" },
+        };
+        var issues = LayoutValidator.Validate(new List<WidgetInstance> { todo }, new WidgetStyleConfig());
+        Assert.Empty(issues);
+    }
+
+    [Fact]
+    public void AppWidget_TinySpan_StillReportsCapacity()
+    {
+        // 普通分组 1×1 格、中图标占 2×2 → 放不下一个应用格 → 照常报警，验证 todo 跳过没有波及 apps
+        var group = new WidgetInstance { Id = "w1", ColSpan = 1, RowSpan = 1, IconSpan = 2 };
+        var issues = LayoutValidator.Validate(new List<WidgetInstance> { group }, new WidgetStyleConfig());
+        Assert.Contains(issues, i => i.Contains("放不下一个"));
+    }
 }

@@ -74,8 +74,20 @@ public static class ConfigValidator
             if (ws.Header.FontSize < 8 || ws.Header.FontSize > 40) errors.Add($"widget.header.fontSize 超出范围（8-40）：{ws.Header.FontSize}");
         }
         foreach (var w in canvas!.Widgets ?? new List<WidgetInstance>())
+        {
+            // 组件类型
+            if (w.Type is not ("apps" or "todo"))
+                errors.Add($"组件「{w.Id}」的类型无效：{w.Type}（仅支持 apps / todo）");
+
+            // 待办面板：条目文本不能为空（已完成标记随意）
+            if (w.Type == "todo")
+                foreach (var t in w.Todos ?? new List<TodoEntry>())
+                    if (string.IsNullOrWhiteSpace(t.Text))
+                        errors.Add($"待办面板「{w.Id}」存在空文本的待办条目");
+
             if (w.IconSpan < 0 || w.IconSpan > 3)
                 errors.Add($"分组「{w.Id}」的 iconSpan 超出范围（0-3）：{w.IconSpan}");
+        }
 
         // 布局（容量、占格）
         errors.AddRange(LayoutValidator.Validate(canvas!.Widgets ?? new List<WidgetInstance>(), cfg.Widget, apps!));

@@ -123,4 +123,49 @@ public class ConfigValidatorTests
         var errors = ConfigValidator.ValidateJson(json);
         Assert.Empty(errors);
     }
+
+    [Fact]
+    public void TodoWidget_WithValidEntries_NoErrors()
+    {
+        var cfg = ValidConfig();
+        cfg.Canvas.Widgets.Add(new WidgetInstance
+        {
+            Id = "todo1",
+            Type = "todo",
+            ColSpan = 5,
+            RowSpan = 6,
+            Todos =
+            {
+                new TodoEntry { Text = "写周报" },
+                new TodoEntry { Text = "回复邮件", Done = true },   // 已完成条目同样合法
+            },
+        });
+        var errors = ConfigValidator.Validate(cfg);
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void TodoWidget_EmptyText_Rejected()
+    {
+        var cfg = ValidConfig();
+        cfg.Canvas.Widgets.Add(new WidgetInstance
+        {
+            Id = "todo1",
+            Type = "todo",
+            ColSpan = 5,
+            RowSpan = 6,
+            Todos = { new TodoEntry { Text = "   " } },
+        });
+        var errors = ConfigValidator.Validate(cfg);
+        Assert.Contains(errors, e => e.Contains("空文本的待办条目"));
+    }
+
+    [Fact]
+    public void UnknownWidgetType_Rejected()
+    {
+        var cfg = ValidConfig();
+        cfg.Canvas.Widgets.Add(new WidgetInstance { Id = "weird", Type = "gadget", ColSpan = 3, RowSpan = 2 });
+        var errors = ConfigValidator.Validate(cfg);
+        Assert.Contains(errors, e => e.Contains("类型无效"));
+    }
 }

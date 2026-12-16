@@ -34,7 +34,7 @@ public sealed class CanvasHost : UserControl
 
     private readonly Action<WidgetInstance>? _widgetClicked;
     private readonly Canvas _stage = new();
-    private readonly Dictionary<LauncherWidget, WidgetInstance> _byUi = new();
+    private readonly Dictionary<IWidgetView, WidgetInstance> _byUi = new();
     /// <summary>布局有真实改动时才需要重渲染（首帧 + 编辑操作直接调 Render;由宿主在
     /// 每次唤出时调用 Refresh 校验）。拖拽/排序/换位等交互都是就地修改视觉树，
     /// 无需重渲染——全量重建正是每次唤出卡顿的来源。</summary>
@@ -99,8 +99,10 @@ public sealed class CanvasHost : UserControl
         {
             var p = e.GetCurrentPoint(this);
             if (!p.Properties.IsRightButtonPressed) return;
-            // 命中分组内部时交给分组自己处理（添加程序/设置/删除）
-            if (VisualTree.FindParent<LauncherWidget>(e.OriginalSource as DependencyObject) != null) return;
+            // 命中组件内部时交给组件自己处理（右键菜单/添加程序/设置/删除）
+            var srcEl = e.OriginalSource as DependencyObject;
+            if (VisualTree.FindParent<LauncherWidget>(srcEl) != null
+                || VisualTree.FindParent<TodoWidget>(srcEl) != null) return;
             Log.Info($"canvas blank right-click at ({p.Position.X:0.},{p.Position.Y:0.}) source={e.OriginalSource}");
             CanvasMenuRequested?.Invoke(p.Position);
             e.Handled = true;
@@ -128,8 +130,8 @@ public sealed class CanvasHost : UserControl
     public void SetInteractionLocked(bool locked)
     {
         _interactionLocked = locked;
-        foreach (var wig in _stage.Children.OfType<LauncherWidget>())
-            wig.IsHitTestVisible = !locked;
+        foreach (var wig in _stage.Children.OfType<IWidgetView>())
+            if (wig is FrameworkElement fe) fe.IsHitTestVisible = !locked;
     }
 
     /// <summary>宿主在每次唤出 overlay 时调用：仅当布局有改动或画布尺寸变化才重渲染一次；
@@ -201,33 +203,52 @@ public sealed class CanvasHost : UserControl
                 continue;
             }
 
-            var apps = ResolveApps(w);
-            var widget = new LauncherWidget(w, apps, m.CellSize, _cfg, _style,
-                () => CloseRequested?.Invoke(),
-                _editMode ? () => _widgetClicked?.Invoke(w) : null);
+            IWidgetView widget;
+            if (w.Type == "todo")
+            {
+                // 待办面板：内容层是待办列表，不挂应用
+                var todo = new TodoWidget(w, _cfg, _style);
+                todo.MoveDrag += OnMoveDrag;
+                todo.MoveEnd += OnMoveEnd;
+                todo.WidgetMenuRequested += OnWidgetMenu;
+                todo.ResizeDrag += OnResizeDrag;
+                todo.ResizeEnd += OnResizeEnd;
+                todo.Changed += SaveLayout;   // 待办新增/勾选即落盘
+                widget = todo;
+            }
+            else
+            {
+                var apps = ResolveApps(w);
+                var launcher = new LauncherWidget(w, apps, m.CellSize, _cfg, _style,
+                    () => CloseRequested?.Invoke(),
+                    _editMode ? () => _widgetClicked?.Invoke(w) : null);
 
-            // 长按拖动：实时吸附网格移动，释放后落盘
-            widget.MoveDrag += OnMoveDrag;
-            widget.MoveEnd += OnMoveEnd;
-            widget.AppsReordered += SaveLayout;
-            widget.CrossDragMoved += OnCrossDragMoved;
-            widget.CrossDragEnded += OnCrossDragEnded;
-            widget.CrossDragCancelled += OnCrossDragCancelled;
-            widget.WidgetMenuRequested += OnWidgetMenu;
-            widget.AppMenuRequested += OnAppMenu;
-            widget.HeaderSettingsClicked += wig => OpenWidgetSettingsRequested?.Invoke(w);
-            widget.ResizeDrag += OnResizeDrag;
-            widget.ResizeEnd += OnResizeEnd;
+                // 长按拖动：实时吸附网格移动，释放后落盘
+                launcher.MoveDrag += OnMoveDrag;
+                launcher.MoveEnd += OnMoveEnd;
+                launcher.AppsReordered += SaveLayout;
+                launcher.CrossDragMoved += OnCrossDragMoved;
+                launcher.CrossDragEnded += OnCrossDragEnded;
+                launcher.CrossDragCancelled += OnCrossDragCancelled;
+                launcher.WidgetMenuRequested += OnWidgetMenu;
+                launcher.AppMenuRequested += OnAppMenu;
+                launcher.HeaderSettingsClicked += _ => OpenWidgetSettingsRequested?.Invoke(w);
+                launcher.ResizeDrag += OnResizeDrag;
+                launcher.ResizeEnd += OnResizeEnd;
+                widget = launcher;
+            }
+
+            var el = (FrameworkElement)widget;
             _byUi[widget] = w;
 
             // 间距已含在网格几何里：框左缘与格线重合，相邻框间距恒等于 BoxMargin，天然对齐
-            Canvas.SetLeft(widget, m.Left(w.Col));
-            Canvas.SetTop(widget, m.Top(w.Row));
-            widget.Width = Math.Max(1, m.Width(w.ColSpan));
-            widget.Height = Math.Max(1, m.Height(w.RowSpan));
-            _stage.Children.Add(widget);
+            Canvas.SetLeft(el, m.Left(w.Col));
+            Canvas.SetTop(el, m.Top(w.Row));
+            el.Width = Math.Max(1, m.Width(w.ColSpan));
+            el.Height = Math.Max(1, m.Height(w.RowSpan));
+            _stage.Children.Add(el);
 
-            // 卡片层级感：让分组浮起投下柔和阴影（ThemeShadow 以画布表面作接收者）。
+            // 卡片层级感：让组件浮起投下柔和阴影（ThemeShadow 以画布表面作接收者）。
             // 编辑模式（设置窗口预览）不加：预览区要的是扁平的格子参照系。
             if (!_editMode && _style.Frame.Shadow)
             {
@@ -235,13 +256,13 @@ public sealed class CanvasHost : UserControl
                 {
                     var ts = new ThemeShadow();
                     ts.Receivers.Add(this);              // 画布背景即投影落面
-                    widget.Translation = new Vector3(0, 0, 24);   // 抬高 24px 激活离焦阴影
-                    widget.Shadow = ts;
+                    el.Translation = new Vector3(0, 0, 24);   // 抬高 24px 激活离焦阴影
+                    el.Shadow = ts;
                 }
                 catch (Exception ex) { Log.Error("widget shadow failed: " + ex.Message); }
             }
 
-            Log.Info($"placed widget '{w.Id}' {w.ColSpan}x{w.RowSpan} at ({m.Left(w.Col):0.},{m.Top(w.Row):0.}) size={widget.Width:0.}x{widget.Height:0.} apps={apps.Count}");
+            Log.Info($"placed widget '{w.Id}' type={w.Type} {w.ColSpan}x{w.RowSpan} at ({m.Left(w.Col):0.},{m.Top(w.Row):0.}) size={el.Width:0.}x{el.Height:0.}");
         }
 
         // 右下角版本号角标：作为比对「是否最新发布」的依据，可配置开关
@@ -269,7 +290,7 @@ public sealed class CanvasHost : UserControl
 
     // ==================== 长按拖拽组件移动 ====================
 
-    private LauncherWidget? _dragging;
+    private IWidgetView? _dragging;
     private Windows.Foundation.Point _dragOffset;   // 按下时指针相对组件左上角的偏移
     private bool _haveDragOffset;
 
@@ -281,7 +302,7 @@ public sealed class CanvasHost : UserControl
     /// <summary>拖动中：自由跟随指针（组件左上角 = 指针位置 − 按下时偏移），不做网格吸附。
     /// 用「上帧逻辑坐标 + 本帧偏移变化量」的纯增量更新：
     /// 不调 TransformToVisual（它会强制同步布局，指针事件被布局 pass 排队拖住 → 组件跟手慢）。</summary>
-    private void OnMoveDrag(LauncherWidget wig, Windows.Foundation.Point local)
+    private void OnMoveDrag(IWidgetView wig, Windows.Foundation.Point local)
     {
         if (_metrics == null || !_byUi.ContainsKey(wig)) return;
 
@@ -293,12 +314,13 @@ public sealed class CanvasHost : UserControl
             _dragOffset = local;
         }
 
-        Canvas.SetLeft(wig, Canvas.GetLeft(wig) + local.X - _dragOffset.X);
-        Canvas.SetTop(wig, Canvas.GetTop(wig) + local.Y - _dragOffset.Y);
+        var el = (FrameworkElement)wig;
+        Canvas.SetLeft(el, Canvas.GetLeft(el) + local.X - _dragOffset.X);
+        Canvas.SetTop(el, Canvas.GetTop(el) + local.Y - _dragOffset.Y);
     }
 
     /// <summary>松手：把自由位置吸附到最近格（越界/与他人重叠则就近找空格），写回配置并落盘。</summary>
-    private void OnMoveEnd(LauncherWidget wig)
+    private void OnMoveEnd(IWidgetView wig)
     {
         _haveDragOffset = false;
         _dragging = null;
@@ -306,9 +328,10 @@ public sealed class CanvasHost : UserControl
         var m = _metrics;
         if (m == null || !_byUi.TryGetValue(wig, out var w)) return;
 
+        var el = (FrameworkElement)wig;
         var step = m.CellSize + m.CellGap;
-        var col = (int)Math.Round((Canvas.GetLeft(wig) - m.PadLeft) / step);
-        var row = (int)Math.Round((Canvas.GetTop(wig) - m.PadTop) / step);
+        var col = (int)Math.Round((Canvas.GetLeft(el) - m.PadLeft) / step);
+        var row = (int)Math.Round((Canvas.GetTop(el) - m.PadTop) / step);
 
         if (!m.Fits(col, row, w.ColSpan, w.RowSpan)
             || _widgets.Any(o => !ReferenceEquals(o, w) && Overlaps(col, row, w.ColSpan, w.RowSpan, o)))
@@ -320,8 +343,8 @@ public sealed class CanvasHost : UserControl
 
         w.Col = col;
         w.Row = row;
-        Canvas.SetLeft(wig, m.Left(col));
-        Canvas.SetTop(wig, m.Top(row));
+        Canvas.SetLeft(el, m.Left(col));
+        Canvas.SetTop(el, m.Top(row));
         SaveLayout();
     }
 
@@ -376,23 +399,24 @@ public sealed class CanvasHost : UserControl
         }
 
         var target = HitWidgetFast(stageP);
-        if (target == null || ReferenceEquals(target, wig))
+        if (target == null || ReferenceEquals(target, wig) || target is not LauncherWidget)
         {
-            // 指针不在其它分组上：只拖幽灵，不高亮
+            // 指针不在其它分组上（待办面板不能收应用）：只拖幽灵，不高亮
             _crossRing.Visibility = Visibility.Collapsed;
             return;
         }
+        var launcher = (LauncherWidget)target;
 
-        if (!_byUi.TryGetValue(target, out var w)) return;
+        if (!_byUi.TryGetValue(launcher, out var w)) return;
         var full = w.Apps.Count >= LayoutValidator.Capacity(w, _style);
         _crossRing.Visibility = Visibility.Visible;
         _crossRing.BorderBrush = UiColor.Brush(full ? "#DC3545" : "#3B82F6", 0.95);   // 满员红、可放蓝
-        var tx = Canvas.GetLeft(target);
-        var ty = Canvas.GetTop(target);
+        var tx = Canvas.GetLeft(launcher);
+        var ty = Canvas.GetTop(launcher);
         Canvas.SetLeft(_crossRing, tx - 2);
         Canvas.SetTop(_crossRing, ty - 2);
-        _crossRing.Width = Math.Max(0, target.ActualWidth + 4);
-        _crossRing.Height = Math.Max(0, target.ActualHeight + 4);
+        _crossRing.Width = Math.Max(0, launcher.ActualWidth + 4);
+        _crossRing.Height = Math.Max(0, launcher.ActualHeight + 4);
     }
 
     /// <summary>跨组拖动松手：把应用从源分组移入指针下的目标分组（按落点格插入）并落盘重绘。</summary>
@@ -403,8 +427,9 @@ public sealed class CanvasHost : UserControl
 
         var stageP = new Point(Canvas.GetLeft(wig) + local.X, Canvas.GetTop(wig) + local.Y);
         var target = HitWidgetFast(stageP);
-        if (target == null || ReferenceEquals(target, wig)
-            || !_byUi.TryGetValue(target, out var dstW)) return;
+        if (target == null || ReferenceEquals(target, wig) || target is not LauncherWidget) return;
+        var launcher = (LauncherWidget)target;
+        if (!_byUi.TryGetValue(launcher, out var dstW)) return;
 
         var capacity = LayoutValidator.Capacity(dstW, _style);
         if (dstW.Apps.Count >= capacity)
@@ -416,8 +441,8 @@ public sealed class CanvasHost : UserControl
         if (!srcW.Apps.Remove(app.Id)) return;   // 应用不在源分组：防御
 
         // 落点格换算成目标分组局部坐标 → 插入索引（限幅到现有应用数内）
-        var tLocal = new Point(stageP.X - Canvas.GetLeft(target), stageP.Y - Canvas.GetTop(target));
-        var idx = Math.Clamp(target.HitTileIndex(tLocal), 0, dstW.Apps.Count);
+        var tLocal = new Point(stageP.X - Canvas.GetLeft(launcher), stageP.Y - Canvas.GetTop(launcher));
+        var idx = Math.Clamp(launcher.HitTileIndex(tLocal), 0, dstW.Apps.Count);
         dstW.Apps.Insert(idx, app.Id);
         Log.Info($"[cross-drag] {app.Name}: {srcW.Id} -> {dstW.Id}@{idx}");
 
@@ -446,9 +471,22 @@ public sealed class CanvasHost : UserControl
     // ==================== overlay 内右键菜单 ====================
 
     /// <summary>分组右键：添加程序 / 打开设置 / 删除分组。</summary>
-    private void OnWidgetMenu(LauncherWidget wig, Point pos)
+    private void OnWidgetMenu(IWidgetView wig, Point pos)
     {
         if (!_byUi.TryGetValue(wig, out var w)) return;
+        var el = (FrameworkElement)wig;
+
+        // 待办面板：没有应用/设置入口，只提供删除
+        if (w.Type == "todo")
+        {
+            var todoMenu = new MenuFlyout();
+            var deleteTodo = new MenuFlyoutItem { Text = "删除待办面板", Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 220, 53, 69)) };
+            deleteTodo.Click += (_, _) => RemoveWidget(w);
+            todoMenu.Items.Add(deleteTodo);
+            todoMenu.ShowAt(el, pos);
+            return;
+        }
+
         var menu = new MenuFlyout();
 
         var addApp = new MenuFlyoutItem { Text = "添加程序" };
@@ -465,7 +503,7 @@ public sealed class CanvasHost : UserControl
         delete.Click += (_, _) => { RemoveWidget(w); };
         menu.Items.Add(delete);
 
-        menu.ShowAt(wig, pos);
+        menu.ShowAt(el, pos);
     }
 
     /// <summary>快捷方式右键：设置属性 / 删除（红色）。</summary>
@@ -494,25 +532,27 @@ public sealed class CanvasHost : UserControl
 
     // ==================== 右下角拖拽调尺寸 ====================
 
-    private void OnResizeDrag(LauncherWidget wig, double width, double height)
+    private void OnResizeDrag(IWidgetView wig, double width, double height)
     {
         if (!_byUi.TryGetValue(wig, out var w) || _metrics == null) return;
         var m = _metrics;
+        var el = (FrameworkElement)wig;
         var step = m.CellSize + m.CellGap;
         var cols = Math.Clamp((int)Math.Round((width - m.CellGap) / step), 1, m.Columns - w.Col);
         var rows = Math.Clamp((int)Math.Round((height - m.CellGap) / step), 1, m.Rows - w.Row);
         // 实时预览：直接改 UI 尺寸（不落盘）
-        wig.Width = Math.Max(1, m.Width(cols));
-        wig.Height = Math.Max(1, m.Height(rows));
+        el.Width = Math.Max(1, m.Width(cols));
+        el.Height = Math.Max(1, m.Height(rows));
     }
 
-    private void OnResizeEnd(LauncherWidget wig)
+    private void OnResizeEnd(IWidgetView wig)
     {
         if (!_byUi.TryGetValue(wig, out var w) || _metrics == null) return;
         var m = _metrics;
+        var el = (FrameworkElement)wig;
         var step = m.CellSize + m.CellGap;
-        var wantCols = Math.Clamp((int)Math.Round((wig.Width - m.CellGap) / step), 1, m.Columns - w.Col);
-        var wantRows = Math.Clamp((int)Math.Round((wig.Height - m.CellGap) / step), 1, m.Rows - w.Row);
+        var wantCols = Math.Clamp((int)Math.Round((el.Width - m.CellGap) / step), 1, m.Columns - w.Col);
+        var wantRows = Math.Clamp((int)Math.Round((el.Height - m.CellGap) / step), 1, m.Rows - w.Row);
 
         if (wantCols == w.ColSpan && wantRows == w.RowSpan) return;   // 尺寸没变，无需处理
 
@@ -538,16 +578,16 @@ public sealed class CanvasHost : UserControl
             {
                 // 3) 整个画布都放不下 → 恢复原尺寸并提示，不落盘
                 StatusNotified?.Invoke($"空间不足：{wantCols}×{wantRows} 格在画布上放不下，已恢复原大小");
-                wig.Width = Math.Max(1, m.Width(w.ColSpan));
-                wig.Height = Math.Max(1, m.Height(w.RowSpan));
+                el.Width = Math.Max(1, m.Width(w.ColSpan));
+                el.Height = Math.Max(1, m.Height(w.RowSpan));
                 return;
             }
         }
 
-        Canvas.SetLeft(wig, m.Left(w.Col));
-        Canvas.SetTop(wig, m.Top(w.Row));
-        wig.Width = Math.Max(1, m.Width(w.ColSpan));
-        wig.Height = Math.Max(1, m.Height(w.RowSpan));
+        Canvas.SetLeft(el, m.Left(w.Col));
+        Canvas.SetTop(el, m.Top(w.Row));
+        el.Width = Math.Max(1, m.Width(w.ColSpan));
+        el.Height = Math.Max(1, m.Height(w.RowSpan));
         SaveLayout();
         Render();
     }
@@ -716,13 +756,14 @@ public sealed class CanvasHost : UserControl
 
     /// <summary>新建分组并铺到第一个空位（画布满时放到原点，渲染层会吸附）。
     /// 默认 6×6 格：当前组件规格下约能放 9 个应用，避免新框很快被塞满。</summary>
-    public WidgetInstance AddWidget(int cols = 6, int rows = 6)
+    public WidgetInstance AddWidget(string type = "apps", int cols = 6, int rows = 6)
     {
-        var id = "w" + Guid.NewGuid().ToString("N")[..6];
+        var id = (type == "todo" ? "todo" : "w") + Guid.NewGuid().ToString("N")[..6];
         var candidate = new WidgetInstance
         {
             Id = id,
-            Title = "分组",
+            Type = type,
+            Title = type == "todo" ? "待办" : "分组",
             Col = 0,
             Row = 0,
             ColSpan = Math.Max(1, cols),
@@ -765,7 +806,7 @@ public sealed class CanvasHost : UserControl
     {
         if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         var target = HitWidget(e.GetPosition(this));
-        if (e.DragUIOverride != null) e.DragUIOverride.Caption = target != null ? "放入此分组" : "拖到某个分组上";
+        if (e.DragUIOverride != null) e.DragUIOverride.Caption = target is LauncherWidget ? "放入此分组" : "拖到某个分组上";
         e.AcceptedOperation = DataPackageOperation.Copy;
         e.Handled = true;
     }
@@ -784,6 +825,12 @@ public sealed class CanvasHost : UserControl
             if (target == null || !_byUi.TryGetValue(target, out var widget))
             {
                 StatusNotified?.Invoke("请把 exe / 快捷方式拖到某个分组上");
+                return;
+            }
+
+            if (widget.Type == "todo")
+            {
+                StatusNotified?.Invoke("待办面板不能放应用，请拖到分组上");
                 return;
             }
 
@@ -851,31 +898,33 @@ public sealed class CanvasHost : UserControl
         }
     }
 
-    /// <summary>按画布坐标命中最上层分组。</summary>
-    private LauncherWidget? HitWidget(Windows.Foundation.Point p)
+    /// <summary>按画布坐标命中最上层组件。</summary>
+    private IWidgetView? HitWidget(Windows.Foundation.Point p)
     {
-        foreach (var wig in _stage.Children.OfType<LauncherWidget>())
+        foreach (var wig in _stage.Children.OfType<IWidgetView>())
         {
-            var pos = wig.TransformToVisual(this).TransformPoint(new Windows.Foundation.Point(0, 0));
-            if (p.X >= pos.X && p.X <= pos.X + wig.ActualWidth
-                && p.Y >= pos.Y && p.Y <= pos.Y + wig.ActualHeight)
+            var el = (FrameworkElement)wig;
+            var pos = el.TransformToVisual(this).TransformPoint(new Windows.Foundation.Point(0, 0));
+            if (p.X >= pos.X && p.X <= pos.X + el.ActualWidth
+                && p.Y >= pos.Y && p.Y <= pos.Y + el.ActualHeight)
                 return wig;
         }
         return null;
     }
 
-    /// <summary>算术命中最上层分组：直接用 Canvas 坐标 + ActualSize 判断。
+    /// <summary>算术命中最上层组件：直接用 Canvas 坐标 + ActualSize 判断。
     /// 跨组拖动在每帧移动里高频调用，不能用 TransformToVisual（强制布局 → 跟手变卡）。
-    /// 分组都是 _stage 的直接子元素、且只经 Canvas.SetLeft/Top 定位，算术结果等价。</summary>
-    private LauncherWidget? HitWidgetFast(Windows.Foundation.Point p)
+    /// 组件都是 _stage 的直接子元素、且只经 Canvas.SetLeft/Top 定位，算术结果等价。</summary>
+    private IWidgetView? HitWidgetFast(Windows.Foundation.Point p)
     {
-        LauncherWidget? hit = null;
-        foreach (var wig in _stage.Children.OfType<LauncherWidget>())
+        IWidgetView? hit = null;
+        foreach (var wig in _stage.Children.OfType<IWidgetView>())
         {
-            var x = Canvas.GetLeft(wig);
-            var y = Canvas.GetTop(wig);
-            if (p.X >= x && p.X <= x + wig.ActualWidth
-                && p.Y >= y && p.Y <= y + wig.ActualHeight)
+            var el = (FrameworkElement)wig;
+            var x = Canvas.GetLeft(el);
+            var y = Canvas.GetTop(el);
+            if (p.X >= x && p.X <= x + el.ActualWidth
+                && p.Y >= y && p.Y <= y + el.ActualHeight)
                 hit = wig;   // 后添加的在顶层：持续覆盖，取最后命中的
         }
         return hit;
