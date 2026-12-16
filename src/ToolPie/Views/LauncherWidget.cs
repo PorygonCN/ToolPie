@@ -521,27 +521,92 @@ public sealed class LauncherWidget : UserControl
 
     // ==================== 内部按钮拖动排序 ====================
 
-    /// <summary>图标尚未缓存时（冷启动首帧）：先显字母占位符，提取放到后台线程，
-    /// 完成后经本控件 DispatcherQueue 回 UI 线程解码换图，不在 UI 线程同步做 Shell 提取。</summary>
-    private async void LoadIconLate(Grid iconBox, string path)
+    /// <summary>图标尚未缓存/解码失败时的后台补齐：先显字母占位符，提取放到后台线程，
+    /// 完成后经本控件 DispatcherQueue 回 UI 线程解码换图，不在 UI 线程同步做 Shell 提取。
+    /// BitmapImage 解码失败是「异步 ImageFailed 事件」而非构造异常——坏缓存会把字母清掉后
+    /// 留下一张永远渲染不出的空白图，必须挂 ImageFailed 兜底：无效化缓存并重试（有界）。</summary>
+    private async void LoadIconLate(Grid iconBox, AppEntry app, string path, int attempt = 0)
     {
         var dq = DispatcherQueue;
+        string? file = null;
         try
         {
-            var file = await Task.Run(() => IconService.GetCachedIconPath(path));
-            if (file == null) return;
-            dq?.TryEnqueue(() =>
+            file = await Task.Run(() => IconService.GetCachedIconPath(path));
+            if (file == null)
             {
-                if (iconBox == null) return;
-                var bmp = new BitmapImage(new Uri(file));
-                iconBox.Children.Clear();
-                iconBox.Children.Add(new Image { Stretch = Stretch.Uniform, Source = bmp });
-            });
+                // 提取失败会以 null 缓存进 Lazy（避免反复提取），瞬时故障就永远停在这里了。
+                // 首次失败时清掉计划、延时重试一次给第二次机会。
+                if (attempt == 0)
+                {
+                    IconService.InvalidateCache(path);
+                    await Task.Delay(1500);
+                    file = await Task.Run(() => IconService.GetCachedIconPath(path));
+                }
+                if (file == null) return;
+            }
+            dq?.TryEnqueue(TrySwap);
         }
-        catch
+        catch (Exception ex)
         {
-            // 提取失败已由 IconService 内部记录；保持字母占位符
+            Log.Warn($"icon late-load failed: {ex.Message}");
         }
+
+        void TrySwap()
+        {
+            if (iconBox == null || file == null) return;
+            try
+            {
+                var bmp = new BitmapImage(new Uri(file));
+                var img = new Image { Stretch = Stretch.Uniform, Source = bmp };
+                img.ImageFailed += (_, _) => Recover(decoded: true);
+                iconBox.Children.Clear();
+                iconBox.Children.Add(img);
+                Log.Info($"icon late-load swap: '{path}'");
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"icon swap failed, invalidating cache: {ex.Message}");
+                Recover(decoded: false);
+            }
+        }
+
+        void Recover(bool decoded)
+        {
+            if (decoded) Log.Warn($"icon decode ImageFailed, re-extract: '{path}'");
+            IconService.InvalidateCache(path);
+            iconBox.Children.Clear();
+            if (attempt >= 2)
+            {
+                Log.Warn($"icon retry exhausted, keep letter placeholder: '{path}'");
+                ShowLetter(iconBox, app);
+                return;
+            }
+            ShowLetter(iconBox, app);
+            LoadIconLate(iconBox, app, path, attempt + 1);
+        }
+    }
+
+    /// <summary>圆形底 + 名称首字母占位：图标不可用时的兜底，避免整格空白。返回字母块供尺寸联动。</summary>
+    private TextBlock? ShowLetter(Grid iconBox, AppEntry app)
+    {
+        var side = iconBox.Width > 0 ? iconBox.Width : 60;
+        var letter = string.IsNullOrWhiteSpace(app.Name) ? "?" : char.ToUpperInvariant(app.Name[0]).ToString();
+        var lightTheme = UiColor.IsLight(_theme);
+        iconBox.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse
+        {
+            Fill = UiColor.Brush(lightTheme ? "#2E3A48" : "#8FA3C4", 0.95),
+        });
+        var tb = new TextBlock
+        {
+            Text = letter,
+            FontSize = Math.Max(10, side * 0.5),
+            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+            Foreground = UiColor.Brush(lightTheme ? "#FFFFFF" : "#0C1320", 0.95),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        iconBox.Children.Add(tb);
+        return tb;
     }
 
     private FrameworkElement CreateCell(AppEntry app, double cellSize, BehaviorConfig behavior, Action closeOverlay, Action? onCellClick)
@@ -566,32 +631,24 @@ public sealed class LauncherWidget : UserControl
         TextBlock? letterText = null;
         if (source != null)
         {
-            iconBox.Children.Add(new Image
+            var img = new Image { Stretch = Stretch.Uniform, Source = source };
+            img.ImageFailed += (_, _) =>
             {
-                Stretch = Stretch.Uniform,
-                Source = source,
-            });
+                // 盘上文件通过结构校验但解码仍失败（坏 IDAT 等）：清掉换字母占位 + 重提取，
+                // 杜绝「快速路径拿到坏图 → 空白格无兜底」。
+                Log.Warn($"icon fast-path decode failed: '{app.Path}'");
+                IconService.InvalidateCache(app.Path);
+                iconBox.Children.Clear();
+                letterText = ShowLetter(iconBox, app);
+                LoadIconLate(iconBox, app, app.Path);
+            };
+            iconBox.Children.Add(img);
         }
         else
         {
-            // 图标提取失败（如 256 尺寸图标解析不出）时的占位：圆形底 + 名称首字母，避免整格空白
-            var letter = string.IsNullOrWhiteSpace(app.Name) ? "?" : app.Name[..1].ToUpperInvariant();
-            var lightTheme = UiColor.IsLight(_theme);
-            letterText = new TextBlock
-            {
-                Text = letter,
-                FontSize = Math.Max(10, initialSide * 0.5),
-                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                Foreground = UiColor.Brush(lightTheme ? "#FFFFFF" : "#0C1320", 0.95),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            iconBox.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse
-            {
-                Fill = UiColor.Brush(lightTheme ? "#2E3A48" : "#8FA3C4", 0.95),
-            });
-            iconBox.Children.Add(letterText);
-            LoadIconLate(iconBox, app.Path);   // 缓存未命中：先占位，后台提取完成后换图
+            // 缓存未命中：先字母占位，后台提取完成后换图
+            letterText = ShowLetter(iconBox, app);
+            LoadIconLate(iconBox, app, app.Path);
         }
 
         var content = new Grid();

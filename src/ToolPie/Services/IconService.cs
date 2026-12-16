@@ -308,7 +308,51 @@ public static class IconService
     private static string? CachedFile(string path)
     {
         var file = Path.Combine(CacheDir, "j" + Sha1(path)[..16] + ".png");
-        return File.Exists(file) ? file : null;
+        if (!File.Exists(file)) return null;
+        // 结构校验：并发/中断写入可能留下「存在但损坏」的半截文件——BitmapImage 对坏文件是静默加载失败，
+        // 快路径会拿到一个永远渲染不出来的图（此前极难排查，表现为某格一直空白无兜底）。
+        // 发现坏文件直接删掉，让后续调用重新提取（本次返回 null → 走占位 + 后台补齐）。
+        if (!IsValidPng(file))
+        {
+            Log.Warn("icon cache invalid, will re-extract: " + Path.GetFileName(file));
+            try { File.Delete(file); } catch { /* 删除失败留给下次 */ }
+            return null;
+        }
+        return file;
+    }
+
+    /// <summary>仅判 PNG 骨架：8 字节签名 + 末块类型为 IEND。足够拦截「截断/写坏」的半截文件。</summary>
+    private static bool IsValidPng(string file)
+    {
+        try
+        {
+            using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            if (fs.Length < 32) return false;
+            var magic = new byte[8];
+            fs.ReadExactly(magic);
+            if (magic[0] != 0x89 || magic[1] != 0x50 || magic[2] != 0x4E || magic[3] != 0x47) return false;
+            // 末块 = [长度4][类型4][数据][CRC4]，IEND 数据为空 → 文件尾部 8 字节是 "IEND" + CRC
+            fs.Seek(-8, SeekOrigin.End);
+            var tail = new byte[8];
+            fs.ReadExactly(tail);
+            return tail[0] == 0x49 && tail[1] == 0x45 && tail[2] == 0x4E && tail[3] == 0x44;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>无效化某个路径的图标缓存（删除坏/旧文件 + 清解析计划），用于解码失败后强制重新提取。</summary>
+    public static void InvalidateCache(string path)
+    {
+        CachePlans.TryRemove(path, out _);
+        var file = Path.Combine(CacheDir, "j" + Sha1(path)[..16] + ".png");
+        ImageCache.TryRemove(file, out _);
+        if (File.Exists(file))
+        {
+            try { File.Delete(file); } catch { /* 删除失败留给下次提取覆盖 */ }
+        }
     }
 
     private static BitmapImage? DecodeBitmap(string file)

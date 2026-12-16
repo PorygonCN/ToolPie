@@ -68,11 +68,10 @@ public sealed partial class SettingsWindow
                 i => { _cfg.Window.Theme = i switch { 1 => "light", 2 => "system", _ => "dark" }; SetStatus("主题已改（设置窗口固定深色，overlay 本体保存后生效）"); }));
 
             stack.Children.Add(Section("外观：面板"));
-            // 视觉模型：直透 → 毛玻璃 = 直透 + 磨砂。关闭毛玻璃 = 零色调零亮度「近直透」——
-            // 透出最强、几乎不糊（采样磨砂残留是 WinUI3 平台下限，见 EnsureBackdrop）；
-            // 开启 = 再叠一层可调磨砂（色调/亮度真实生效），背景透出、组件实心。
+            // 视觉模型：开 = 直透 + 磨砂（桌面实时透出）；关 = 摘掉 backdrop 的实心面板。
+            // 不能拿「零参量 acrylic」当关——DWM 采样模糊仍在，开关会形同虚设（见 EnsureBackdrop）。
             stack.Children.Add(Check("启用毛玻璃（磨砂）", o.Acrylic, v => o.Acrylic = v));
-            stack.Children.Add(Hint("关闭 = 超轻磨砂近直透：透出最强、几乎不糊（WinUI3 做不到完全无模糊的透明，属平台限制），分组保持实心；\n开启 = 背景透出 + 可调磨砂（色调/亮度生效），组件实心。\n「面板底色/透明度」与毛玻璃浓度仅磨砂模式生效。"));
+            stack.Children.Add(Hint("开启 = 背景实时透出桌面 + 可调磨砂（色调 / 浓度 / 亮度生效）；\n关闭 = 移除毛玻璃、面板变为实心不透明（无透出无模糊，开关效果明确）。\n「毛玻璃色调 / 浓度 / 亮度」仅开启时生效；「面板底色透明度」的成分也仅开启时生效（关闭时底色恒为不透明）。"));
             stack.Children.Add(ColorRow("面板底色 / 透明度", () => o.Background, v => o.Background = v,
                 () => o.BackgroundOpacity, v => o.BackgroundOpacity = v));
             stack.Children.Add(ColorRow("毛玻璃色调 / 浓度", () => o.AcrylicTint, v => o.AcrylicTint = v,

@@ -532,10 +532,12 @@ public sealed class CanvasHost : UserControl
     {
         var o = _cfg.Overlay;
         var light = UiColor.IsLight(_cfg.Theme);
-        // 编辑模式（设置窗口预览）下强制底色不透明度至少一个下限，浅色背景下也能看清格子
-        var opacity = light
-            ? Math.Max(0.55, Math.Max(o.BackgroundOpacity, _bgFloor))
-            : Math.Max(o.BackgroundOpacity, _bgFloor);
+        // 毛玻璃关闭 = 实心面板：底色不透明，盖住窗口无 backdrop 时的黑底
+        var opacity = !o.Acrylic
+            ? 1.0
+            : light
+                ? Math.Max(0.55, Math.Max(o.BackgroundOpacity, _bgFloor))   // 浅色背景也保证可辨
+                : Math.Max(o.BackgroundOpacity, _bgFloor);   // 编辑模式预览强制一个下限
         var inner = UiColor.Parse(light ? "#F3F4F6" : o.Background, opacity);
 
         if (!o.Vignette || o.VignetteStrength <= 0)

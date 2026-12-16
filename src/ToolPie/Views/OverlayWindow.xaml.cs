@@ -30,6 +30,7 @@ public sealed partial class OverlayWindow : Window
     private bool _exApplied;
     private int _appliedEx;
     private string? _backdropKey;       // backdrop 参数字符串指纹：没变化就跳过重挂
+    private const string SolidBackdropKey = "solid";
     private bool _rectApplied;          // 全屏模式：位置已推
     private RECT _lastRect;             // 全屏模式：上次位置
     private bool _floatingRectApplied;  // 浮窗模式：初始居中只做一次
@@ -142,33 +143,40 @@ public sealed partial class OverlayWindow : Window
     }
 
     /// <summary>按配置维护窗口背景。
-    /// 实测结论（今天已系统性验证）：WinUI3 无法做「锐利直透」——ackrylic 材质 0/0 参数自带采样模糊、
+    /// 实测结论（今天已系统性验证）：WinUI3 无法做「锐利直透」——acrylic 材质 0/0 参数自带采样模糊、
     /// 分层窗口（WS_EX_LAYERED + LWA_ALPHA/COLORKEY）整窗黑屏、DWM 边距黑屏；能看到身后实时画面的
     /// 唯一机制就是 acrylic 材质（合成管线，桌面内容实时透出）。
-    /// 因此一律走 TunableAcrylicBackdrop：
-    /// - 开毛玻璃：色调/亮度来自配置（滑块真实生效），组件实心；
-    /// - 关毛玻璃：零色调零亮度 = 采样磨砂最弱的「近直透」，仍是本栈唯一稳定可行的透出路径。
+    /// 因此开关语义如下：
+    /// - 开毛玻璃：TunableAcrylicBackdrop，色调/亮度来自配置（滑块真实生效），组件实心；
+    /// - 关毛玻璃：彻底摘掉 backdrop（SystemBackdrop = null）→ 无任何模糊；画布用不透明底色垫底，
+    ///   观感为实心面板。不能保留「零参量 acrylic」——DWM 采样模糊仍在，开关会形同虚设。
     /// 用参数字符串指纹跳过无变化的重挂，避免每次唤出重建。</summary>
     private void EnsureBackdrop()
     {
         var o = _config.Overlay;
-        var plain = !o.Acrylic;
-        var tintOpacity = (float)(plain ? 0 : Math.Clamp(o.AcrylicOpacity, 0, 1));
-        var luminosity = (float)(plain ? 0 : Math.Clamp(o.AcrylicLuminosity, 0, 1));
-        var key = (plain ? "plain" : "acrylic")
+        if (!o.Acrylic)
+        {
+            if (_backdropKey == SolidBackdropKey) return;
+            SystemBackdrop = null;          // 完全移除磨砂材质（连采样模糊一起去掉）
+            _backdropKey = SolidBackdropKey;
+            Log.Info("backdrop applied: solid (acrylic off)");
+            return;
+        }
+
+        var tintOpacity = (float)Math.Clamp(o.AcrylicOpacity, 0, 1);
+        var luminosity = (float)Math.Clamp(o.AcrylicLuminosity, 0, 1);
+        var key = "acrylic"
             + $"|{o.AcrylicTint}|{tintOpacity:0.###}|{luminosity:0.###}|{_config.Theme}";
         if (key == _backdropKey) return;
 
-        var tint = plain
-            ? Microsoft.UI.Colors.Transparent
-            : UiColor.Parse(o.AcrylicTint, 1);
+        var tint = UiColor.Parse(o.AcrylicTint, 1);
         var fallback = UiColor.Parse(o.Background, 1);
 
         // 先断开旧的再挂新的：Window.SystemBackdrop 同一时刻只持有一个实例
         SystemBackdrop = null;
-        SystemBackdrop = new TunableAcrylicBackdrop(o.Acrylic, tint, tintOpacity, luminosity, fallback, _config.Theme);
+        SystemBackdrop = new TunableAcrylicBackdrop(acrylic: true, tint, tintOpacity, luminosity, fallback, _config.Theme);
         _backdropKey = key;
-        Log.Info($"backdrop applied: {(plain ? "plain" : "acrylic")} tint={tintOpacity:N2} lum={luminosity:N2}");
+        Log.Info($"backdrop applied: acrylic tint={tintOpacity:N2} lum={luminosity:N2}");
     }
 
     public void Show()
