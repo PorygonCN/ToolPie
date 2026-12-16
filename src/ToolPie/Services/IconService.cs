@@ -21,6 +21,10 @@ public static class IconService
     public static string CacheDir { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ToolPie", "icons");
 
+    /// <summary>缓存布局版本：图标提取源优先级变更（如 .lnk 改为优先自定义 IconLocation）时必须 +1，
+    /// 让既有缓存文件的命名对不上 → 下次启动整批重提，避免旧图标残留（缓存键 = 源路径哈希，不含提取逻辑）。</summary>
+    private const int CacheLayoutVersion = 2;
+
     /// <summary>path → 惰性解析的图标缓存文件（含失败缓存为 null，避免重复提取）。
     /// 用 Lazy(ExecutionAndPublication) 保证同一路径同时只有一次提取/写盘：预热与延迟加载
     /// 可能并发命中同一路径，裸 GetOrAdd 的工厂可并发执行 → 两个线程写同一 PNG 冲突。</summary>
@@ -41,26 +45,25 @@ public static class IconService
             Directory.CreateDirectory(CacheDir);
             if (CachedFile(path) != null) return CachedFile(path);
             // 缓存未命中：这次真正去提取，缓存文件名与 CachedFile 同一规则
-            var file = Path.Combine(CacheDir, "j" + Sha1(path)[..16] + ".png");
+            var file = CachePath(path);
 
             var full = Path.GetFullPath(path.Replace('/', '\\'));
 
-            // 快捷方式：先解析目标，用它自己的图标（不叠加系统小箭头）
-            var iconSource = full;
-            if (string.Equals(Path.GetExtension(full), ".lnk", StringComparison.OrdinalIgnoreCase))
+            // 图标源候选按「桌面 Explorer 的展示优先级」排列：
+            //   .lnk → 自定义 IconLocation（桌面显示的就是它）→ 目标程序（递归）→ .lnk 本体兜底；
+            //   普通 exe 只有一个候选（自己）。逐个尝试，首个成功的写盘。
+            var sources = IconSourcesFor(full);
+            foreach (var src in sources)
             {
-                var target = ResolveLnkTarget(full);
-                if (target != null) iconSource = target;
+                if (ExtractJumbo(src, file))
+                {
+                    Log.Info($"icon cached: '{full}' -> {Path.GetFileName(file)} (src={src})");
+                    return file;
+                }
             }
 
-            var ok = ExtractJumbo(iconSource, file)
-                     || (iconSource != full && ExtractJumbo(full, file));
-            if (ok)
-            {
-                Log.Info($"icon cached: '{full}' -> {Path.GetFileName(file)}");
-                return file;
-            }
-
+            // 全部候选都失败过（可能是瞬时故障）：不写失败缓存，交给调用方走字母占位 + 延迟重试
+            Log.Warn($"icon extract exhausted: '{full}' candidates={sources.Count}");
             return null;
         }
         catch (Exception ex)
@@ -255,7 +258,31 @@ public static class IconService
         return true;
     }
 
-    /// <summary>解析 .lnk 的目标路径（最多递归 3 层，防快捷方式套快捷方式）。</summary>
+    /// <summary>图标源候选链（按桌面 Explorer 的展示优先级排列，逐个尝试，首个提取成功的写盘）：
+    /// .lnk → 自定义 IconLocation（桌面显示的图标就是它）→ 目标程序（递归）→ .lnk 本体兜底；
+    /// 普通 exe/其他文件只有自己一个候选。
+    /// 注意：不用缓存去重（候选可能相同），提取成功与否由 ExtractJumbo 判。</summary>
+    private static List<string> IconSourcesFor(string full)
+    {
+        if (!string.Equals(Path.GetExtension(full), ".lnk", StringComparison.OrdinalIgnoreCase))
+            return new List<string> { full };
+
+        var sources = new List<string>(3);
+
+        // 1. 快捷方式自定义图标：资源管理器桌面图标直接显示它（如 `...\TCLS\client.exe,0`）
+        var customIcon = ReadLnkIconLocation(full);
+        if (customIcon != null) sources.Add(customIcon);
+
+        // 2. 目标程序自身图标（递归解析，最多 3 层；.lnk 套 .lnk 时取最内层真实程序）
+        var target = ResolveLnkTarget(full);
+        if (target != null) sources.Add(target);
+
+        // 3. .lnk 本体兜底（自定义图标与目标都提取失败时，UI 不至于空白）
+        sources.Add(full);
+        return sources;
+    }
+
+    /// <summary>解析 .lnk 的目标程序路径（最多递归 3 层，防快捷方式套快捷方式）。</summary>
     private static string? ResolveLnkTarget(string lnkPath, int depth = 0)
     {
         if (depth > 3) return null;
@@ -283,6 +310,34 @@ public static class IconService
         }
     }
 
+    /// <summary>读快捷方式的 IconLocation（如 `C:\path\app.exe,0`）。
+    /// 返回 null 表示没写自定义图标。</summary>
+    private static string? ReadLnkIconLocation(string lnkPath)
+    {
+        try
+        {
+            var link = (IShellLinkW)new ShellLink();
+            ((IPersistFile)link).Load(lnkPath, 0);
+
+            var sb = new StringBuilder(1024);
+            link.GetIconLocation(sb, sb.Capacity, out _);
+            Marshal.FinalReleaseComObject(link);
+
+            var icon = sb.ToString();
+            if (string.IsNullOrWhiteSpace(icon)) return null;
+
+            // 逗号后跟图标索引（,0）→ 去掉只留路径；索引无所谓，提取时统一取最佳图标
+            var idx = icon.LastIndexOf(',');
+            if (idx > 0) icon = icon[..idx];
+            return string.IsNullOrWhiteSpace(icon) ? null : icon;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("lnk icon location failed: " + ex.Message);
+            return null;
+        }
+    }
+
     /// <summary>仅当图标 PNG 已缓存在盘上时返回解码位图——绝不触发现场提取（UI 线程快路径）。
     /// 缓存缺失返回 null，由面板先显示字母占位符、再走后台补齐（Prewarm/延迟加载）。</summary>
     public static BitmapImage? GetCachedBitmap(string path)
@@ -305,9 +360,12 @@ public static class IconService
         });
     }
 
+    private static string CachePath(string path)
+        => Path.Combine(CacheDir, "j" + CacheLayoutVersion + "-" + Sha1(path)[..16] + ".png");
+
     private static string? CachedFile(string path)
     {
-        var file = Path.Combine(CacheDir, "j" + Sha1(path)[..16] + ".png");
+        var file = CachePath(path);
         if (!File.Exists(file)) return null;
         // 结构校验：并发/中断写入可能留下「存在但损坏」的半截文件——BitmapImage 对坏文件是静默加载失败，
         // 快路径会拿到一个永远渲染不出来的图（此前极难排查，表现为某格一直空白无兜底）。
@@ -347,7 +405,7 @@ public static class IconService
     public static void InvalidateCache(string path)
     {
         CachePlans.TryRemove(path, out _);
-        var file = Path.Combine(CacheDir, "j" + Sha1(path)[..16] + ".png");
+        var file = CachePath(path);
         ImageCache.TryRemove(file, out _);
         if (File.Exists(file))
         {
