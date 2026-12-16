@@ -148,13 +148,13 @@ public sealed partial class OverlayWindow : Window
     /// 身后的内容清晰、实时透出，明暗由「直透不透明度」与 CanvasHost 的「面板底色/透明度」共同控制
     /// （同 Electron transparent: true 的底层机制；WinUI3 无官方透明窗口 API，这是社区唯一务实路径）。
     /// 「开磨砂」= 走 TunableAcrylicBackdrop（composition 管道），AcrylicTint/AcrylicOpacity/AcrylicLuminosity 真实生效。
-    /// 独占全屏模式下身后没有可合成的画面，直透无意义（保持黑底），不退化为分层透明。
     /// 用参数字符串指纹跳过无变化的重挂，避免每次唤出重建。</summary>
     private void EnsureBackdrop()
     {
         var o = _config.Overlay;
-        var exclusive = _config.WindowMode == "fullscreen" && _config.Behavior.FullscreenMode == "exclusive";
-        var wantPlain = !exclusive && !o.Acrylic;
+        // 关毛玻璃一律走分层透明直透（清晰不模糊）。「全屏+独占」模式也一样：该模式下
+        // acrylic 采样可用，说明 DWM 身后有可合成的画面，分层 alpha 同样透得出。
+        var wantPlain = !o.Acrylic;
 
         var key = wantPlain
             ? $"plain|{o.PlainOpacity:0.###}"
