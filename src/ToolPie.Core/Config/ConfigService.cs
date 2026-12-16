@@ -290,28 +290,20 @@ public sealed class ConfigService
     /// <summary>原子写：先 .tmp，成功后再备份旧版并替换。</summary>
     public static void WriteAtomic<T>(string file, T value, string? header) where T : class
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        var tmp = file + ".tmp";
         var json = JsonSerializer.Serialize(value, Write);
         if (!string.IsNullOrEmpty(header))
             json = header + "\n" + json;
-
-        File.WriteAllText(tmp, json);
-
-        try
-        {
-            if (File.Exists(file)) File.Copy(file, file + ".bak", true);
-        }
-        catch { /* 忽略 */ }
-
-        File.Move(tmp, file, true);
+        WriteAtomicText(file, json);
     }
 
     /// <summary>
     /// 以原始文本原子写盘（结构迁移专用：迁移后的 JSON 已是新文件内容，不再走泛型序列化，
-    /// 避免把 JSON 文本整体当字符串再包一层引号转义；同样保留 .bak 备份）。
+    /// 避免把 JSON 文本整体当字符串再包一层引号转义）。
     /// </summary>
-    private static void WriteRaw(string file, string text)
+    private static void WriteRaw(string file, string text) => WriteAtomicText(file, text);
+
+    /// <summary>先 .tmp 落盘，成功后再备份旧版并替换（两个写路径共用的原子换盘）。</summary>
+    private static void WriteAtomicText(string file, string text)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         var tmp = file + ".tmp";

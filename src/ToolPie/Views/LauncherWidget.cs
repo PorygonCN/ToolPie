@@ -96,15 +96,15 @@ public sealed class LauncherWidget : UserControl
 
         // 浅色主题白底/深色主题用配置色——这一组画刷在构造里算一次，建格全部共享
         var lightCells = UiColor.IsLight(_theme);
-        _cellFlat = lightCells ? UiColor.Brush("#FFFFFF", 0.92) : UiColor.Brush(_s.CellBackground, _s.CellBackgroundOpacity);
-        _cellFlatBorder = lightCells ? UiColor.Brush("#9AA1AA", 0.30) : UiColor.Brush(_s.CellBorderColor, _s.CellBorderOpacity);
-        _cellHover = lightCells ? UiColor.Brush("#FFFFFF", 1.00) : UiColor.Brush(_s.HoverBackground, _s.HoverBackgroundOpacity);
-        _cellHoverBorder = lightCells ? UiColor.Brush("#3B82F6", 1.00) : UiColor.Brush(_s.HoverBorderColor, _s.HoverBorderOpacity);
+        _cellFlat = lightCells ? UiColor.Brush("#FFFFFF", 0.92) : UiColor.Brush(_s.Cell.Background, _s.Cell.BackgroundOpacity);
+        _cellFlatBorder = lightCells ? UiColor.Brush("#9AA1AA", 0.30) : UiColor.Brush(_s.Cell.BorderColor, _s.Cell.BorderOpacity);
+        _cellHover = lightCells ? UiColor.Brush("#FFFFFF", 1.00) : UiColor.Brush(_s.Hover.Background, _s.Hover.BackgroundOpacity);
+        _cellHoverBorder = lightCells ? UiColor.Brush("#3B82F6", 1.00) : UiColor.Brush(_s.Hover.BorderColor, _s.Hover.BorderOpacity);
 
         Background = UiColor.Brush("#000000", 0);
 
-        _grid.ColumnSpacing = Math.Max(0, _s.CellSpacing);
-        _grid.RowSpacing = Math.Max(0, _s.CellSpacing);
+        _grid.ColumnSpacing = Math.Max(0, _s.Layout.CellSpacing);
+        _grid.RowSpacing = Math.Max(0, _s.Layout.CellSpacing);
         // 格子固定为「CellSpan × 全局格边长」，与画布网格同尺度：
         // 各分组里的格子大小一致、保持正方，不再用星号拉伸导致尺度不一、错位
         var tileW = Math.Max(1, cellSize * _spanX);
@@ -129,17 +129,17 @@ public sealed class LauncherWidget : UserControl
         // 浅色主题下分组用浅色玻璃卡片：白底 + 极淡深灰细描边（透光不显硬线）。
         // 分组本身不做悬停变色，反馈交给内部格子；深色主题仍用配置里的描边/底色。
         var light = UiColor.IsLight(_theme);
-        var frameBorder = light ? UiColor.Brush("#2E3A48", Math.Min(Math.Max(_s.BorderOpacity, 0.15), 0.35))
-            : UiColor.Brush(_s.BorderColor, _s.BorderOpacity);
-        var frameBg = light ? UiColor.Brush("#FFFFFF", Math.Max(_s.BackgroundOpacity, 0.80))
-            : UiColor.Brush(_s.Background, _s.BackgroundOpacity);
+        var frameBorder = light ? UiColor.Brush("#2E3A48", Math.Min(Math.Max(_s.Frame.BorderOpacity, 0.15), 0.35))
+            : UiColor.Brush(_s.Frame.BorderColor, _s.Frame.BorderOpacity);
+        var frameBg = light ? UiColor.Brush("#FFFFFF", Math.Max(_s.Frame.BackgroundOpacity, 0.80))
+            : UiColor.Brush(_s.Frame.Background, _s.Frame.BackgroundOpacity);
 
         // 内容区：header（标题 + 设置按钮）+ 应用格子
         var contentGrid = new Grid();
-        var showHeader = _s.ShowHeader && _s.HeaderHeight > 0;
+        var showHeader = _s.Header.Show && _s.Header.Height > 0;
         if (showHeader)
         {
-            contentGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(Math.Max(10, _s.HeaderHeight)) });
+            contentGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(Math.Max(10, _s.Header.Height)) });
             contentGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             var header = BuildHeader();
             Grid.SetRow(header, 0);
@@ -154,7 +154,7 @@ public sealed class LauncherWidget : UserControl
         frameLayers.Children.Add(contentGrid);
         if (!light)
         {
-            var radius = Math.Max(0, _s.CornerRadius);
+            var radius = Math.Max(0, _s.Frame.CornerRadius);
             frameLayers.Children.Add(new Border
             {
                 Height = 1,
@@ -169,11 +169,11 @@ public sealed class LauncherWidget : UserControl
         var frame = new Border
         {
             Child = frameLayers,
-            CornerRadius = new CornerRadius(_s.CornerRadius),
+            CornerRadius = new CornerRadius(_s.Frame.CornerRadius),
             BorderBrush = frameBorder,
-            BorderThickness = new Thickness(_s.ShowBorder ? _s.BorderThickness : 0),
+            BorderThickness = new Thickness(_s.Frame.ShowBorder ? _s.Frame.BorderThickness : 0),
             Background = frameBg,
-            Padding = new Thickness(Math.Max(0, _s.BoxPadding)),
+            Padding = new Thickness(Math.Max(0, _s.Layout.BoxPadding)),
         };
 
         _root = BuildOuter(frame);
@@ -234,14 +234,14 @@ public sealed class LauncherWidget : UserControl
     {
         var header = new Grid
         {
-            Height = Math.Max(10, _s.HeaderHeight),
+            Height = Math.Max(10, _s.Header.Height),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var titleSize = Math.Clamp(_s.HeaderFontSize, 8, 40);
+        var titleSize = Math.Clamp(_s.Header.FontSize, 8, 40);
         var light = UiColor.IsLight(_theme);
 
         // 分组"身份标"：标题前的小强调圆角块，给每组分一个可辨认的锚点
@@ -276,8 +276,8 @@ public sealed class LauncherWidget : UserControl
         var settingsBtn = new Button
         {
             Content = new SymbolIcon { Symbol = Symbol.Setting },
-            Width = Math.Max(20, _s.HeaderHeight * 0.62),
-            Height = Math.Max(20, _s.HeaderHeight * 0.62),
+            Width = Math.Max(20, _s.Header.Height * 0.62),
+            Height = Math.Max(20, _s.Header.Height * 0.62),
             Padding = new Thickness(0),
             Background = UiColor.Brush("#000000", 0),
             BorderThickness = new Thickness(0),
@@ -363,7 +363,7 @@ public sealed class LauncherWidget : UserControl
             // 源格压平回底色：拖拽期间描边只属于跟手的幽灵，避免"源格 + 幽灵"两层框打架
             _sortSource.Background = _cellFlat;
             _sortSource.BorderBrush = _cellFlatBorder;
-            AnimateScale(_sortSource, _s.HoverScale);
+            AnimateScale(_sortSource, _s.Hover.Scale);
             PositionGhost(e);
             return;
         }
@@ -523,9 +523,9 @@ public sealed class LauncherWidget : UserControl
 
     private FrameworkElement CreateCell(AppEntry app, double cellSize, BehaviorConfig behavior, Action closeOverlay, Action? onCellClick)
     {
-        var showLabel = _s.CellShowLabel;
-        var ratio = Math.Clamp(_s.CellLabelHeightRatio, 0.05, 0.45);
-        var fontRatio = Math.Clamp(_s.CellLabelFontRatio, 0.20, 0.90);
+        var showLabel = _s.Cell.ShowLabel;
+        var ratio = Math.Clamp(_s.Cell.LabelHeightRatio, 0.05, 0.45);
+        var fontRatio = Math.Clamp(_s.Cell.LabelFontRatio, 0.20, 0.90);
 
         // 组件实际尺寸 ≈ 单格 × 占格数（真实尺寸以 SizeChanged 为准，这里只给初值）
         var approxH = cellSize * _spanY;
@@ -628,8 +628,8 @@ public sealed class LauncherWidget : UserControl
             Padding = new Thickness(2),
             Background = flat,
             BorderBrush = flatBorder,
-            BorderThickness = new Thickness(_s.CellShowBorder ? _s.BorderThickness : 0),
-            CornerRadius = new CornerRadius(_s.CornerRadius),
+            BorderThickness = new Thickness(_s.Cell.ShowBorder ? _s.Frame.BorderThickness : 0),
+            CornerRadius = new CornerRadius(_s.Frame.CornerRadius),
             Tag = app,
         };
 
@@ -660,7 +660,7 @@ public sealed class LauncherWidget : UserControl
         button.Loaded += (_, _) => ApplyTileSize();
 
         // 名称被省略（或干脆不显示）时，悬停用浮层补全
-        if (_s.CellHoverTooltip)
+        if (_s.Cell.HoverTooltip)
             ToolTipService.SetToolTip(button, app.Name);
 
         // 同时改主题资源键：让系统自带的 hover 过渡也用我们的颜色，
@@ -736,7 +736,7 @@ public sealed class LauncherWidget : UserControl
     {
         var w = Math.Max(1, src.ActualWidth);
         var h = Math.Max(1, src.ActualHeight);
-        var radius = Math.Max(0, _s.CornerRadius);
+        var radius = Math.Max(0, _s.Frame.CornerRadius);
         var ghost = new Grid { Width = w, Height = h, Opacity = 0.85 };
 
         // 瓷片底：与真实格子同款（同圆角），强调描边只在这里出现
@@ -803,7 +803,7 @@ public sealed class LauncherWidget : UserControl
         {
             _slot = new Border
             {
-                CornerRadius = new CornerRadius(_s.CornerRadius),
+                CornerRadius = new CornerRadius(_s.Frame.CornerRadius),
                 Background = UiColor.Brush("#0B1220", 0.35),   // 深色半透明：虚拟占位
                 BorderBrush = UiColor.Brush("#3B82F6", 0.85),  // 蓝描边：当前位置提示
                 BorderThickness = new Thickness(1.5),
@@ -932,7 +932,7 @@ public sealed class LauncherWidget : UserControl
     /// <summary>缩放过渡；关闭动画时直接跳到目标值。</summary>
     private void AnimateScale(FrameworkElement el, double to)
     {
-        if (!_s.HoverAnimation || _animMs <= 0)
+        if (!_s.Hover.Animation || _animMs <= 0)
         {
             var now = el.RenderTransform as ScaleTransform;
             if (now != null) { now.ScaleX = to; now.ScaleY = to; }
@@ -970,18 +970,18 @@ public sealed class LauncherWidget : UserControl
     /// 浅色主题下强制淡化并换浅蓝灰（白柔光在浅底上会糊成浓重的白圈）。</summary>
     private FrameworkElement BuildOuter(Border frame)
     {
-        if (!_s.Glow || _s.GlowThickness <= 0) return frame;
+        if (!_s.Frame.Glow || _s.Frame.GlowThickness <= 0) return frame;
 
         var light = UiColor.IsLight(_theme);
-        var glowColor = light ? "#8FA3C4" : _s.GlowColor;
-        var glowOpacity = light ? Math.Min(_s.GlowOpacity, 0.15) : _s.GlowOpacity;
+        var glowColor = light ? "#8FA3C4" : _s.Frame.GlowColor;
+        var glowOpacity = light ? Math.Min(_s.Frame.GlowOpacity, 0.15) : _s.Frame.GlowOpacity;
 
         return new Border
         {
             Child = frame,
             BorderBrush = UiColor.Brush(glowColor, glowOpacity),
-            BorderThickness = new Thickness(_s.GlowThickness),
-            CornerRadius = new CornerRadius(_s.CornerRadius + _s.GlowThickness),
+            BorderThickness = new Thickness(_s.Frame.GlowThickness),
+            CornerRadius = new CornerRadius(_s.Frame.CornerRadius + _s.Frame.GlowThickness),
             Background = UiColor.Brush("#000000", 0),
         };
     }

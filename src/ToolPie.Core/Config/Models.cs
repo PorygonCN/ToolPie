@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text.Json.Serialization;
 
 namespace ToolPie.Config;
 
@@ -39,9 +38,6 @@ public sealed class OverlayConfig
     /// 关闭毛玻璃 = 零色调零亮度纯直透（见 TunableAcrylicBackdrop），此为叠加模糊的唯一开关。</summary>
     public double AcrylicLuminosity { get; set; } = 0.28;
 
-    /// <summary>已弃用：直透模式不再走整体透明度（实测 WinUI3 分层窗口整窗黑屏），现改走
-    /// 零色调零亮度的磨砂「近直透」（见 OverlayWindow.EnsureBackdrop）。此字段仅保留兼容旧存档，不再参与渲染。</summary>
-    public double PlainOpacity { get; set; } = 0.55;
 
     /// <summary>毛玻璃之上的面板底色（十六进制 #RRGGBB）。</summary>
     public string Background { get; set; } = "#0C1320";
@@ -184,44 +180,7 @@ public sealed class WidgetStyleConfig
         return (Math.Max(1, (int)Math.Round(Cell.SpanX)), Math.Max(1, (int)Math.Round(Cell.SpanY)));
     }
 
-    // ---- 旧平铺字段的只读兼容转发（[JsonIgnore]：不参与 JSON 序列化）----
-    // JSON 与设置窗口统一走 Frame/Layout/Cell/Header/Hover 分层结构；
-    // 渲染/编辑代码仍可按旧字段名读取，避免在几十处引用点做机械化替换。
 
-    [JsonIgnore] public bool ShowBorder { get => Frame.ShowBorder; set => Frame.ShowBorder = value; }
-    [JsonIgnore] public string BorderColor { get => Frame.BorderColor; set => Frame.BorderColor = value; }
-    [JsonIgnore] public double BorderOpacity { get => Frame.BorderOpacity; set => Frame.BorderOpacity = value; }
-    [JsonIgnore] public double BorderThickness { get => Frame.BorderThickness; set => Frame.BorderThickness = value; }
-    [JsonIgnore] public string Background { get => Frame.Background; set => Frame.Background = value; }
-    [JsonIgnore] public double BackgroundOpacity { get => Frame.BackgroundOpacity; set => Frame.BackgroundOpacity = value; }
-    [JsonIgnore] public bool Glow { get => Frame.Glow; set => Frame.Glow = value; }
-    [JsonIgnore] public string GlowColor { get => Frame.GlowColor; set => Frame.GlowColor = value; }
-    [JsonIgnore] public double GlowOpacity { get => Frame.GlowOpacity; set => Frame.GlowOpacity = value; }
-    [JsonIgnore] public double GlowThickness { get => Frame.GlowThickness; set => Frame.GlowThickness = value; }
-    [JsonIgnore] public int CornerRadius { get => Frame.CornerRadius; set => Frame.CornerRadius = value; }
-    [JsonIgnore] public double BoxMargin { get => Layout.BoxMargin; set => Layout.BoxMargin = value; }
-    [JsonIgnore] public double BoxPadding { get => Layout.BoxPadding; set => Layout.BoxPadding = value; }
-    [JsonIgnore] public double CellSpacing { get => Layout.CellSpacing; set => Layout.CellSpacing = value; }
-    [JsonIgnore] public bool CellShowBorder { get => Cell.ShowBorder; set => Cell.ShowBorder = value; }
-    [JsonIgnore] public string CellBorderColor { get => Cell.BorderColor; set => Cell.BorderColor = value; }
-    [JsonIgnore] public double CellBorderOpacity { get => Cell.BorderOpacity; set => Cell.BorderOpacity = value; }
-    [JsonIgnore] public string CellBackground { get => Cell.Background; set => Cell.Background = value; }
-    [JsonIgnore] public double CellBackgroundOpacity { get => Cell.BackgroundOpacity; set => Cell.BackgroundOpacity = value; }
-    [JsonIgnore] public bool CellShowLabel { get => Cell.ShowLabel; set => Cell.ShowLabel = value; }
-    [JsonIgnore] public double CellLabelHeightRatio { get => Cell.LabelHeightRatio; set => Cell.LabelHeightRatio = value; }
-    [JsonIgnore] public double CellLabelFontRatio { get => Cell.LabelFontRatio; set => Cell.LabelFontRatio = value; }
-    [JsonIgnore] public bool CellHoverTooltip { get => Cell.HoverTooltip; set => Cell.HoverTooltip = value; }
-    [JsonIgnore] public double CellSpanX { get => Cell.SpanX; set => Cell.SpanX = value; }
-    [JsonIgnore] public double CellSpanY { get => Cell.SpanY; set => Cell.SpanY = value; }
-    [JsonIgnore] public bool ShowHeader { get => Header.Show; set => Header.Show = value; }
-    [JsonIgnore] public double HeaderHeight { get => Header.Height; set => Header.Height = value; }
-    [JsonIgnore] public double HeaderFontSize { get => Header.FontSize; set => Header.FontSize = value; }
-    [JsonIgnore] public bool HoverAnimation { get => Hover.Animation; set => Hover.Animation = value; }
-    [JsonIgnore] public double HoverScale { get => Hover.Scale; set => Hover.Scale = value; }
-    [JsonIgnore] public string HoverBorderColor { get => Hover.BorderColor; set => Hover.BorderColor = value; }
-    [JsonIgnore] public double HoverBorderOpacity { get => Hover.BorderOpacity; set => Hover.BorderOpacity = value; }
-    [JsonIgnore] public string HoverBackground { get => Hover.Background; set => Hover.Background = value; }
-    [JsonIgnore] public double HoverBackgroundOpacity { get => Hover.BackgroundOpacity; set => Hover.BackgroundOpacity = value; }
 }
 
 public sealed class BehaviorConfig

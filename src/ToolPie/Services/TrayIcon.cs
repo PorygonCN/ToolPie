@@ -37,7 +37,7 @@ public sealed class TrayIcon : IDisposable
         var icon = File.Exists(iconPath)
             ? LoadImage(IntPtr.Zero, iconPath, IMAGE_ICON, 0, 0, LR_LOADFROMFILE)
             : IntPtr.Zero;
-        return icon != IntPtr.Zero ? icon : LoadIcon(IntPtr.Zero, new IntPtr(32512)); // IDI_APPLICATION
+        return icon != IntPtr.Zero ? icon : LoadIcon(IntPtr.Zero, new IntPtr(IDI_APPLICATION));
     }
 
     private void Add()

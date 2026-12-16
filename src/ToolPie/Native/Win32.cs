@@ -10,11 +10,11 @@ public static class Win32
     // ---- Window 消息 ----
     public const uint WM_HOTKEY = 0x0312;
     public const uint WM_QUIT = 0x0012;
-    public const uint WM_DESTROY = 0x0002;
+
     public const uint WM_COMMAND = 0x0111;
     public const uint WM_LBUTTONUP = 0x0202;
     public const uint WM_RBUTTONUP = 0x0205;
-    public const uint WM_LBUTTONDBLCLK = 0x0203;
+
 
     public const int WM_USER = 0x0400;
     public const int WM_APP = 0x8000;
@@ -63,17 +63,6 @@ public static class Win32
     public const int SM_CXSCREEN = 0;
     public const int SM_CYSCREEN = 1;
 
-    // ---- 热键修饰键 ----
-    public const uint MOD_NONE = 0x0000;
-    public const uint MOD_ALT = 0x0001;
-    public const uint MOD_CONTROL = 0x0002;
-    public const uint MOD_SHIFT = 0x0004;
-    public const uint MOD_WIN = 0x0008;
-    public const uint MOD_NOREPEAT = 0x4000;
-
-    // ---- 虚拟键 ----
-    public const uint VK_ESCAPE = 0x1B;
-    public const uint VK_SPACE = 0x20;
 
     // ---- 托盘 ----
     public const uint NIM_ADD = 0x00000000;
@@ -93,7 +82,7 @@ public static class Win32
     public const uint TPM_LEFTALIGN = 0x0000;
     public const uint TPM_RIGHTBUTTON = 0x0002;
     public const uint TPM_RETURNCMD = 0x0100;
-    public const uint TPM_NONOTIFY = 0x0080;
+
 
     public const int IDI_APPLICATION = 32512;
 
@@ -104,9 +93,6 @@ public static class Win32
     [DllImport("user32.dll", SetLastError = true)]
     public static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
 
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -239,11 +225,6 @@ public static class Win32
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
 
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -253,9 +234,6 @@ public static class Win32
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool IsWindowVisible(IntPtr hWnd);
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -274,8 +252,6 @@ public static class Win32
     [DllImport("user32.dll")]
     public static extern int GetSystemMetrics(int nIndex);
 
-    [DllImport("user32.dll")]
-    public static extern uint GetDpiForWindow(IntPtr hWnd);
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -315,8 +291,7 @@ public static class Win32
 
     // ---- 鼠标光标（尺寸拖拽手柄）----
     public const uint OCR_SIZENWSE = 32642;   // 左上/右下双向箭头
-    public const uint OCR_SIZEWE = 32644;
-    public const uint OCR_SIZEHEIGHT = 32645;
+
 
     [DllImport("user32.dll")]
     public static extern IntPtr SetCursor(IntPtr hCursor);
@@ -339,10 +314,7 @@ public static class Win32
     }
 
     // ---- SHGetFileInfo（提取图标） ----
-    public const uint SHGFI_ICON = 0x000000100;
     public const uint SHGFI_LARGEICON = 0x000000000;
-    public const uint SHGFI_SMALLICON = 0x000000001;
-    public const uint SHGFI_USEFILEATTRIBUTES = 0x000000010;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     public struct SHFILEINFO
@@ -465,7 +437,7 @@ public static class Win32
 
     // ---- 快捷方式解析（去左下角小箭头）----
     public const uint SLGP_RAWPATH = 0x4;
-    public const uint SLGP_SHORTPATH = 0x1;
+
 
     [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
     public class ShellLink

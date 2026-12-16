@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using ToolPie.Config;
@@ -93,31 +92,6 @@ public partial class App : Application
             _watcher.Changed += file => Ui(() => OnConfigFileChanged(file));
             Log.Info("config watcher started: " + ConfigService.ConfigDir);
         }
-
-        RunSelfTestIfRequested();
-    }
-
-    /// <summary>
-    /// 自测模式（环境变量 TOOLPIE_SELFTEST_HOTKEY=1）：直接向消息窗口投 WM_HOTKEY 两次，
-    /// 验证「消息线程收到 → 切回 UI 线程 → 面板显示/隐藏」整条链路，不依赖合成按键。
-    /// </summary>
-    private void RunSelfTestIfRequested()
-    {
-        if (!string.Equals(Environment.GetEnvironmentVariable("TOOLPIE_SELFTEST_HOTKEY"), "1", StringComparison.Ordinal))
-            return;
-
-        _ = Task.Run(async () =>
-        {
-            await Task.Delay(1500);
-            _msgWindow?.SimulateHotkey();              // 第一次：应显示
-            await Task.Delay(1500);
-            Log.Info($"selftest hotkey: after show visible={_overlay?.IsOverlayVisible}");
-
-            await Task.Delay(2500);                    // 留给测试窗口做尺寸/样式测量
-            _msgWindow?.SimulateHotkey();              // 第二次：应隐藏（toggle）
-            await Task.Delay(1500);
-            Log.Info($"selftest hotkey: after toggle visible={_overlay?.IsOverlayVisible}");
-        });
     }
 
     private void OnConfigFileChanged(string file)

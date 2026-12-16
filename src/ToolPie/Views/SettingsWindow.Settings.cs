@@ -101,56 +101,56 @@ public sealed partial class SettingsWindow
             var stack = NewStack();
 
             stack.Children.Add(Section("外观：分组"));
-            stack.Children.Add(Check("分组显示边框", w.ShowBorder, v => w.ShowBorder = v));
-            stack.Children.Add(ColorRow("分组边框 / 浓度", () => w.BorderColor, v => w.BorderColor = v,
-                () => w.BorderOpacity, v => w.BorderOpacity = v));
-            stack.Children.Add(ColorRow("分组底色 / 浓度", () => w.Background, v => w.Background = v,
-                () => w.BackgroundOpacity, v => w.BackgroundOpacity = v));
-            stack.Children.Add(Check("柔光外圈（把硬边框化成软边）", w.Glow, v => w.Glow = v));
-            stack.Children.Add(ColorRow("柔光颜色 / 浓度", () => w.GlowColor, v => w.GlowColor = v,
-                () => w.GlowOpacity, v => w.GlowOpacity = v));
+            stack.Children.Add(Check("分组显示边框", w.Frame.ShowBorder, v => w.Frame.ShowBorder = v));
+            stack.Children.Add(ColorRow("分组边框 / 浓度", () => w.Frame.BorderColor, v => w.Frame.BorderColor = v,
+                () => w.Frame.BorderOpacity, v => w.Frame.BorderOpacity = v));
+            stack.Children.Add(ColorRow("分组底色 / 浓度", () => w.Frame.Background, v => w.Frame.Background = v,
+                () => w.Frame.BackgroundOpacity, v => w.Frame.BackgroundOpacity = v));
+            stack.Children.Add(Check("柔光外圈（把硬边框化成软边）", w.Frame.Glow, v => w.Frame.Glow = v));
+            stack.Children.Add(ColorRow("柔光颜色 / 浓度", () => w.Frame.GlowColor, v => w.Frame.GlowColor = v,
+                () => w.Frame.GlowOpacity, v => w.Frame.GlowOpacity = v));
             stack.Children.Add(Check("分组投影（卡片浮起的柔和阴影）", w.Frame.Shadow, v => w.Frame.Shadow = v));
-            _borderThicknessBox = new NumberBox { Value = w.BorderThickness, Minimum = 0, Maximum = 8, SmallChange = 1 };
-            _cornerRadiusBox = new NumberBox { Value = w.CornerRadius, Minimum = 0, Maximum = 32, SmallChange = 1 };
-            _glowThicknessBox = new NumberBox { Value = w.GlowThickness, Minimum = 0, Maximum = 24, SmallChange = 1 };
+            _borderThicknessBox = new NumberBox { Value = w.Frame.BorderThickness, Minimum = 0, Maximum = 8, SmallChange = 1 };
+            _cornerRadiusBox = new NumberBox { Value = w.Frame.CornerRadius, Minimum = 0, Maximum = 32, SmallChange = 1 };
+            _glowThicknessBox = new NumberBox { Value = w.Frame.GlowThickness, Minimum = 0, Maximum = 24, SmallChange = 1 };
             stack.Children.Add(Row("边框粗细 / 圆角（分组与内部格共用）", Two(_borderThicknessBox, _cornerRadiusBox)));
             stack.Children.Add(Row("柔光粗细", _glowThicknessBox));
 
             stack.Children.Add(Section("布局边距"));
-            _boxMarginBox = new NumberBox { Value = w.BoxMargin, Minimum = 0, Maximum = 40, SmallChange = 1 };
-            _boxPaddingBox = new NumberBox { Value = w.BoxPadding, Minimum = 0, Maximum = 40, SmallChange = 1 };
-            _cellSpacingBox = new NumberBox { Value = w.CellSpacing, Minimum = 0, Maximum = 40, SmallChange = 1 };
+            _boxMarginBox = new NumberBox { Value = w.Layout.BoxMargin, Minimum = 0, Maximum = 40, SmallChange = 1 };
+            _boxPaddingBox = new NumberBox { Value = w.Layout.BoxPadding, Minimum = 0, Maximum = 40, SmallChange = 1 };
+            _cellSpacingBox = new NumberBox { Value = w.Layout.CellSpacing, Minimum = 0, Maximum = 40, SmallChange = 1 };
             stack.Children.Add(Row("分组外边距（框与框之间）", _boxMarginBox));
             stack.Children.Add(Row("分组内边距（边框到子格）", _boxPaddingBox));
             stack.Children.Add(Row("子组件间隔", _cellSpacingBox));
 
             stack.Children.Add(Section("外观：内部程序"));
-            stack.Children.Add(Check("内部程序显示边框", w.CellShowBorder, v => w.CellShowBorder = v));
-            stack.Children.Add(Check("显示应用名称（关闭则图标占满整格）", w.CellShowLabel, v => w.CellShowLabel = v));
-            stack.Children.Add(Check("悬停显示完整名称", w.CellHoverTooltip, v => w.CellHoverTooltip = v));
+            stack.Children.Add(Check("内部程序显示边框", w.Cell.ShowBorder, v => w.Cell.ShowBorder = v));
+            stack.Children.Add(Check("显示应用名称（关闭则图标占满整格）", w.Cell.ShowLabel, v => w.Cell.ShowLabel = v));
+            stack.Children.Add(Check("悬停显示完整名称", w.Cell.HoverTooltip, v => w.Cell.HoverTooltip = v));
 
-            _labelRatioBox = new NumberBox { Value = w.CellLabelHeightRatio, Minimum = 0.1, Maximum = 0.45, SmallChange = 0.01 };
+            _labelRatioBox = new NumberBox { Value = w.Cell.LabelHeightRatio, Minimum = 0.1, Maximum = 0.45, SmallChange = 0.01 };
             stack.Children.Add(Row("名称区高度比例（占格子高度）", _labelRatioBox));
 
-            _labelFontRatioBox = new NumberBox { Value = w.CellLabelFontRatio, Minimum = 0.2, Maximum = 0.9, SmallChange = 0.02 };
+            _labelFontRatioBox = new NumberBox { Value = w.Cell.LabelFontRatio, Minimum = 0.2, Maximum = 0.9, SmallChange = 0.02 };
             stack.Children.Add(Row("名称字号比例（占名称区高度）", _labelFontRatioBox));
 
-            _cellSpanXBox = new NumberBox { Value = w.CellSpanX, Minimum = 1, Maximum = 8, SmallChange = 1 };
-            _cellSpanYBox = new NumberBox { Value = w.CellSpanY, Minimum = 1, Maximum = 8, SmallChange = 1 };
+            _cellSpanXBox = new NumberBox { Value = w.Cell.SpanX, Minimum = 1, Maximum = 8, SmallChange = 1 };
+            _cellSpanYBox = new NumberBox { Value = w.Cell.SpanY, Minimum = 1, Maximum = 8, SmallChange = 1 };
             stack.Children.Add(Row("图标默认占几格（宽 × 高；单个分组可在 overlay 中覆盖）", Two(_cellSpanXBox, _cellSpanYBox)));
-            stack.Children.Add(ColorRow("内部程序边框 / 浓度", () => w.CellBorderColor, v => w.CellBorderColor = v,
-                () => w.CellBorderOpacity, v => w.CellBorderOpacity = v));
-            stack.Children.Add(ColorRow("内部程序底色 / 浓度", () => w.CellBackground, v => w.CellBackground = v,
-                () => w.CellBackgroundOpacity, v => w.CellBackgroundOpacity = v));
+            stack.Children.Add(ColorRow("内部程序边框 / 浓度", () => w.Cell.BorderColor, v => w.Cell.BorderColor = v,
+                () => w.Cell.BorderOpacity, v => w.Cell.BorderOpacity = v));
+            stack.Children.Add(ColorRow("内部程序底色 / 浓度", () => w.Cell.Background, v => w.Cell.Background = v,
+                () => w.Cell.BackgroundOpacity, v => w.Cell.BackgroundOpacity = v));
 
             stack.Children.Add(Section("外观：悬停（hover）"));
-            stack.Children.Add(Check("悬停动画", w.HoverAnimation, v => w.HoverAnimation = v));
-            stack.Children.Add(ColorRow("悬停边框 / 浓度", () => w.HoverBorderColor, v => w.HoverBorderColor = v,
-                () => w.HoverBorderOpacity, v => w.HoverBorderOpacity = v));
-            stack.Children.Add(ColorRow("悬停底色 / 浓度", () => w.HoverBackground, v => w.HoverBackground = v,
-                () => w.HoverBackgroundOpacity, v => w.HoverBackgroundOpacity = v));
+            stack.Children.Add(Check("悬停动画", w.Hover.Animation, v => w.Hover.Animation = v));
+            stack.Children.Add(ColorRow("悬停边框 / 浓度", () => w.Hover.BorderColor, v => w.Hover.BorderColor = v,
+                () => w.Hover.BorderOpacity, v => w.Hover.BorderOpacity = v));
+            stack.Children.Add(ColorRow("悬停底色 / 浓度", () => w.Hover.Background, v => w.Hover.Background = v,
+                () => w.Hover.BackgroundOpacity, v => w.Hover.BackgroundOpacity = v));
 
-            _hoverScaleBox = new NumberBox { Value = w.HoverScale, Minimum = 1, Maximum = 1.3, SmallChange = 0.01 };
+            _hoverScaleBox = new NumberBox { Value = w.Hover.Scale, Minimum = 1, Maximum = 1.3, SmallChange = 0.01 };
             _animMsBox = new NumberBox { Value = o.AnimationMs, Minimum = 0, Maximum = 1000, SmallChange = 50 };
             stack.Children.Add(Row("悬停放大倍数", _hoverScaleBox));
             stack.Children.Add(Row("动画时长（毫秒）", _animMsBox));
@@ -369,17 +369,17 @@ public sealed partial class SettingsWindow
         _cfg.Window.Canvas.Columns = (int)_columnsBox.Value;
         _cfg.Window.Canvas.CellMinSize = (int)_cellMinBox.Value;
 
-        _cfg.Widget.BorderThickness = _borderThicknessBox.Value;
-        _cfg.Widget.CornerRadius = (int)_cornerRadiusBox.Value;
-        _cfg.Widget.HoverScale = _hoverScaleBox.Value;
-        _cfg.Widget.GlowThickness = _glowThicknessBox.Value;
-        _cfg.Widget.BoxMargin = _boxMarginBox.Value;
-        _cfg.Widget.BoxPadding = _boxPaddingBox.Value;
-        _cfg.Widget.CellSpacing = _cellSpacingBox.Value;
-        _cfg.Widget.CellLabelHeightRatio = _labelRatioBox.Value;
-        _cfg.Widget.CellLabelFontRatio = _labelFontRatioBox.Value;
-        _cfg.Widget.CellSpanX = _cellSpanXBox.Value;
-        _cfg.Widget.CellSpanY = _cellSpanYBox.Value;
+        _cfg.Widget.Frame.BorderThickness = _borderThicknessBox.Value;
+        _cfg.Widget.Frame.CornerRadius = (int)_cornerRadiusBox.Value;
+        _cfg.Widget.Hover.Scale = _hoverScaleBox.Value;
+        _cfg.Widget.Frame.GlowThickness = _glowThicknessBox.Value;
+        _cfg.Widget.Layout.BoxMargin = _boxMarginBox.Value;
+        _cfg.Widget.Layout.BoxPadding = _boxPaddingBox.Value;
+        _cfg.Widget.Layout.CellSpacing = _cellSpacingBox.Value;
+        _cfg.Widget.Cell.LabelHeightRatio = _labelRatioBox.Value;
+        _cfg.Widget.Cell.LabelFontRatio = _labelFontRatioBox.Value;
+        _cfg.Widget.Cell.SpanX = _cellSpanXBox.Value;
+        _cfg.Widget.Cell.SpanY = _cellSpanYBox.Value;
         _cfg.Window.Overlay.AnimationMs = (int)_animMsBox.Value;
 
         foreach (var (box, setter) in _toggles)

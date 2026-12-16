@@ -45,9 +45,6 @@ public sealed class NativeMessageWindow : IDisposable
         return PostMessage(hwnd, WM_ACTIVATE_APP, IntPtr.Zero, IntPtr.Zero);
     }
 
-    /// <summary>自测用：把 WM_HOTKEY 直接投进消息窗口，走与真实热键完全相同的处理路径。
-    /// 合成按键（keybd_event）在锁屏/RDP/某些驱动下投递不到，这条用来稳定验证链路。</summary>
-    public void SimulateHotkey() => PostMessage(_hwnd, WM_HOTKEY, (IntPtr)1, IntPtr.Zero);
 
     public NativeMessageWindow()
     {
@@ -90,7 +87,7 @@ public sealed class NativeMessageWindow : IDisposable
 
             Instance = window;
             instance = window;
-            window._threadId = GetCurrentThreadId();
+            window._threadId = (int)GetCurrentThreadId();
 
             try
             {
@@ -166,8 +163,6 @@ public sealed class NativeMessageWindow : IDisposable
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool DestroyWindow(IntPtr hWnd);
 
-    [DllImport("kernel32.dll")]
-    private static extern int GetCurrentThreadId();
 
     [DllImport("user32.dll")]
     private static extern bool TranslateMessage(ref MSG lpMsg);
@@ -178,6 +173,5 @@ public sealed class NativeMessageWindow : IDisposable
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool PostThreadMessage(uint idThread, uint msg, IntPtr wParam, IntPtr lParam);
 
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
 }
