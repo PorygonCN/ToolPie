@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Numerics;
 using Path = System.IO.Path;
@@ -7,6 +8,7 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
 using ToolPie.Config;
 using ToolPie.Core.Layout;
@@ -42,6 +44,9 @@ public sealed class CanvasHost : UserControl
     private double _lastW, _lastH;   // 上次渲染时的画布尺寸（唤出时兜底比对）
     private TextBlock? _versionBadge;
     private GridMetrics? _metrics;
+    /// <summary>背景图路径缓存：路径/不透明度变化才重建画刷，避免每次 Render 重新解码磁盘图。</summary>
+    private string _lastBgImage = "\0";
+    private ImageBrush? _bgImageBrush;
 
     public GridMetrics? Metrics => _metrics;
 
@@ -179,6 +184,18 @@ public sealed class CanvasHost : UserControl
             Height = ActualHeight,
             Fill = HitLayerBrush,
         });
+
+        // 背景图层（可空）：盖在底色之上、网格线之下，按配置不透明度显示
+        if (UpdateBackgroundImage())
+        {
+            _stage.Children.Add(new Rectangle
+            {
+                Width = ActualWidth,
+                Height = ActualHeight,
+                Fill = _bgImageBrush,
+                IsHitTestVisible = false,
+            });
+        }
 
         if (_editMode)
         {
@@ -687,17 +704,15 @@ public sealed class CanvasHost : UserControl
             .ToList();
 
     /// <summary>底色画刷：开晕影时用径向渐变（中心透、四周渐深），否则平色。
-    /// 浅色主题用浅色预设底（深色配置色在浅色下无意义），并抬高不透明度保证可辨。</summary>
+    /// 浅色主题用浅色预设底（深色配置色在浅色下无意义），并抬高不透明度保证可辨。
+    /// 底色透明度始终按配置生效（毛玻璃关时也如此——不再强制盖成实心板）。</summary>
     private Brush BuildBackground()
     {
         var o = _cfg.Overlay;
         var light = UiColor.IsLight(_cfg.Theme);
-        // 毛玻璃关闭 = 实心面板：底色不透明，盖住窗口无 backdrop 时的黑底
-        var opacity = !o.Acrylic
-            ? 1.0
-            : light
-                ? Math.Max(0.55, Math.Max(o.BackgroundOpacity, _bgFloor))   // 浅色背景也保证可辨
-                : Math.Max(o.BackgroundOpacity, _bgFloor);   // 编辑模式预览强制一个下限
+        var opacity = light
+            ? Math.Max(0.55, Math.Max(o.BackgroundOpacity, _bgFloor))   // 浅色背景也保证可辨
+            : Math.Max(o.BackgroundOpacity, _bgFloor);   // 编辑模式预览强制一个下限
         var inner = UiColor.Parse(light ? "#F3F4F6" : o.Background, opacity);
 
         if (!o.Vignette || o.VignetteStrength <= 0)
@@ -719,6 +734,63 @@ public sealed class CanvasHost : UserControl
         brush.GradientStops.Add(new GradientStop { Color = edge, Offset = 1 });
 
         return brush;
+    }
+
+    /// <summary>按配置刷新背景图画刷（缓存画刷，路径/不透明度变化才重建）。
+    /// 返回是否有背景图要显示到画布上。</summary>
+    private bool UpdateBackgroundImage()
+    {
+        var o = _cfg.Overlay;
+        if (string.IsNullOrWhiteSpace(o.BackgroundImage))
+        {
+            _lastBgImage = "";
+            _bgImageBrush = null;
+            return false;
+        }
+
+        if (_bgImageBrush == null
+            || !string.Equals(_lastBgImage, o.BackgroundImage, StringComparison.OrdinalIgnoreCase))
+        {
+            _lastBgImage = o.BackgroundImage;
+            _bgImageBrush = null;
+            var image = LoadBackgroundImage(_lastBgImage);
+            if (image == null) return false;
+            _bgImageBrush = new ImageBrush
+            {
+                ImageSource = image,
+                Stretch = Stretch.UniformToFill,   // 等比覆盖：不变形，可能裁边
+                AlignmentX = AlignmentX.Center,
+                AlignmentY = AlignmentY.Center,
+            };
+        }
+
+        _bgImageBrush!.Opacity = Math.Clamp(o.BackgroundImageOpacity, 0, 1);
+        return true;
+    }
+
+    /// <summary>构造背景图（异步解码，不阻塞 UI）。文件缺失 / 解码失败返回 null。</summary>
+    private static BitmapImage? LoadBackgroundImage(string path)
+    {
+        if (!File.Exists(path))
+        {
+            Log.Info($"background image missing: {path}");
+            return null;
+        }
+        try
+        {
+            var bmp = new BitmapImage(new Uri(path))
+            {
+                // 壁纸级大图限到 4K 解码，避免满内存解码超大原图
+                DecodePixelWidth = 3840,
+            };
+            bmp.ImageFailed += (_, _) => Log.Info($"background image failed to decode: {path}");
+            return bmp;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("background image load failed: " + ex.Message);
+            return null;
+        }
     }
 
     private void DrawGridLines(GridMetrics m)

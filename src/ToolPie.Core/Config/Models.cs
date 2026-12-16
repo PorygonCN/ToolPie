@@ -45,6 +45,12 @@ public sealed class OverlayConfig
     /// <summary>底色不透明度：0=完全透明（只剩毛玻璃），1=纯色不透明。</summary>
     public double BackgroundOpacity { get; set; } = 0.20;
 
+    /// <summary>背景图路径（绝对值；留空 = 无背景图，纯用底色）。</summary>
+    public string BackgroundImage { get; set; } = "";
+
+    /// <summary>背景图不透明度：0=完全透明，1=不透明（盖住底色）。</summary>
+    public double BackgroundImageOpacity { get; set; } = 0.35;
+
     public string GridLineColor { get; set; } = "#88A7D6";
 
     /// <summary>网格线不透明度（仅 ShowGridLines 打开时可见）。</summary>

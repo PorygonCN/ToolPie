@@ -39,7 +39,7 @@ public sealed partial class SettingsWindow
         var w = _cfg.Widget;
         var sections = new List<SettingsSection>();
 
-        // ---- 面板外观：主题 + 毛玻璃 + 底色/网格线 + 画布 ----
+        // ---- 面板外观：主题 + 背景(色/图) + 毛玻璃 + 网格线 + 画布 ----
         {
             var stack = NewStack();
             stack.Children.Add(Hint("保存后即时生效（配置热加载），无需重启。"));
@@ -50,28 +50,34 @@ public sealed partial class SettingsWindow
                 _cfg.Window.Theme switch { "light" => 1, "system" => 2, _ => 0 },
                 i => { _cfg.Window.Theme = i switch { 1 => "light", 2 => "system", _ => "dark" }; SetStatus("主题已改（设置窗口固定深色，overlay 本体保存后生效）"); }));
 
+            // 背景：先色、再图，各自接不透明度（透明度始终生效，不再随毛玻璃开关强制实心）
+            stack.Children.Add(Section("背景"));
+            stack.Children.Add(ColorOnlyRow("背景色", () => o.Background, v => o.Background = v));
+            stack.Children.Add(SliderRow("背景色不透明度", o.BackgroundOpacity, 1, v => o.BackgroundOpacity = v));
+            stack.Children.Add(Hint("透明度 0 = 完全透明（仅剩毛玻璃/背景图），1 = 纯色不透明；毛玻璃关闭时也按此生效，不再强制盖成实心。"));
+            stack.Children.Add(ImagePathRow("背景图", o.BackgroundImage, v => o.BackgroundImage = v));
+            stack.Children.Add(SliderRow("背景图不透明度", o.BackgroundImageOpacity, 1, v => o.BackgroundImageOpacity = v));
+            stack.Children.Add(Check("边缘晕影（中心通透、四周渐深）", o.Vignette, v => o.Vignette = v));
+            stack.Children.Add(SliderRow("晕影强度（边缘额外加深的浓度）", o.VignetteStrength, 1, v => o.VignetteStrength = v));
+
             stack.Children.Add(Section("毛玻璃（背景透出）"));
             stack.Children.Add(Check("启用毛玻璃（磨砂）", o.Acrylic, v => o.Acrylic = v));
-            stack.Children.Add(Hint("开启 = 背景实时透出桌面 + 可调磨砂（色调 / 浓度 / 亮度生效）；\n关闭 = 移除毛玻璃、面板变为实心不透明（无透出无模糊，开关效果明确）。\n「毛玻璃色调 / 浓度 / 亮度」与「面板底色透明度」仅开启时生效（关闭时底色恒为不透明）。"));
+            stack.Children.Add(Hint("开启 = 背景实时透出桌面 + 可调磨砂（色调 / 浓度 / 亮度生效）；\n关闭 = 移除毛玻璃，不模糊不透出，仅底色 / 背景图铺在窗口上。"));
             stack.Children.Add(ColorRow("毛玻璃色调 / 浓度", () => o.AcrylicTint, v => o.AcrylicTint = v,
                 () => o.AcrylicOpacity, v => o.AcrylicOpacity = v));
             stack.Children.Add(SliderRow("毛玻璃亮度层浓度（越低越透）", o.AcrylicLuminosity, 1.0, v => o.AcrylicLuminosity = v));
 
-            stack.Children.Add(Section("面板底色与网格"));
-            stack.Children.Add(ColorRow("面板底色 / 透明度", () => o.Background, v => o.Background = v,
-                () => o.BackgroundOpacity, v => o.BackgroundOpacity = v));
+            stack.Children.Add(Section("网格线"));
+            stack.Children.Add(Check("显示网格线", o.ShowGridLines, v => o.ShowGridLines = v));
             stack.Children.Add(ColorRow("网格线颜色 / 浓度", () => o.GridLineColor, v => o.GridLineColor = v,
                 () => o.GridLineOpacity, v => o.GridLineOpacity = v));
-            stack.Children.Add(Check("显示网格线", o.ShowGridLines, v => o.ShowGridLines = v));
-            stack.Children.Add(Check("边缘晕影（中心通透、四周渐深）", o.Vignette, v => o.Vignette = v));
-            stack.Children.Add(SliderRow("晕影强度（边缘额外加深的浓度）", o.VignetteStrength, 1, v => o.VignetteStrength = v));
-            stack.Children.Add(Check("右下角显示版本号（判断是否最新发布用）", o.ShowVersion, v => o.ShowVersion = v));
 
             stack.Children.Add(Section("画布"));
             _columnsBox = new NumberBox { Value = _cfg.Window.Canvas.Columns, Minimum = 1, Maximum = 64 };
             _cellMinBox = new NumberBox { Value = _cfg.Window.Canvas.CellMinSize, Minimum = 20, Maximum = 400 };
             stack.Children.Add(Row("网格列数", _columnsBox));
             stack.Children.Add(Row("格子最小边长", _cellMinBox));
+            stack.Children.Add(Check("右下角显示版本号（判断是否最新发布用）", o.ShowVersion, v => o.ShowVersion = v));
 
             sections.Add(new("程序设置", "面板外观", Page(stack)));
         }
@@ -320,6 +326,119 @@ public sealed partial class SettingsWindow
         host.Children.Add(button);
         host.Children.Add(hexText);
         host.Children.Add(slider);
+
+        return Row(label, host);
+    }
+
+    /// <summary>纯颜色选择行（不透明度单独走滑块）：点色块弹调色盘取色。</summary>
+    private UIElement ColorOnlyRow(string label, Func<string> getColor, Action<string> setColor)
+    {
+        var preview = new Microsoft.UI.Xaml.Shapes.Rectangle
+        {
+            Width = 28, Height = 18, RadiusX = 3, RadiusY = 3,
+            Stroke = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(90, 255, 255, 255)),
+            StrokeThickness = 1,
+        };
+        var hexText = new TextBlock
+        {
+            Text = getColor(),
+            VerticalAlignment = VerticalAlignment.Center,
+            Opacity = 0.8,
+            MinWidth = 60,
+        };
+        void Refresh()
+        {
+            preview.Fill = UiColor.Brush(getColor(), 1);
+            hexText.Text = getColor();
+        }
+
+        var button = new Button
+        {
+            Content = preview,
+            Padding = new Thickness(2),
+            Margin = new Thickness(0, 0, 10, 0),
+            Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0)),
+            BorderThickness = new Thickness(0),
+        };
+        button.Click += async (_, _) =>
+        {
+            var picker = new ColorPicker
+            {
+                Color = UiColor.Parse(getColor(), 1),
+                ColorSpectrumShape = ColorSpectrumShape.Ring,
+                ColorSpectrumComponents = ColorSpectrumComponents.HueValue,
+                IsColorChannelTextInputVisible = true,
+                IsHexInputVisible = true,
+                IsAlphaEnabled = false,
+                IsAlphaSliderVisible = false,
+                Width = 380,
+            };
+            var dlg = new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot,
+                Title = label,
+                Content = picker,
+                PrimaryButtonText = "应用",
+                CloseButtonText = "取消",
+                DefaultButton = ContentDialogButton.Primary,
+            };
+            if (await dlg.ShowAsync() == ContentDialogResult.Primary)
+            {
+                setColor(UiColor.ToHex(picker.Color));
+                Refresh();
+            }
+        };
+
+        Refresh();
+
+        var host = new StackPanel { Orientation = Orientation.Horizontal };
+        host.Children.Add(button);
+        host.Children.Add(hexText);
+
+        return Row(label, host);
+    }
+
+    /// <summary>背景图选择行：只读路径框 + 「选择…」 + 「清除」。
+    /// FileOpenPicker 完成回调不保证回 UI 线程（项目实测会落线程池），改动必须排回 UI 线程。</summary>
+    private UIElement ImagePathRow(string label, string path, Action<string> setPath)
+    {
+        var box = new TextBox { Text = path, IsReadOnly = true, Width = 210, TextWrapping = TextWrapping.NoWrap };
+
+        var pickBtn = new Button { Content = "选择…" };
+        pickBtn.Click += async (_, _) =>
+        {
+            var picker = new Windows.Storage.Pickers.FileOpenPicker
+            {
+                ViewMode = Windows.Storage.Pickers.PickerViewMode.List,
+                SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.PicturesLibrary,
+            };
+            foreach (var ext in new[] { ".png", ".jpg", ".jpeg", ".bmp", ".webp", ".gif" })
+                picker.FileTypeFilter.Add(ext);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, _hwnd);
+
+            var file = await picker.PickSingleFileAsync();
+            if (file == null) return;
+
+            void Commit()
+            {
+                setPath(file.Path);
+                box.Text = file.Path;
+            }
+            if (_uiQueue.HasThreadAccess) Commit();
+            else _uiQueue.TryEnqueue(Commit);
+        };
+
+        var clearBtn = new Button { Content = "清除" };
+        clearBtn.Click += (_, _) =>
+        {
+            setPath("");
+            box.Text = "";
+        };
+
+        var host = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        host.Children.Add(box);
+        host.Children.Add(pickBtn);
+        host.Children.Add(clearBtn);
 
         return Row(label, host);
     }
