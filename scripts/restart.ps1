@@ -1,6 +1,6 @@
 ﻿# Fixed closing step after every change: kill old ToolPie processes, build, then start the new build.
-# Default: kill old -> build-single.ps1 -> start publish/ToolPie.exe.
-# Use -Inner to launch the inner dev build directly (faster iteration, skips Bootstrap packing).
+# Default: kill old -> build-single.ps1 -> start publish/ToolPie.exe (框架依赖单文件，单进程直启).
+# Use -Inner to launch the dev build directly (faster iteration, skips single-file publish).
 # Use -NoBuild to skip build-single.ps1 (reuse the existing publish output).
 param(
     [switch]$Inner,
@@ -10,9 +10,8 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 
-# 1) kill old processes FIRST: bootstrap and inner layer share the name ToolPie.
-#    This releases file locks on publish/ToolPie.exe and frees the single-instance mutex,
-#    otherwise build-single.ps1 cannot delete the publish directory.
+# 1) kill old process FIRST: releases file locks on publish/ToolPie.exe and frees the
+#    single-instance mutex, otherwise build-single.ps1 cannot overwrite the publish directory.
 Write-Host "[1/4] kill old ToolPie processes..."
 Get-Process ToolPie -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 500
