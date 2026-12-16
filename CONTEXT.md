@@ -30,7 +30,7 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 | 0.9.21 | 图标异步提取：后台预热 + Lazy 按路径串行化 | `2c1f346` |
 | 0.9.22 | 图标自愈（坏缓存识别/ImageFailed 兜底重试）+ 毛玻璃关闭改实心面板 + 设置页重组 | `2fdf008` |
 | 0.9.23 | 修复添加程序闪退（FileOpenPicker 回调线程续接 UI 崩溃 RPC_E_WRONG_THREAD，封回 Dispatcher）+ PNG 原子写盘（临时文件+改名，杜绝半截/占用） | `c6b1841` |
-| 0.9.24 | 修复组件最右列格子被裁半拉（内部格子按画布 cellSize 硬算列宽，超出内容区；改为按 contentGrid 真实可用尺寸自适应分配，任何 BoxPadding/border/glow 配置都不溢出） | `3730bb4` |
+| 0.9.24 | 修复组件最右列格子被裁半拉（内部格子按画布 cellSize 硬算列宽，超出内容区；改为按 contentGrid 真实可用尺寸自适应分配，任何 BoxPadding/border/glow 配置都不溢出） | `45780e0` |
 
 ## 关键文件
 | 文件 | 职责 |
