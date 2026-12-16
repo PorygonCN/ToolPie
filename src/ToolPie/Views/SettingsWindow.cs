@@ -252,19 +252,37 @@ public sealed partial class SettingsWindow : Window
             _navStack.Children.Add(item);
         }
 
-        // 组件设置：当前只有一种组件（分组）。组件本体占一层（标题行），
-        // 下面再拆「组件样式 / 具体组件设置」两个子页。
+        // 组件设置：分组与待办面板是同级组件。每个类型各占一层标题（带各自实例数量），
+        // 下面再拆「组件样式 / 具体组件设置」两个共享子页。
         _navStack.Children.Add(NavGroup("组件设置"));
-        var subTitle = "分组";
-        var instanceCount = _cfg.Canvas.Widgets.Count;
-        if (instanceCount > 0) subTitle += $" · {instanceCount}";
-        _navStack.Children.Add(NavSubHeader(subTitle));
+
+        var byType = _cfg.Canvas.Widgets
+            .GroupBy(w => w.Type)
+            .OrderBy(g => g.Key == "apps" ? 0 : 1)   // 分组排前、待办面板随后
+            .ToList();
+        if (byType.Count == 0)
+        {
+            _navStack.Children.Add(NavSubHeader("暂无组件"));
+        }
+        else
+        {
+            foreach (var g in byType)
+                _navStack.Children.Add(NavSubHeader($"{TypeName(g.Key)} · {g.Count()}"));
+        }
 
         var stylePage = _settingsSections.FirstOrDefault(s => s.Group == "组件设置")?.Page;
         if (stylePage != null)
             _navStack.Children.Add(NavItem("组件样式", stylePage, indent: true));
         _navStack.Children.Add(NavItem("具体组件设置", BuildComponentsPage(), indent: true));
     }
+
+    /// <summary>组件类型显示名：设置面板中「分组」与「待办面板」同级展示，未知类型直接显示原始值。</summary>
+    private static string TypeName(string type) => type switch
+    {
+        "apps" => "分组",
+        "todo" => "待办面板",
+        _ => type,
+    };
 
     private static TextBlock NavGroup(string text)
         => new() { Text = text, Opacity = 0.55, FontSize = 12, Margin = new Thickness(10, 12, 0, 2) };
@@ -293,55 +311,48 @@ public sealed partial class SettingsWindow : Window
         return rb;
     }
 
-    /// <summary>组件设置：分组列表 + 编辑入口。位置/尺寸/图标尺寸等已在 overlay 中右键编辑。</summary>
+    /// <summary>组件设置：按类型列出所有组件实例。</summary>
     private UIElement BuildComponentsPage()
     {
         var sp = new StackPanel { Spacing = 12, Margin = new Thickness(12, 12, 12, 12) };
         sp.Children.Add(new TextBlock
         {
-            Text = "分组实例",
+            Text = "组件实例",
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             FontSize = 16,
         });
         sp.Children.Add(new TextBlock
         {
-            Text = "分组的位置、尺寸、图标尺寸、标题与应用列表，可直接在 overlay 中右键分组编辑。",
+            Text = "分组的位置、尺寸、图标尺寸、标题与应用列表，可直接在 overlay 中右键分组编辑；待办面板的条目在面板底部输入、勾选即完成，记录保留在配置里。",
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.75,
         });
 
-        foreach (var w in _cfg.Canvas.Widgets.ToList())
-        {
-            var capacity = LayoutValidator.Capacity(w, _cfg.Widget);
-            var card = new Border
-            {
-                Background = UiColor.Brush("#1E1E1E", 1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(12, 10, 12, 10),
-            };
-            var row = new Grid { ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }, new ColumnDefinition { Width = GridLength.Auto } } };
-            var info = new StackPanel { Spacing = 4 };
-            info.Children.Add(new TextBlock
-            {
-                Text = string.IsNullOrWhiteSpace(w.Title) ? w.Id : $"{w.Title} · {w.Id}",
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            });
-            var spanText = w.IconSpan > 0 ? $"{w.IconSpan} 格" : "跟随全局";
-            info.Children.Add(new TextBlock
-            {
-                Text = $"{w.ColSpan}×{w.RowSpan} 格 · 图标 {spanText} · 应用 {w.Apps.Count}/{capacity}",
-                Opacity = 0.8,
-                FontSize = 12,
-            });
-            Grid.SetColumn(info, 0);
-            row.Children.Add(info);
+        var groups = _cfg.Canvas.Widgets
+            .GroupBy(w => w.Type)
+            .OrderBy(g => g.Key == "apps" ? 0 : 1)   // 分组排前、待办面板随后
+            .ToList();
 
-            var edit = new Button { Content = "编辑应用" };
-            edit.Click += (_, _) => OpenWidgetEditor(w);
-            Grid.SetColumn(edit, 1);
-            row.Children.Add(edit);
-            card.Child = row;
-            sp.Children.Add(card);
+        if (groups.Count == 0)
+            sp.Children.Add(new TextBlock
+            {
+                Text = "暂无组件：在 overlay 中画布空白处右键「添加组件」创建。",
+                TextWrapping = TextWrapping.Wrap,
+                Opacity = 0.65,
+            });
+
+        foreach (var group in groups)
+        {
+            sp.Children.Add(new TextBlock
+            {
+                Text = $"{TypeName(group.Key)} · {group.Count()}",
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Margin = new Thickness(0, 6, 0, 0),
+                Opacity = 0.85,
+            });
+
+            foreach (var w in group)
+                sp.Children.Add(group.Key == "todo" ? BuildTodoCard(w) : BuildAppsCard(w));
         }
 
         sp.Children.Add(new TextBlock
@@ -352,6 +363,71 @@ public sealed partial class SettingsWindow : Window
             Margin = new Thickness(0, 8, 0, 0),
         });
         return new ScrollViewer { Content = sp };
+    }
+
+    /// <summary>分组卡片：占格、图标尺寸、应用数/容量 + 「编辑应用」入口。</summary>
+    private UIElement BuildAppsCard(WidgetInstance w)
+    {
+        var capacity = LayoutValidator.Capacity(w, _cfg.Widget);
+        var card = new Border
+        {
+            Background = UiColor.Brush("#1E1E1E", 1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12, 10, 12, 10),
+        };
+        var row = new Grid { ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }, new ColumnDefinition { Width = GridLength.Auto } } };
+        var info = new StackPanel { Spacing = 4 };
+        info.Children.Add(new TextBlock
+        {
+            Text = string.IsNullOrWhiteSpace(w.Title) ? w.Id : $"{w.Title} · {w.Id}",
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        });
+        var spanText = w.IconSpan > 0 ? $"{w.IconSpan} 格" : "跟随全局";
+        info.Children.Add(new TextBlock
+        {
+            Text = $"{w.ColSpan}×{w.RowSpan} 格 · 图标 {spanText} · 应用 {w.Apps.Count}/{capacity}",
+            Opacity = 0.8,
+            FontSize = 12,
+        });
+        Grid.SetColumn(info, 0);
+        row.Children.Add(info);
+
+        var edit = new Button { Content = "编辑应用" };
+        edit.Click += (_, _) => OpenWidgetEditor(w);
+        Grid.SetColumn(edit, 1);
+        row.Children.Add(edit);
+        card.Child = row;
+        return card;
+    }
+
+    /// <summary>待办面板卡片：占格、条目总数与已完成数。条目编辑在面板本体（底部输入 / 勾选）。</summary>
+    private UIElement BuildTodoCard(WidgetInstance w)
+    {
+        var total = w.Todos?.Count ?? 0;
+        var done = w.Todos?.Count(t => t.Done) ?? 0;
+        var card = new Border
+        {
+            Background = UiColor.Brush("#1E1E1E", 1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12, 10, 12, 10),
+        };
+        var row = new Grid { ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }, new ColumnDefinition { Width = GridLength.Auto } } };
+        var info = new StackPanel { Spacing = 4 };
+        info.Children.Add(new TextBlock
+        {
+            Text = string.IsNullOrWhiteSpace(w.Title) ? w.Id : $"{w.Title} · {w.Id}",
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        });
+        info.Children.Add(new TextBlock
+        {
+            Text = $"{w.ColSpan}×{w.RowSpan} 格 · 待办 {total} 项 · 已完成 {done} 项（完成项自动隐藏，记录保留）",
+            Opacity = 0.8,
+            FontSize = 12,
+        });
+        Grid.SetColumn(info, 0);
+        row.Children.Add(info);
+        card.Child = row;
+        return card;
     }
 
     // ==================== 层级样式 ====================
