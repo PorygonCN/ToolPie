@@ -15,9 +15,6 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        // WinAppSDK 单文件发布要求：程序入口前把自解压基准目录指到当前 exe 目录
-        //（Microsoft.WindowsAppSDK.SingleFile.targets 的静态告警，代码里实际满足）。
-        Environment.SetEnvironmentVariable("MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY", AppContext.BaseDirectory);
         Log.SessionStart("ToolPie process start");
         // 单例：已有实例正在运行时，唤醒它唤出面板并退出本进程
         SingleInstanceMutex = new Mutex(true, @"Local\ToolPie.SingleInstance", out var createdNew);

@@ -5,6 +5,9 @@ build/
 publish/
 artifacts/
 
+# 打包中间产物
+src/Launcher/payload.zip
+
 # IDE / 本地
 .vs/
 *.user

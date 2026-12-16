@@ -1,5 +1,5 @@
 ﻿# Fixed closing step after every change: kill old ToolPie processes, build, then start the new build.
-# Default: kill old -> build-single.ps1 -> start publish/ToolPie.exe (框架依赖单文件，单进程直启).
+# Default: kill old -> build-single.ps1 -> start publish/ToolPie.exe (框架依赖单文件 → 解压缓存后拉起内层).
 # Use -Inner to launch the dev build directly (faster iteration, skips single-file publish).
 # Use -NoBuild to skip build-single.ps1 (reuse the existing publish output).
 param(
@@ -10,8 +10,9 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 
-# 1) kill old process FIRST: releases file locks on publish/ToolPie.exe and frees the
-#    single-instance mutex, otherwise build-single.ps1 cannot overwrite the publish directory.
+# 1) kill old processes FIRST: launcher 与内层共用进程名 ToolPie。
+#    先杀能释放 publish\ToolPie.exe 与内层 exe 的文件锁并清掉单例互斥，
+#    否则 build-single.ps1 无法重建 publish 目录。
 Write-Host "[1/4] kill old ToolPie processes..."
 Get-Process ToolPie -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 500

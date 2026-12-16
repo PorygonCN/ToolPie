@@ -21,7 +21,7 @@
 
     <RootNamespace>ToolPie</RootNamespace>
     <AssemblyName>ToolPie</AssemblyName>
-    <Version>0.9.18</Version>
+    <Version>0.9.19</Version>
     <IsPackable>false</IsPackable>
     <!-- 应用图标：嵌入 exe 资源（文件管理器/任务栏） -->
     <ApplicationIcon>icons\app.ico</ApplicationIcon>
@@ -36,31 +36,21 @@
     <None Include="icons\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <!-- WinUI XAML 编译产物（App.xbf / Views\*.xbf / resources.pri）在构建后才生成：
-       顶层 ItemGroup 的 glob 在求值期目录为空，干净构建会漏 → 放在 PrepareForPublish 后补录。
-       只随 publish 以旁件带出（ExcludeFromSingleFile 不进单文件包），与 exe 同目录即运行。 -->
-  <Target Name="AddWinUIResToPublish" AfterTargets="PrepareForPublish">
-    <ItemGroup>
-      <Content Include="$(OutputPath)**\*.xbf;$(OutputPath)*.pri"
-               ExcludeFromSingleFile="true"
-               CopyToPublishDirectory="PreserveNewest" />
-    </ItemGroup>
-  </Target>
-
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.251106002" />
   </ItemGroup>
 
-  <!-- 单文件发布（build-single.ps1 走 dotnet publish -p:PublishSingleFile=true）：
-       框架依赖 + 单 exe，不再有 Bootstrap 启动器/内嵌 payload。
-       - EnableMsixTooling：内嵌 resources.pri（WinUI 单文件要求）；
-       - WinUI XAML 产物（.xbf/.pri）构建后才生成，由上面的 AddWinUIResToPublish
-         以旁件随 publish 带出（排单文件包），exe 与它们同目录即运行；
-       - .NET 框架依赖不支持单文件压缩（NETSDK1176），体积以未压缩为准。
-       此组属性只在 PublishSingleFile=true 时生效，不影响普通 dotnet build（0 警告 0 错误）。 -->
-  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
-    <EnableMsixTooling>true</EnableMsixTooling>
-    <WindowsAppSDKSingleFileVerifyConfiguration>false</WindowsAppSDKSingleFileVerifyConfiguration>
-  </PropertyGroup>
+  <!-- WinUI XAML 编译产物（App.xbf / Views\*.xbf / resources.pri）构建后才生成：
+       顶层 ItemGroup 的 glob 在求值期目录为空，干净构建会漏 → 在 Publish 后从输出目录显式补拷。
+       Launcher 把整个 publish 目录压成 payload 内嵌，缺了它们内层 exe 会 XAML flash-fail。 -->
+  <Target Name="CopyWinUIResToPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <_WinUIRes Include="$(OutputPath)**\*.xbf;$(OutputPath)*.pri" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_WinUIRes)"
+          DestinationFiles="@(_WinUIRes->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="Copied @(_WinUIRes->Count()) WinUI resource file(s) to $(PublishDir)" />
+  </Target>
 
 </Project>

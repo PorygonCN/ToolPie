@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- 框架依赖启动器：不内嵌 .NET 运行时（需系统安装 .NET 9），单文件体积仅 ~0.3MB -->
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <AssemblyName>ToolPie</AssemblyName>
+    <Version>0.9.19</Version>
+    <ApplicationIcon>..\ToolPie\icons\app.ico</ApplicationIcon>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 框架依赖 ToolPie 完整目录（由 build-single.ps1 压缩生成），启动时释放再拉起 -->
+    <EmbeddedResource Include="payload.zip" LogicalName="payload" />
+  </ItemGroup>
+
+</Project>
