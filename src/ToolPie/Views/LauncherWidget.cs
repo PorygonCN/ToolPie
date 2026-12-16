@@ -35,6 +35,8 @@ public sealed class LauncherWidget : UserControl, IWidgetView
     private bool _resizeActive;
     private Windows.Foundation.Point _resizeStart;
     private double _resizeStartW, _resizeStartH;
+    private Button _settingsBtn = null!;   // header 设置按钮（hover 组件时才显示）
+    private Border _grip = null!;          // 右下角拖拽手柄（hover 组件时才显示）
 
     // ---- 格子画刷：构造时算一次，建所有格子共享（不再逐格 new UI 资源）----
     private readonly SolidColorBrush _cellFlat, _cellFlatBorder, _cellHover, _cellHoverBorder;
@@ -190,44 +192,15 @@ public sealed class LauncherWidget : UserControl, IWidgetView
 
         _root = BuildOuter(frame);
 
-        // 最外层：分组本体 + 右下角尺寸拖拽手柄
+        // 最外层：分组本体 + 右下角尺寸拖拽手柄（设置按钮/手柄 hover 时才显示）
         var host = new Grid();
         host.Children.Add(_root);
-        var grip = new Border
-        {
-            Width = 16,
-            Height = 16,
-            Background = UiColor.Brush("#000000", 0),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            CornerRadius = new CornerRadius(4),
-            Child = new TextBlock
-            {
-                Text = "◢",
-                FontSize = 12,
-                Foreground = new SolidColorBrush(UiColor.LabelText(_theme, 0.45)),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
-        };
-        grip.PointerEntered += (_, _) =>
-        {
-            grip.Background = UiColor.Brush("#7FA3D9", 0.25);
-            ToolPie.Native.Win32.SetCursor(ToolPie.Native.Win32.LoadCursor(IntPtr.Zero, ToolPie.Native.Win32.OCR_SIZENWSE));
-        };
-        grip.PointerExited += (_, _) =>
-        {
-            grip.Background = UiColor.Brush("#000000", 0);
-            ToolPie.Native.Win32.SetCursor(ToolPie.Native.Win32.LoadCursor(IntPtr.Zero, 32512)); // IDC_ARROW
-        };
-        grip.PointerPressed += OnGripPressed;
-        grip.PointerMoved += OnGripMoved;
-        grip.PointerReleased += OnGripReleased;
-        grip.PointerCanceled += OnGripReleased;
-        host.Children.Add(grip);
+        _grip = BuildGrip();
+        host.Children.Add(_grip);
         // 拖动排序的幽灵/占位层：挂最顶，IsHitTestVisible=false 不拦任何命中
         host.Children.Add(_dragLayer);
         Content = host;
+        AttachHoverReveal(host);
 
         // 长按「分组空白处」→ 拖动移动整个框
         _root.PointerPressed += OnRootPressed;
@@ -345,6 +318,10 @@ public sealed class LauncherWidget : UserControl, IWidgetView
         settingsBtn.Click += (_, _) => HeaderSettingsClicked?.Invoke(this);
         // 齿轮右键也弹分组菜单
         settingsBtn.RightTapped += (_, _) => WidgetMenuRequested?.Invoke(this, new Point(0, 0));
+        // 默认隐藏：鼠标悬停到组件上才浮现（见 AttachHoverReveal）
+        _settingsBtn = settingsBtn;
+        _settingsBtn.Opacity = 0;
+        _settingsBtn.IsHitTestVisible = false;
 
         // 标题区与内容区的发丝分隔线：比悬浮一片多一层结构
         var divider = new Border
@@ -360,6 +337,70 @@ public sealed class LauncherWidget : UserControl, IWidgetView
         header.Children.Add(divider);
 
         return header;
+    }
+
+    /// <summary>右下角尺寸拖拽手柄：默认隐藏，鼠标悬停到组件上才浮现（见 AttachHoverReveal）。</summary>
+    private Border BuildGrip()
+    {
+        var grip = new Border
+        {
+            Width = 16,
+            Height = 16,
+            Background = UiColor.Brush("#000000", 0),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            CornerRadius = new CornerRadius(4),
+            Child = new TextBlock
+            {
+                Text = "◢",
+                FontSize = 12,
+                Foreground = new SolidColorBrush(UiColor.LabelText(_theme, 0.45)),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        grip.PointerEntered += (_, _) =>
+        {
+            grip.Background = UiColor.Brush("#7FA3D9", 0.25);
+            ToolPie.Native.Win32.SetCursor(ToolPie.Native.Win32.LoadCursor(IntPtr.Zero, ToolPie.Native.Win32.OCR_SIZENWSE));
+        };
+        grip.PointerExited += (_, _) =>
+        {
+            grip.Background = UiColor.Brush("#000000", 0);
+            ToolPie.Native.Win32.SetCursor(ToolPie.Native.Win32.LoadCursor(IntPtr.Zero, 32512)); // IDC_ARROW
+        };
+        grip.PointerPressed += OnGripPressed;
+        grip.PointerMoved += OnGripMoved;
+        grip.PointerReleased += OnGripReleased;
+        grip.PointerCanceled += OnGripReleased;
+        grip.Opacity = 0;
+        grip.IsHitTestVisible = false;
+        return grip;
+    }
+
+    /// <summary>设置按钮与拖拽手柄：悬停组件时显示、真正离开才隐藏。
+    /// WinUI 指针在父↔子元素间移动会反复触发 Enter/Exit，Exit 用坐标判断是否真的离开组件，
+    /// 避免在格子/标题上移动时装饰闪烁。</summary>
+    private void AttachHoverReveal(Grid host)
+    {
+        void SetVisible(bool visible)
+        {
+            if (_settingsBtn != null)
+            {
+                _settingsBtn.Opacity = visible ? 1 : 0;
+                _settingsBtn.IsHitTestVisible = visible;
+            }
+            _grip.Opacity = visible ? 1 : 0;
+            _grip.IsHitTestVisible = visible;
+        }
+
+        host.PointerEntered += (_, _) => SetVisible(true);
+        host.PointerExited += (_, e) =>
+        {
+            var p = e.GetCurrentPoint(host).Position;
+            if (p.X < 0 || p.Y < 0 || p.X > host.ActualWidth || p.Y > host.ActualHeight)
+                SetVisible(false);
+        };
     }
 
     private void OnRootRightTapped(object sender, RightTappedRoutedEventArgs e)

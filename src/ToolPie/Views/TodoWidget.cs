@@ -21,6 +21,7 @@ public sealed class TodoWidget : UserControl, IWidgetView
     private readonly string _theme;
     private readonly WidgetInstance _widget;
     private FrameworkElement _root = null!;
+    private Border _grip = null!;   // 右下角拖拽手柄（hover 面板时才显示）
     private readonly StackPanel _list = new();
     private readonly TextBox _addBox = new() { PlaceholderText = "输入待办…" };
 
@@ -131,7 +132,9 @@ public sealed class TodoWidget : UserControl, IWidgetView
 
         var host = new Grid();
         host.Children.Add(_root);
-        host.Children.Add(BuildGrip());
+        _grip = BuildGrip();
+        host.Children.Add(_grip);
+        AttachHoverReveal(host);
 
         // 长按空白处 → 拖动移动整个面板；checkbox / 输入框 / 添加按钮不触发
         _root.PointerPressed += OnRootPressed;
@@ -410,7 +413,29 @@ public sealed class TodoWidget : UserControl, IWidgetView
         grip.PointerMoved += OnGripMoved;
         grip.PointerReleased += OnGripReleased;
         grip.PointerCanceled += OnGripReleased;
+        grip.Opacity = 0;                 // 默认隐藏：鼠标悬停到面板上才浮现（见 AttachHoverReveal）
+        grip.IsHitTestVisible = false;
         return grip;
+    }
+
+    /// <summary>拖拽手柄：悬停面板时显示、真正离开才隐藏。
+    /// WinUI 指针在父↔子元素间移动会反复触发 Enter/Exit，Exit 用坐标判断是否真的离开面板，
+    /// 避免在列表/输入框间移动时闪烁。</summary>
+    private void AttachHoverReveal(Grid host)
+    {
+        void SetVisible(bool visible)
+        {
+            _grip.Opacity = visible ? 1 : 0;
+            _grip.IsHitTestVisible = visible;
+        }
+
+        host.PointerEntered += (_, _) => SetVisible(true);
+        host.PointerExited += (_, e) =>
+        {
+            var p = e.GetCurrentPoint(host).Position;
+            if (p.X < 0 || p.Y < 0 || p.X > host.ActualWidth || p.Y > host.ActualHeight)
+                SetVisible(false);
+        };
     }
 
     private void OnGripPressed(object sender, PointerRoutedEventArgs e)
