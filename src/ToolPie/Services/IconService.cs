@@ -23,7 +23,7 @@ public static class IconService
 
     /// <summary>缓存布局版本：图标提取源优先级变更（如 .lnk 改为优先自定义 IconLocation）时必须 +1，
     /// 让既有缓存文件的命名对不上 → 下次启动整批重提，避免旧图标残留（缓存键 = 源路径哈希，不含提取逻辑）。</summary>
-    private const int CacheLayoutVersion = 2;
+    private const int CacheLayoutVersion = 4;
 
     /// <summary>path → 惰性解析的图标缓存文件（含失败缓存为 null，避免重复提取）。
     /// 用 Lazy(ExecutionAndPublication) 保证同一路径同时只有一次提取/写盘：预热与延迟加载
@@ -109,12 +109,14 @@ public static class IconService
                 // 32bpp 带 alpha 的图标直接写
                 if (HasRealAlpha(bgra))
                 {
+                    CropTransparency(ref bgra, ref w, ref h);
                     Png.Save(outFile, w, h, bgra);
                     return true;
                 }
                 // 全透明 = 颜色图无 alpha（单色图标），用 AND mask 决定 alpha
                 if (ico.hbmMask != IntPtr.Zero && ApplyAndMask(bgra, w, h, ico.hbmMask))
                 {
+                    CropTransparency(ref bgra, ref w, ref h);
                     Png.Save(outFile, w, h, bgra);
                     return true;
                 }
@@ -152,6 +154,7 @@ public static class IconService
                 // FromHbitmap 会丢掉 HBITMAP 的 alpha → 透明区变纯黑。GetDIBits 读原始
                 // 32bpp BGRA（top-down），保留 alpha 后交给 PNG 编码器落盘。
                 if (!TryReadHbmPixels(hbm, out var w, out var h, out var bgra)) return false;
+                CropTransparency(ref bgra, ref w, ref h);
                 Png.Save(outFile, w, h, bgra);
                 return true;
             }
@@ -280,6 +283,56 @@ public static class IconService
         // 3. .lnk 本体兜底（自定义图标与目标都提取失败时，UI 不至于空白）
         sources.Add(full);
         return sources;
+    }
+
+    /// <summary>裁剪透明留白：很多图标把内容画在 256×256 画布正中央，四周留透明/淡辉光（如 LOL
+    /// client.exe 内容是 45×48，但画布四边布满 alpha≤96 的长尾辉光——阈值太低会把包围盒撑满画布
+    /// 导致漏裁）。裁剪阈值取 ≥96（主体像素几乎都全不透明；抗锯齿/柔边是贴体的低 alpha 一层，
+    /// 用后加的边距兜住），只裁真正不可见的透明/微光区域；已几乎贴满画布的直接跳过不损像素。
+    /// 单色图标（无 alpha）不受影响（ApplyAndMask 后 alpha 已还原）。</summary>
+    private static void CropTransparency(ref byte[] bgra, ref int w, ref int h)
+    {
+        const int alphaCut = 96;   // 视为此乘下不可见的低 alpha
+        int minX = w, minY = h, maxX = -1, maxY = -1;
+        for (var y = 0; y < h; y++)
+        {
+            var row = y * w * 4;
+            for (var x = 0; x < w; x++)
+            {
+                if (bgra[row + x * 4 + 3] < alphaCut) continue;   // 透明/微光像素忽略
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
+        if (maxX < 0 || minX > maxX || minY > maxY) return;   // 全透明：无内容可裁
+
+        // 内容已几乎占满画布（≥95% 宽高）：不裁，避免误伤像素
+        var cw = maxX - minX + 1;
+        var ch = maxY - minY + 1;
+        if ((double)cw / w >= 0.95 || (double)ch / h >= 0.95) return;
+
+        // 四周各留一点边距，图标不顶住格子边缘（内容小则相对多留，兜住贴体柔边）
+        var padX = Math.Max(3, (int)(cw * 0.05));
+        var padY = Math.Max(3, (int)(ch * 0.05));
+        var x0 = Math.Max(0, minX - padX);
+        var y0 = Math.Max(0, minY - padY);
+        var x1 = Math.Min(w - 1, maxX + padX);
+        var y1 = Math.Min(h - 1, maxY + padY);
+
+        var nw = x1 - x0 + 1;
+        var nh = y1 - y0 + 1;
+        if (nw >= w || nh >= h || nw <= 0 || nh <= 0) return;
+
+        var cropped = new byte[nw * nh * 4];
+        for (var y = 0; y < nh; y++)
+            Buffer.BlockCopy(bgra, ((y0 + y) * w + x0) * 4, cropped, y * nw * 4, nw * 4);
+
+        bgra = cropped;
+        w = nw;
+        h = nh;
+        Log.Info($"icon cropped to {w}x{h}");
     }
 
     /// <summary>解析 .lnk 的目标程序路径（最多递归 3 层，防快捷方式套快捷方式）。</summary>
