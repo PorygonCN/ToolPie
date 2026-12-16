@@ -219,6 +219,9 @@ public sealed partial class SettingsWindow : Window
         root.RequestedTheme = ElementTheme.Dark;
 
         Content = root;
+        // 导航列宽需要在元素已入树、模板/字体就绪后才可靠，构造期测量得 0 会被下限夹回 190；
+        // 首次布局完成后（Loaded）再实测一次并按结果重排。
+        root.Loaded += (_, _) => MeasureNavWidth();
         // 固定窗口尺寸：去掉边框拉伸（WS_THICKFRAME）与最大化（WS_MAXIMIZEBOX），
         // 拖到屏幕边缘也不会被 Aero snap 自动改尺寸。
         Win32.SetWindowLongPtrSafe(_hwnd, Win32.GWL_STYLE,
@@ -277,7 +280,9 @@ public sealed partial class SettingsWindow : Window
 
     /// <summary>
     /// 左侧导航按内容自适应宽度：实测最宽导航项 + 滚动条预留/内衬/卡片边距，
-    /// 落到 [NavWidth, 380] 避免内容区被挤没。导航重建后调用，列宽实时更新。
+    /// 落到 [NavWidth, 380] 避免内容区被挤没。构造期时元素未入树，测量不可靠，
+    /// 此时只把结果记到 _navWidth（供列定义使用）；窗口 Loaded / 导航重建后再调一次，
+    /// 模板与字体已就绪，实测宽度真实，改列宽即触发重排。
     /// </summary>
     private void MeasureNavWidth()
     {
@@ -291,7 +296,10 @@ public sealed partial class SettingsWindow : Window
         const double chrome = 14 + 6 + 12 + 14 + 11 + 8;
         _navWidth = Math.Clamp(maxW + chrome, NavWidth, 380);
         if (_body != null)
+        {
             _body.ColumnDefinitions[0].Width = new GridLength(_navWidth);
+            _body.InvalidateMeasure();   // 列宽变化让 Grid 重走测量，屏幕上的导航随内容伸开
+        }
     }
 
     private static TextBlock NavGroup(string text)
