@@ -31,6 +31,7 @@ public sealed class LauncherWidget : UserControl
     private readonly Action? _onCellClick;
     private readonly Grid _grid = new();
     private FrameworkElement _root = null!;
+    private Grid? _contentGrid;      // 内容区（header+格子）：内部格子自适应尺寸的分母来源
     private bool _resizeActive;
     private Windows.Foundation.Point _resizeStart;
     private double _resizeStartW, _resizeStartH;
@@ -105,16 +106,17 @@ public sealed class LauncherWidget : UserControl
 
         _grid.ColumnSpacing = Math.Max(0, _s.Layout.CellSpacing);
         _grid.RowSpacing = Math.Max(0, _s.Layout.CellSpacing);
-        // 格子固定为「CellSpan × 全局格边长」，与画布网格同尺度：
-        // 各分组里的格子大小一致、保持正方，不再用星号拉伸导致尺度不一、错位
+        // 格子以「画布 cellSize × 占格数」为初值；真实可用宽/高在布局后由
+        // FitTilesToContent 按内容区（去掉 frame 内边距/间距）重算，保证整行列都放得下。
         var tileW = Math.Max(1, cellSize * _spanX);
         var tileH = Math.Max(1, cellSize * _spanY);
-        _grid.HorizontalAlignment = HorizontalAlignment.Left;
-        _grid.VerticalAlignment = VerticalAlignment.Top;
+        _grid.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _grid.VerticalAlignment = VerticalAlignment.Stretch;
         for (var c = 0; c < cols; c++)
             _grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(tileW) });
         for (var r = 0; r < rows; r++)
             _grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(tileH) });
+        _grid.SizeChanged += (_, _) => FitTilesToContent();
 
         var placed = 0;
         foreach (var app in apps.Take(cols * rows))
@@ -175,6 +177,7 @@ public sealed class LauncherWidget : UserControl
             Background = frameBg,
             Padding = new Thickness(Math.Max(0, _s.Layout.BoxPadding)),
         };
+        _contentGrid = contentGrid;
 
         _root = BuildOuter(frame);
 
@@ -226,6 +229,50 @@ public sealed class LauncherWidget : UserControl
         _root.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(OnRootReleased), true);
         _root.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler(OnRootCanceled), true);
         _root.RightTapped += OnRootRightTapped;
+    }
+
+    /// <summary>内部应用格按「内容区真实可用尺寸」等宽/等高分配，不再照搬画布 cellSize 硬算。
+    /// 外层 frame 的 BoxPadding / border / glow 都会吃掉可用宽度——若格子总宽按画布尺度算满，
+    /// 必然比内容区宽（实测 468 vs 444），最右一列溢出被裁，只显示半拉图标。
+    /// 列宽 = (可用宽 − (列数−1)×列间距) / 列数，行高同理；等宽分配保证整行列完整。
+    /// 值有变化才赋值并触发重排，避免 SizeChanged 无限循环。</summary>
+    private void FitTilesToContent()
+    {
+        var cols = _grid.ColumnDefinitions.Count;
+        var rows = _grid.RowDefinitions.Count;
+        if (cols <= 0 || rows <= 0) return;
+
+        // 可用宽 = contentGrid 真实内容宽（已是 widget − glow/border − BoxPadding×2）。
+        // 注意不能用 _grid.ActualWidth：格子列定义固定宽的和若超过可用宽，Grid 仍按
+        // 定义宽 arrange（返回期望值 468），用它做分母永远算不出需要收缩的尺寸。
+        var availW = _contentGrid?.ActualWidth ?? 0;
+        var availH = _contentGrid?.ActualHeight ?? 0;
+        if (_s.Header.Show && _s.Header.Height > 0) availH = Math.Max(0, availH - Math.Max(10, _s.Header.Height));
+        if (availW < 4 || availH < 4) return;       // 布局未完成时跳过
+
+        var gap = Math.Max(0, _s.Layout.CellSpacing);
+        var colW = Math.Max(1, (availW - gap * (cols - 1)) / cols);
+        var rowH = Math.Max(1, (availH - gap * (rows - 1)) / rows);
+
+        var dirty = false;
+        for (var c = 0; c < cols; c++)
+        {
+            if (Math.Abs(_grid.ColumnDefinitions[c].Width.Value - colW) > 0.5)
+            {
+                _grid.ColumnDefinitions[c].Width = new GridLength(colW);
+                dirty = true;
+            }
+        }
+        for (var r = 0; r < rows; r++)
+        {
+            if (Math.Abs(_grid.RowDefinitions[r].Height.Value - rowH) > 0.5)
+            {
+                _grid.RowDefinitions[r].Height = new GridLength(rowH);
+                dirty = true;
+            }
+        }
+        if (dirty)
+            Log.Info($"[widget] tiles fit content: {cols}x{rows} cell={colW:0.#}x{rowH:0.#} avail={availW:0.}x{availH:0.}");
     }
 
     /// <summary>分组 header：强调色块 + 标题（半粗、加字距）+ 右侧设置按钮。
