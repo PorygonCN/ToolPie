@@ -39,27 +39,7 @@ public sealed partial class SettingsWindow
         var w = _cfg.Widget;
         var sections = new List<SettingsSection>();
 
-        // ---- 热键与画布 ----
-        {
-            var stack = NewStack();
-            stack.Children.Add(Hint("保存后即时生效（配置热加载），无需重启。"));
-
-            stack.Children.Add(Section("热键"));
-            _hotkeyBox = new TextBox { Text = _cfg.Window.Hotkey.Primary, Width = 240 };
-            _hotkeyBox.KeyDown += OnHotkeyKeyDown;
-            stack.Children.Add(Row("主唤起键（点击后直接按下组合键即可录入）", _hotkeyBox));
-            stack.Children.Add(Hint("保存后前台实例会立即按新值重新注册（无需重启）。"));
-
-            stack.Children.Add(Section("画布"));
-            _columnsBox = new NumberBox { Value = _cfg.Window.Canvas.Columns, Minimum = 1, Maximum = 64 };
-            _cellMinBox = new NumberBox { Value = _cfg.Window.Canvas.CellMinSize, Minimum = 20, Maximum = 400 };
-            stack.Children.Add(Row("网格列数", _columnsBox));
-            stack.Children.Add(Row("格子最小边长", _cellMinBox));
-
-            sections.Add(new("程序设置", "热键与画布", Page(stack)));
-        }
-
-        // ---- 面板外观：主题 + 毛玻璃 + 底色/网格线 ----
+        // ---- 面板外观：主题 + 毛玻璃 + 底色/网格线 + 画布 ----
         {
             var stack = NewStack();
             stack.Children.Add(Hint("保存后即时生效（配置热加载），无需重启。"));
@@ -87,27 +67,25 @@ public sealed partial class SettingsWindow
             stack.Children.Add(SliderRow("晕影强度（边缘额外加深的浓度）", o.VignetteStrength, 1, v => o.VignetteStrength = v));
             stack.Children.Add(Check("右下角显示版本号（判断是否最新发布用）", o.ShowVersion, v => o.ShowVersion = v));
 
+            stack.Children.Add(Section("画布"));
+            _columnsBox = new NumberBox { Value = _cfg.Window.Canvas.Columns, Minimum = 1, Maximum = 64 };
+            _cellMinBox = new NumberBox { Value = _cfg.Window.Canvas.CellMinSize, Minimum = 20, Maximum = 400 };
+            stack.Children.Add(Row("网格列数", _columnsBox));
+            stack.Children.Add(Row("格子最小边长", _cellMinBox));
+
             sections.Add(new("程序设置", "面板外观", Page(stack)));
         }
 
-        // ---- 关于 ----
-        {
-            var stack = NewStack();
-            stack.Children.Add(new TextBlock
-            {
-                Text = $"ToolPie v{AppInfo.Version}",
-                Opacity = 0.9,
-                TextWrapping = TextWrapping.Wrap,
-            });
-            stack.Children.Add(Hint("配置：%APPDATA%\\ToolPie\\toolpie.json（改完保存即热生效）\n日志：%LOCALAPPDATA%\\ToolPie\\logs\\toolpie-YYYYMMDD.log\n图标缓存：%LOCALAPPDATA%\\ToolPie\\icons"));
-
-            sections.Add(new("程序设置", "关于", Page(stack)));
-        }
-
-        // ---- 交互行为 ----
+        // ---- 交互行为：热键 + 呈现/关闭/置顶/焦点 ----
         {
             var stack = NewStack();
             stack.Children.Add(Hint("保存后即时生效（配置热加载），无需重启。"));
+
+            stack.Children.Add(Section("热键"));
+            _hotkeyBox = new TextBox { Text = _cfg.Window.Hotkey.Primary, Width = 240 };
+            _hotkeyBox.KeyDown += OnHotkeyKeyDown;
+            stack.Children.Add(Row("主唤起键（点击后直接按下组合键即可录入）", _hotkeyBox));
+            stack.Children.Add(Hint("保存后前台实例会立即按新值重新注册（无需重启）。"));
 
             stack.Children.Add(Section("呈现方式"));
             stack.Children.Add(ChoiceBlock("overlay 呈现方式",
@@ -136,7 +114,21 @@ public sealed partial class SettingsWindow
             sections.Add(new("程序设置", "交互行为", Page(stack)));
         }
 
-        // ---- 组件：分组与布局 ----
+        // ---- 关于（程序设置里放最下面）----
+        {
+            var stack = NewStack();
+            stack.Children.Add(new TextBlock
+            {
+                Text = $"ToolPie v{AppInfo.Version}",
+                Opacity = 0.9,
+                TextWrapping = TextWrapping.Wrap,
+            });
+            stack.Children.Add(Hint("配置：%APPDATA%\\ToolPie\\toolpie.json（改完保存即热生效）\n日志：%LOCALAPPDATA%\\ToolPie\\logs\\toolpie-YYYYMMDD.log\n图标缓存：%LOCALAPPDATA%\\ToolPie\\icons"));
+
+            sections.Add(new("程序设置", "关于", Page(stack)));
+        }
+
+        // ---- 组件：分组组件类型级设置（分组外观 / 布局边距 / 内部程序外观 / 悬停与动画）----
         {
             var stack = NewStack();
             stack.Children.Add(Hint("保存后即时生效（配置热加载），无需重启。"));
@@ -165,14 +157,6 @@ public sealed partial class SettingsWindow
             stack.Children.Add(Row("分组内边距（边框到子格）", _boxPaddingBox));
             stack.Children.Add(Row("子组件间隔", _cellSpacingBox));
 
-            sections.Add(new("组件设置", "分组与布局", Page(stack)));
-        }
-
-        // ---- 组件：程序与悬停 ----
-        {
-            var stack = NewStack();
-            stack.Children.Add(Hint("保存后即时生效（配置热加载），无需重启。"));
-
             stack.Children.Add(Section("内部程序外观"));
             stack.Children.Add(Check("内部程序显示边框", w.Cell.ShowBorder, v => w.Cell.ShowBorder = v));
             stack.Children.Add(Check("显示应用名称（关闭则图标占满整格）", w.Cell.ShowLabel, v => w.Cell.ShowLabel = v));
@@ -200,7 +184,7 @@ public sealed partial class SettingsWindow
             stack.Children.Add(Row("悬停放大倍数", _hoverScaleBox));
             stack.Children.Add(Row("面板动画时长（毫秒）", _animMsBox));
 
-            sections.Add(new("组件设置", "程序与悬停", Page(stack)));
+            sections.Add(new("组件设置", "组件设置", Page(stack)));
         }
 
         return sections;

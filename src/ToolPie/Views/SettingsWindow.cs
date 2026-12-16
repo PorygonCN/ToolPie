@@ -257,23 +257,20 @@ public sealed partial class SettingsWindow : Window
             _navStack.Children.Add(item);
         }
 
-        // 组件设置：分组与待办面板是两个同级组件设置。每个类型各占一层标题，
-        // 下面分别是「该组件样式页 + 该组件具体实例列表页」。
+        // 组件设置：分组与待办面板是两个同级组件。每个组件就两个大设置——
+        // 「组件设置」（该组件类型级样式页）与「具体设置」（该组件每个实例的入口）。
         _navStack.Children.Add(NavGroup("组件设置"));
 
-        var appsCount = _cfg.Canvas.Widgets.Count(w => w.Type != "todo");
-        var todoCount = _cfg.Canvas.Widgets.Count(w => w.Type == "todo");
-
-        // ---- 分组设置：分组组件样式 + 每个分组实例的设置入口 ----
-        _navStack.Children.Add(NavSubHeader(appsCount > 0 ? $"分组设置 · {appsCount}" : "分组设置"));
+        // ---- 分组设置：分组组件类型样式 + 每个分组实例的具体设置 ----
+        _navStack.Children.Add(NavSubHeader("分组设置"));
         foreach (var s in _settingsSections.Where(s => s.Group == "组件设置"))
-            _navStack.Children.Add(NavItem(s.Title, s.Page, indent: true));   // 分组样式（布局 / 程序与悬停）
-        _navStack.Children.Add(NavItem("具体分组设置", BuildComponentsPage("apps"), indent: true));
+            _navStack.Children.Add(NavItem(s.Title, s.Page, indent: true));   // 组件设置（分组样式页）
+        _navStack.Children.Add(NavItem("具体设置", BuildComponentsPage("apps"), indent: true));
 
-        // ---- 待办设置：待办组件样式说明 + 每个待办面板实例入口（暂只读概览） ----
-        _navStack.Children.Add(NavSubHeader(todoCount > 0 ? $"待办设置 · {todoCount}" : "待办设置"));
-        _navStack.Children.Add(NavItem("待办样式", BuildTodoStylePage(), indent: true));
-        _navStack.Children.Add(NavItem("具体待办设置", BuildComponentsPage("todo"), indent: true));
+        // ---- 待办设置：待办组件类型样式说明 + 每个待办面板实例的具体设置 ----
+        _navStack.Children.Add(NavSubHeader("待办设置"));
+        _navStack.Children.Add(NavItem("组件设置", BuildTodoStylePage(), indent: true));
+        _navStack.Children.Add(NavItem("具体设置", BuildComponentsPage("todo"), indent: true));
 
         MeasureNavWidth();
     }
