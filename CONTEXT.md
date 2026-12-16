@@ -7,7 +7,7 @@ WinUI 3 桌面快捷启动器（托盘 + 全局热键唤出透明 Launcher 面�
 主线目标：**以最精简代码实现全部功能，样式/功能不缩水，产物体积尽量最小，性能尽力提升**。
 已开源：GitHub `PorygonCN/ToolPie`（MIT，见 README/README.zh-CN）。
 
-## 当前形态（v0.9.24）
+## 当前形态（v0.10.0）
 ```
 publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
   Launcher（~0.3MB，单文件）内嵌 payload.zip
@@ -31,6 +31,7 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 | 0.9.22 | 图标自愈（坏缓存识别/ImageFailed 兜底重试）+ 毛玻璃关闭改实心面板 + 设置页重组 | `2fdf008` |
 | 0.9.23 | 修复添加程序闪退（FileOpenPicker 回调线程续接 UI 崩溃 RPC_E_WRONG_THREAD，封回 Dispatcher）+ PNG 原子写盘（临时文件+改名，杜绝半截/占用） | `c6b1841` |
 | 0.9.24 | 修复组件最右列格子被裁半拉（内部格子按画布 cellSize 硬算列宽，超出内容区；改为按 contentGrid 真实可用尺寸自适应分配，任何 BoxPadding/border/glow 配置都不溢出） | `45780e0` |
+| 0.10.0 | 新功能：overlay 内图标可跨分组拖动（排序指针飞出本组边界 → 宿主接管全局幽灵 + 目标分组高亮/满员红，松手按落点格插入 `WidgetInstance.Apps` 并落盘重绘；`HitTileIndex` 用 cell→组件视觉坐标做命中，避开 BoxPadding/header 偏移） | `3f578a6` |
 
 ## 关键文件
 | 文件 | 职责 |
@@ -60,7 +61,7 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 
 | bump | 示例 | 何时用 |
 |---|---|---|
-| `-Patch` | 0.9.24 → 0.9.25 | 缺陷修复 / 细节打磨 |
+| `-Patch` | 0.10.0 → 0.10.1 | 缺陷修复 / 细节打磨 |
 | `-Minor` | 0.9.22 → 0.10.0 | 新功能 / 体验增强 |
 | `-Major` | 0.9.22 → 1.0.0 | 破坏性变更 / 1.0 稳定版 |
 | `-Version "x.y.z"` | — | 显式指定 |
