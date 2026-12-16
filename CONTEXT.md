@@ -5,6 +5,7 @@
 ## 定位
 WinUI 3 桌面快捷启动器（托盘 + 全局热键唤出透明 Launcher 面板 + 设置窗口）。
 主线目标：**以最精简代码实现全部功能，样式/功能不缩水，产物体积尽量最小，性能尽力提升**。
+已开源：GitHub `PorygonCN/ToolPie`（MIT，见 README/README.zh-CN）。
 
 ## 当前形态（v0.9.22）
 ```
@@ -51,6 +52,24 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 3. `scripts\restart.ps1` 全链路；确认 `publish/ToolPie.exe` 可运行
 4. 版本号同步：ToolPie.csproj 与 Launcher.csproj 同版本（代码改动才 bump）
 5. 提交（长中文 `-m` 可能被命令扫描器拒 → 用简短 ASCII 信息）
+
+## 版本管理（SemVer）与发布流程
+版本号永远**双 csproj 同值**（ToolPie + Launcher），且发布必须打 tag。
+
+| bump | 示例 | 何时用 |
+|---|---|---|
+| `-Patch` | 0.9.22 → 0.9.23 | 缺陷修复 / 细节打磨 |
+| `-Minor` | 0.9.22 → 0.10.0 | 新功能 / 体验增强 |
+| `-Major` | 0.9.22 → 1.0.0 | 破坏性变更 / 1.0 稳定版 |
+| `-Version "x.y.z"` | — | 显式指定 |
+
+发布命令（一步：同步双 csproj → 质量门 → 提交 → annotated tag → push）：
+```pwsh
+pwsh scripts/bump-version.ps1 -Patch -Commit -Tag -Push
+```
+- tag 一律 `vX.Y.Z`（annotated，带 SemVer 类型说明）；历史版本已回填。
+- `scripts/bump-version.ps1 -DryRun` 可只预览目标版本。
+- ⚠️ 注意：ps1 里变量不要与 `[switch]` 参数**大小写不敏感同名**（`$tag` 会撞 `-Tag`，赋值即抛 PSInvalidCastException，已踩过）。
 
 ## 配置热加载（已验证覆盖）
 链路：watcher（300ms 防抖、`.tmp` 过滤、`SuppressNext`）→ 完整校验（坏配置拒绝保留旧值）
