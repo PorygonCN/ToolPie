@@ -157,7 +157,8 @@ public sealed class CanvasHost : UserControl
         _lastH = ActualHeight;
 
         // 面板底色随主题/配置实时刷新（构造只设过一次，主题切换后必须重绘）
-        Background = BuildBackground();
+        var bgBrush = BuildBackground();
+        Background = bgBrush;   // 兼容：个别控件模板会画 Background；下面再加显式矩形兜底
 
         // 渲染诊断：记录实际画到底层的画刷，排查「黑色面板」类问题用
         var painted = Background switch
@@ -183,6 +184,16 @@ public sealed class CanvasHost : UserControl
         _stage.Children.Clear();
         _byUi.Clear();
 
+        // 底色显式层：WinUI3 UserControl 默认模板不渲染 Control.Background（只画内容），
+        // 历史上「毛玻璃关 = 纯黑底」就是它根本没上屏。用铺满画布的矩形保证底色一定画出。
+        _stage.Children.Add(new Rectangle
+        {
+            Width = ActualWidth,
+            Height = ActualHeight,
+            Fill = bgBrush,
+            IsHitTestVisible = false,
+        });
+
         // 空白点击垫底层：铺满画布的透明矩形（Fill 非 null 才参与命中测试）。
         // 底色为 0/纯毛玻璃时 CanvasHost 自身背景完全透明，空白处整棵 visual 树
         // 无命中对象，右键按下连路由事件都产生不了——之前挂 RightTapped / PointerPressed
@@ -197,13 +208,16 @@ public sealed class CanvasHost : UserControl
         // 背景图层（可空）：盖在底色之上、网格线之下，按配置不透明度显示
         if (UpdateBackgroundImage())
         {
-            _stage.Children.Add(new Rectangle
+            var bgRect = new Rectangle
             {
                 Width = ActualWidth,
                 Height = ActualHeight,
                 Fill = _bgImageBrush,
                 IsHitTestVisible = false,
-            });
+            };
+            // 不透明度双保险：画刷级 + 元素级都按配置给（Brush.Opacity 在个别合成路径可能不生效）
+            bgRect.Opacity = Math.Clamp(_cfg.Overlay.BackgroundImageOpacity, 0, 1);
+            _stage.Children.Add(bgRect);
         }
 
         if (_editMode)
