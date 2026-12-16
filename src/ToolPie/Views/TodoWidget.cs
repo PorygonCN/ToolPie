@@ -231,38 +231,76 @@ public sealed class TodoWidget : UserControl, IWidgetView
     private UIElement BuildRow(TodoEntry t)
     {
         var light = UiColor.IsLight(_theme);
+        var fs = Math.Max(12, _s.Header.FontSize - 1);
+
+        // 小号勾选框：15×15 圆角方块（系统 CheckBox 固定 20px 偏大 → 缩小一档）。
+        // 右侧留 10px：拉开「勾选框 ↔ 内容」间距。
+        var box = new Border
+        {
+            Width = 15,
+            Height = 15,
+            CornerRadius = new CornerRadius(4),
+            Background = UiColor.Brush("#000000", 0),
+            BorderBrush = new SolidColorBrush(UiColor.LabelText(_theme, 0.40)),
+            BorderThickness = new Thickness(1.5),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 10, 0),
+        };
+
+        // 文本可换行：条目再长（含序号开头的长文本）也只是行变高，勾选框始终撑在第一行，
+        // 三位数标号或多行内容都不会错位。
         var text = new TextBlock
         {
             Text = t.Text,
-            FontSize = Math.Max(12, _s.Header.FontSize - 1),
+            FontSize = fs,
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center,
             Foreground = new SolidColorBrush(UiColor.LabelText(_theme, 0.9)),
         };
-        var check = new CheckBox
+
+        var line = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(box, 0);
+        Grid.SetColumn(text, 1);
+        line.Children.Add(box);
+        line.Children.Add(text);
+
+        var rowBg = UiColor.Brush("#FFFFFF", light ? 0.05 : 0.04);
+        var rowHover = UiColor.Brush("#FFFFFF", light ? 0.09 : 0.08);
+
+        // 整行可点 = 完成，比只点那个小方块命中区大得多；悬停轻微提亮，描边同步高亮
+        var btn = new Button
         {
-            IsChecked = false,
-            Content = text,
-            Padding = new Thickness(0),
-            MinHeight = 0,
-            Background = UiColor.Brush("#000000", 0),
-            BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(4),
-        };
-        check.Checked += (_, _) =>
-        {
-            t.Done = true;      // 勾选即完成：自动从列表隐藏（记录保留）
-            Changed?.Invoke();
-            Rebuild();
-        };
-        return new Border
-        {
-            Child = check,
-            Background = UiColor.Brush("#FFFFFF", light ? 0.05 : 0.04),
+            Content = line,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            VerticalContentAlignment = VerticalAlignment.Center,
             CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(4, 0, 4, 0),
+            Padding = new Thickness(6, 2, 6, 2),
             Margin = new Thickness(0, 0, 0, Math.Max(2, _s.Layout.CellSpacing)),
+            Background = rowBg,
+            BorderThickness = new Thickness(0),
+            UseSystemFocusVisuals = false,
         };
+        btn.Resources["ButtonBackground"] = rowBg;
+        btn.Resources["ButtonBackgroundPointerOver"] = rowHover;
+        btn.Resources["ButtonBackgroundPressed"] = rowHover;
+        btn.Resources["ButtonBorderBrush"] = UiColor.Brush("#000000", 0);
+        btn.Resources["ButtonBorderBrushPointerOver"] = UiColor.Brush("#000000", 0);
+        btn.Resources["ButtonBorderBrushPressed"] = UiColor.Brush("#000000", 0);
+        btn.PointerEntered += (_, _) => box.BorderBrush = new SolidColorBrush(UiColor.LabelText(_theme, 0.65));
+        btn.PointerExited += (_, _) => box.BorderBrush = new SolidColorBrush(UiColor.LabelText(_theme, 0.40));
+        btn.Click += (_, _) => Complete(t);
+        return btn;
+    }
+
+    /// <summary>勾选即完成：标记后自动从列表隐藏（记录保留在配置里）。</summary>
+    private void Complete(TodoEntry t)
+    {
+        t.Done = true;
+        Changed?.Invoke();
+        Rebuild();
     }
 
     private void Add()
