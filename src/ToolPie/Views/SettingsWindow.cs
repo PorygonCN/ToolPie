@@ -252,37 +252,24 @@ public sealed partial class SettingsWindow : Window
             _navStack.Children.Add(item);
         }
 
-        // 组件设置：分组与待办面板是同级组件。每个类型各占一层标题（带各自实例数量），
-        // 下面再拆「组件样式 / 具体组件设置」两个共享子页。
+        // 组件设置：分组与待办面板是两个同级组件设置。每个类型各占一层标题，
+        // 下面分别是「该组件样式页 + 该组件具体实例列表页」。
         _navStack.Children.Add(NavGroup("组件设置"));
 
-        var byType = _cfg.Canvas.Widgets
-            .GroupBy(w => w.Type)
-            .OrderBy(g => g.Key == "apps" ? 0 : 1)   // 分组排前、待办面板随后
-            .ToList();
-        if (byType.Count == 0)
-        {
-            _navStack.Children.Add(NavSubHeader("暂无组件"));
-        }
-        else
-        {
-            foreach (var g in byType)
-                _navStack.Children.Add(NavSubHeader($"{TypeName(g.Key)} · {g.Count()}"));
-        }
+        var appsCount = _cfg.Canvas.Widgets.Count(w => w.Type != "todo");
+        var todoCount = _cfg.Canvas.Widgets.Count(w => w.Type == "todo");
 
-        var stylePage = _settingsSections.FirstOrDefault(s => s.Group == "组件设置")?.Page;
-        if (stylePage != null)
-            _navStack.Children.Add(NavItem("组件样式", stylePage, indent: true));
-        _navStack.Children.Add(NavItem("具体组件设置", BuildComponentsPage(), indent: true));
+        // ---- 分组设置：分组组件样式 + 每个分组实例的设置入口 ----
+        _navStack.Children.Add(NavSubHeader(appsCount > 0 ? $"分组设置 · {appsCount}" : "分组设置"));
+        foreach (var s in _settingsSections.Where(s => s.Group == "组件设置"))
+            _navStack.Children.Add(NavItem(s.Title, s.Page, indent: true));   // 分组样式（布局 / 程序与悬停）
+        _navStack.Children.Add(NavItem("具体分组设置", BuildComponentsPage("apps"), indent: true));
+
+        // ---- 待办设置：待办组件样式说明 + 每个待办面板实例入口（暂只读概览） ----
+        _navStack.Children.Add(NavSubHeader(todoCount > 0 ? $"待办设置 · {todoCount}" : "待办设置"));
+        _navStack.Children.Add(NavItem("待办样式", BuildTodoStylePage(), indent: true));
+        _navStack.Children.Add(NavItem("具体待办设置", BuildComponentsPage("todo"), indent: true));
     }
-
-    /// <summary>组件类型显示名：设置面板中「分组」与「待办面板」同级展示，未知类型直接显示原始值。</summary>
-    private static string TypeName(string type) => type switch
-    {
-        "apps" => "分组",
-        "todo" => "待办面板",
-        _ => type,
-    };
 
     private static TextBlock NavGroup(string text)
         => new() { Text = text, Opacity = 0.55, FontSize = 12, Margin = new Thickness(10, 12, 0, 2) };
@@ -311,49 +298,42 @@ public sealed partial class SettingsWindow : Window
         return rb;
     }
 
-    /// <summary>组件设置：按类型列出所有组件实例。</summary>
-    private UIElement BuildComponentsPage()
+    /// <summary>具体组件设置：按组件类型列出该类型的实例。分组实例可编辑应用；待办面板暂为只读概览。</summary>
+    private UIElement BuildComponentsPage(string type)
     {
+        var isTodo = type == "todo";
+        var widgets = _cfg.Canvas.Widgets
+            .Where(w => isTodo ? w.Type == "todo" : w.Type != "todo")
+            .ToList();
+
         var sp = new StackPanel { Spacing = 12, Margin = new Thickness(12, 12, 12, 12) };
         sp.Children.Add(new TextBlock
         {
-            Text = "组件实例",
+            Text = isTodo ? "待办面板实例" : "分组实例",
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             FontSize = 16,
         });
         sp.Children.Add(new TextBlock
         {
-            Text = "分组的位置、尺寸、图标尺寸、标题与应用列表，可直接在 overlay 中右键分组编辑；待办面板的条目在面板底部输入、勾选即完成，记录保留在配置里。",
+            Text = isTodo
+                ? "待办面板的条目在面板底部输入、勾选即完成，记录保留在配置里。此处为实例概览。"
+                : "分组的位置、尺寸、图标尺寸、标题与应用列表，可直接在 overlay 中右键分组编辑，或点下方「编辑应用」。",
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.75,
         });
 
-        var groups = _cfg.Canvas.Widgets
-            .GroupBy(w => w.Type)
-            .OrderBy(g => g.Key == "apps" ? 0 : 1)   // 分组排前、待办面板随后
-            .ToList();
-
-        if (groups.Count == 0)
+        if (widgets.Count == 0)
             sp.Children.Add(new TextBlock
             {
-                Text = "暂无组件：在 overlay 中画布空白处右键「添加组件」创建。",
+                Text = isTodo
+                    ? "暂无待办面板：在 overlay 中画布空白处右键「添加组件 → 待办面板」创建。"
+                    : "暂无分组：在 overlay 中画布空白处右键「添加组件 → 分组」创建。",
                 TextWrapping = TextWrapping.Wrap,
                 Opacity = 0.65,
             });
 
-        foreach (var group in groups)
-        {
-            sp.Children.Add(new TextBlock
-            {
-                Text = $"{TypeName(group.Key)} · {group.Count()}",
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Margin = new Thickness(0, 6, 0, 0),
-                Opacity = 0.85,
-            });
-
-            foreach (var w in group)
-                sp.Children.Add(group.Key == "todo" ? BuildTodoCard(w) : BuildAppsCard(w));
-        }
+        foreach (var w in widgets)
+            sp.Children.Add(isTodo ? BuildTodoCard(w) : BuildAppsCard(w));
 
         sp.Children.Add(new TextBlock
         {
@@ -361,6 +341,25 @@ public sealed partial class SettingsWindow : Window
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.65,
             Margin = new Thickness(0, 8, 0, 0),
+        });
+        return new ScrollViewer { Content = sp };
+    }
+
+    /// <summary>待办组件样式：说明页（待办面板沿用分组组件样式，无独立样式配置）。</summary>
+    private UIElement BuildTodoStylePage()
+    {
+        var sp = new StackPanel { Spacing = 12, Margin = new Thickness(12, 12, 12, 12) };
+        sp.Children.Add(new TextBlock
+        {
+            Text = "待办面板样式",
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            FontSize = 16,
+        });
+        sp.Children.Add(new TextBlock
+        {
+            Text = "待办面板沿用了分组组件的整套外观样式（边框、底色、柔光、投影、圆角、Header 标题栏），相关设置在「分组设置」下调整，改动对两者同时生效。",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.75,
         });
         return new ScrollViewer { Content = sp };
     }
