@@ -35,6 +35,11 @@ public sealed class CanvasHost : UserControl
     private readonly Action<WidgetInstance>? _widgetClicked;
     private readonly Canvas _stage = new();
     private readonly Dictionary<LauncherWidget, WidgetInstance> _byUi = new();
+    /// <summary>布局有真实改动时才需要重渲染（首帧 + 编辑操作直接调 Render;由宿主在
+    /// 每次唤出时调用 Refresh 校验）。拖拽/排序/换位等交互都是就地修改视觉树，
+    /// 无需重渲染——全量重建正是每次唤出卡顿的来源。</summary>
+    private bool _dirty = true;
+    private double _lastW, _lastH;   // 上次渲染时的画布尺寸（唤出时兜底比对）
     private TextBlock? _versionBadge;
     private GridMetrics? _metrics;
 
@@ -123,13 +128,22 @@ public sealed class CanvasHost : UserControl
             wig.IsHitTestVisible = !locked;
     }
 
-    /// <summary>强制重绘一次。overlay 是常驻单例窗口：Hide 再 Show 时尺寸不变、
-    /// SizeChanged 不会触发，宿主需在每次唤出时主动调用，保证画面始终是修正后的最新布局。</summary>
-    public void Refresh() => Render();
+    /// <summary>宿主在每次唤出 overlay 时调用：仅当布局有改动或画布尺寸变化才重渲染一次；
+    /// 否则沿用现有视觉树（窗口隐藏期间视觉树一直保留，尺寸未变无需重排）。</summary>
+    public void Refresh()
+    {
+        if (!_dirty
+            && Math.Abs(ActualWidth - _lastW) < 0.5
+            && Math.Abs(ActualHeight - _lastH) < 0.5) return;
+        Render();
+    }
 
     public void Render()
     {
         if (ActualWidth <= 0 || ActualHeight <= 0) return;
+        _dirty = false;              // 树已是最新：后续唤出无需再重渲染
+        _lastW = ActualWidth;
+        _lastH = ActualHeight;
 
         // 面板底色随主题/配置实时刷新（构造只设过一次，主题切换后必须重绘）
         Background = BuildBackground();
