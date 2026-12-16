@@ -35,6 +35,8 @@ public sealed partial class SettingsWindow : Window
 
     private const double NavWidth = 190;
     private const double ContentMin = 340;
+    /// <summary>左侧导航实际列宽：随内容自适应（下限 NavWidth，上限防内容区被挤没）。</summary>
+    private double _navWidth = NavWidth;
 
     public event Action? ConfigSaved;
     public event Action? ConfigDismissed;
@@ -129,9 +131,9 @@ public sealed partial class SettingsWindow : Window
             MinWidth = ContentMin,
         };
 
-        // ============ 顶栏布局 ============
+        // 顶栏布局
         _body = new Grid();
-        _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(NavWidth) });            // 0 左侧导航
+        _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(_navWidth) });            // 0 左侧导航（按内容自适应）
         _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // 1 内容区
         // 每张卡片垫一片错位投影，从最深背景中“浮”起来
         var navHost = LiftCard(navCard);
@@ -269,6 +271,27 @@ public sealed partial class SettingsWindow : Window
         _navStack.Children.Add(NavSubHeader(todoCount > 0 ? $"待办设置 · {todoCount}" : "待办设置"));
         _navStack.Children.Add(NavItem("待办样式", BuildTodoStylePage(), indent: true));
         _navStack.Children.Add(NavItem("具体待办设置", BuildComponentsPage("todo"), indent: true));
+
+        MeasureNavWidth();
+    }
+
+    /// <summary>
+    /// 左侧导航按内容自适应宽度：实测最宽导航项 + 滚动条预留/内衬/卡片边距，
+    /// 落到 [NavWidth, 380] 避免内容区被挤没。导航重建后调用，列宽实时更新。
+    /// </summary>
+    private void MeasureNavWidth()
+    {
+        var maxW = 0.0;
+        foreach (var child in _navStack.Children.OfType<FrameworkElement>())
+        {
+            child.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            maxW = Math.Max(maxW, child.DesiredSize.Width + child.Margin.Left + child.Margin.Right);
+        }
+        // 内容外耗材：滚动条预留 14 + 内衬左 6 + 卡片 padding 12 + 卡片 margin 25 + 裕量 8
+        const double chrome = 14 + 6 + 12 + 14 + 11 + 8;
+        _navWidth = Math.Clamp(maxW + chrome, NavWidth, 380);
+        if (_body != null)
+            _body.ColumnDefinitions[0].Width = new GridLength(_navWidth);
     }
 
     private static TextBlock NavGroup(string text)
