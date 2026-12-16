@@ -68,10 +68,11 @@ public sealed partial class SettingsWindow
                 i => { _cfg.Window.Theme = i switch { 1 => "light", 2 => "system", _ => "dark" }; SetStatus("主题已改（设置窗口固定深色，overlay 本体保存后生效）"); }));
 
             stack.Children.Add(Section("外观：面板"));
-            // 视觉模型：直透 → 毛玻璃 = 直透 + 磨砂（见 TunableAcrylicBackdrop）——
-            // 关掉毛玻璃窗口仍旧实时透出（零色调零亮度直透），开关只决定要不要额外叠一层模糊磨砂。
+            // 视觉模型：直透 → 毛玻璃 = 直透 + 磨砂（见 TunableAcrylicBackdrop / EnsureBackdrop）——
+            // 关闭毛玻璃 = 分层透明直透（WS_EX_LAYERED，画面清晰不模糊）；开启 = 再叠一层可调磨砂。
             stack.Children.Add(Check("启用毛玻璃（磨砂）", o.Acrylic, v => o.Acrylic = v));
-            stack.Children.Add(Hint("关闭 = 半透明直透（无磨砂，画面清晰透出）；开启 = 再叠一层模糊磨砂。\n透出度统一由「面板底色 / 透明度」控制：越低越透。"));
+            stack.Children.Add(Hint("关闭 = 直透模式：窗口整体半透明、身后内容清晰透出（无磨砂），透出度由「直透不透明度」控制；\n开启 = 再叠一层模糊磨砂（色调/亮度生效），透出度由面板底色与毛玻璃浓度共同控制。"));
+            stack.Children.Add(SliderRow("直透不透明度（关毛玻璃时生效，越低越透）", o.PlainOpacity, 1.0, v => o.PlainOpacity = v));
             stack.Children.Add(ColorRow("面板底色 / 透明度", () => o.Background, v => o.Background = v,
                 () => o.BackgroundOpacity, v => o.BackgroundOpacity = v));
             stack.Children.Add(ColorRow("毛玻璃色调 / 浓度", () => o.AcrylicTint, v => o.AcrylicTint = v,

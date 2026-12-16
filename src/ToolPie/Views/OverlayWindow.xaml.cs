@@ -30,6 +30,7 @@ public sealed partial class OverlayWindow : Window
     private bool _exApplied;
     private int _appliedEx;
     private string? _backdropKey;       // backdrop 参数字符串指纹：没变化就跳过重挂
+    private bool _layeredApplied;       // 直透模式：分层透明（WS_EX_LAYERED + LWA_ALPHA）已挂
     private bool _rectApplied;          // 全屏模式：位置已推
     private RECT _lastRect;             // 全屏模式：上次位置
     private bool _floatingRectApplied;  // 浮窗模式：初始居中只做一次
@@ -141,18 +142,36 @@ public sealed partial class OverlayWindow : Window
         Log.Info("overlay layout persisted");
     }
 
-    /// <summary>按配置维护窗口背景。视觉模型 = 直透 → 毛玻璃 = 直透 + 磨砂：
-    /// 始终挂 TunableAcrylicBackdrop（composition 管道，实测唯一可靠的实时透出路径）。
-    /// 开毛玻璃 = 直透 + 色调/亮度磨砂（AcrylicTint/AcrylicOpacity/AcrylicLuminosity 全部真实生效，
-    /// 取代死写的 DesktopAcrylicBackdrop）；关毛玻璃 = 零色调零亮度纯直透（无磨砂，近乎清晰透出），
-    /// 面板明暗由 CanvasHost 的「面板底色/浓度」控制。
-    /// 注意：SystemBackdrop=null 时 WinUI3 窗口底是纯黑，所以「关毛玻璃」也必须挂透明 backdrop。
-    /// 用参数字符串指纹跳过无变化的重挂，避免每次唤出重建合成资源。</summary>
+    /// <summary>按配置维护窗口背景。视觉模型：直透 → 毛玻璃 = 直透 + 磨砂。
+    /// 「关磨砂」= 直透模式：不走 SystemBackdrop——实测 acrylic 材质的采样模糊无法随参数归零，
+    /// 0/0 下依旧糊，所以换用窗口分层透明（WS_EX_LAYERED + SetLayeredWindowAttributes LWA_ALPHA）：
+    /// 身后的内容清晰、实时透出，明暗由「直透不透明度」与 CanvasHost 的「面板底色/透明度」共同控制
+    /// （同 Electron transparent: true 的底层机制；WinUI3 无官方透明窗口 API，这是社区唯一务实路径）。
+    /// 「开磨砂」= 走 TunableAcrylicBackdrop（composition 管道），AcrylicTint/AcrylicOpacity/AcrylicLuminosity 真实生效。
+    /// 独占全屏模式下身后没有可合成的画面，直透无意义（保持黑底），不退化为分层透明。
+    /// 用参数字符串指纹跳过无变化的重挂，避免每次唤出重建。</summary>
     private void EnsureBackdrop()
     {
         var o = _config.Overlay;
-        var key = $"{o.Acrylic}|{o.AcrylicTint}|{o.AcrylicOpacity:0.###}|{o.AcrylicLuminosity:0.###}|{_config.Theme}";
+        var exclusive = _config.WindowMode == "fullscreen" && _config.Behavior.FullscreenMode == "exclusive";
+        var wantPlain = !exclusive && !o.Acrylic;
+
+        var key = wantPlain
+            ? $"plain|{o.PlainOpacity:0.###}"
+            : $"acrylic|{o.AcrylicTint}|{o.AcrylicOpacity:0.###}|{o.AcrylicLuminosity:0.###}|{_config.Theme}";
         if (key == _backdropKey) return;
+
+        if (wantPlain)
+        {
+            SystemBackdrop = null;
+            var alpha = (byte)Math.Round(Math.Clamp(o.PlainOpacity, 0.05, 1.0) * 255);
+            ApplyLayered(alpha);
+            _backdropKey = key;
+            Log.Info($"backdrop applied: plain alpha={alpha}");
+            return;
+        }
+
+        ClearLayered();
 
         var tint = UiColor.Parse(o.AcrylicTint, 1);
         var fallback = UiColor.Parse(o.Background, 1);
@@ -165,6 +184,26 @@ public sealed partial class OverlayWindow : Window
         SystemBackdrop = new TunableAcrylicBackdrop(acrylic, tint, tintOpacity, luminosity, fallback, _config.Theme);
         _backdropKey = key;
         Log.Info($"backdrop applied: acrylic={acrylic} tint={tintOpacity:N2} lum={luminosity:N2}");
+    }
+
+    /// <summary>挂分层透明：WS_EX_LAYERED + LWA_ALPHA，整窗按 alpha 与身后的画面清晰合成。</summary>
+    private void ApplyLayered(byte alpha)
+    {
+        var ex = GetWindowLongPtrSafe(_hwnd, GWL_EXSTYLE).ToInt64() & 0xFFFFFFFF;
+        if ((ex & WS_EX_LAYERED) == 0)
+            SetWindowLongPtrSafe(_hwnd, GWL_EXSTYLE, new nint((int)ex | WS_EX_LAYERED));
+        SetLayeredWindowAttributes(_hwnd, 0, alpha, LWA_ALPHA);
+        _layeredApplied = true;
+    }
+
+    /// <summary>移除分层透明（切回毛玻璃/纯色底时），并复位 alpha 避免残留旧值。</summary>
+    private void ClearLayered()
+    {
+        if (!_layeredApplied) return;
+        var ex = GetWindowLongPtrSafe(_hwnd, GWL_EXSTYLE).ToInt64() & 0xFFFFFFFF;
+        SetWindowLongPtrSafe(_hwnd, GWL_EXSTYLE, new nint((int)ex & ~WS_EX_LAYERED));
+        SetLayeredWindowAttributes(_hwnd, 0, 255, LWA_ALPHA);
+        _layeredApplied = false;
     }
 
     public void Show()
@@ -253,7 +292,8 @@ public sealed partial class OverlayWindow : Window
         var exclusive = _config.Behavior.FullscreenMode == "exclusive";
 
         // 1) 扩展样式只在目标值变化时写：重复写 WS_EX_TOPMOST 会让窗口退出再重进 topmost 列表
-        var wantEx = exclusive ? 0 : (WS_EX_TOPMOST | WS_EX_TOOLWINDOW);
+        //    （直透模式的分层透明位必须随写带上，否则会被这句整体覆盖擦掉）
+        var wantEx = (exclusive ? 0 : (WS_EX_TOPMOST | WS_EX_TOOLWINDOW)) | (_layeredApplied ? WS_EX_LAYERED : 0);
         if (!_exApplied || _appliedEx != wantEx)
         {
             SetWindowLongPtrSafe(_hwnd, GWL_EXSTYLE, new nint(wantEx));
@@ -296,7 +336,7 @@ public sealed partial class OverlayWindow : Window
     /// 与用户拖动（不再主动 SetWindowPos 覆盖，避免把用户拖好的位置拉回）。保持 TOPMOST + 工具窗样式。</summary>
     private void ApplyFloating()
     {
-        var wantEx = WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
+        var wantEx = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | (_layeredApplied ? WS_EX_LAYERED : 0);
         if (!_exApplied || _appliedEx != wantEx)
         {
             SetWindowLongPtrSafe(_hwnd, GWL_EXSTYLE, new nint(wantEx));

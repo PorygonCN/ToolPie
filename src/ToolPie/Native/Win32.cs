@@ -39,6 +39,10 @@ public static class Win32
     public const int WS_EX_TOOLWINDOW = 0x00000080;
     public const int WS_EX_NOACTIVATE = 0x08000000;
     public const int WS_EX_TRANSPARENT = 0x00000020;
+    public const int WS_EX_LAYERED = 0x00080000;
+
+    /// <summary>SetLayeredWindowAttributes 的 alpha 模式标志。</summary>
+    public const uint LWA_ALPHA = 0x00000002;
 
     public const uint WS_POPUP = 0x80000000;
     public const uint WS_THICKFRAME = 0x00040000;
@@ -510,6 +514,10 @@ public static class Win32
         => IntPtr.Size == 8
             ? GetWindowLongPtr64(hWnd, index)
             : GetWindowLongPtr32(hWnd, index);
+
+    /// <summary>分层窗口整体不透明度：0=全透明，255=不透明。给直透模式做清晰的实时透出。</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtr")]
     public static extern nint GetWindowLongPtr64(IntPtr hWnd, int nIndex);
