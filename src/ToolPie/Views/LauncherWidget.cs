@@ -53,11 +53,20 @@ public sealed class LauncherWidget : UserControl
     private int _overTarget = -1;   // 最近一次指针所在格索引（松手落位用）
     private int _lastLoggedOver = -2;   // 诊断：上次记录的命中格，仅用于抑制重复日志
     private Button? _pressButton;   // 排序候选：最后一次左键按下的按钮
+    private bool _crossActive;      // 排序中指针飞出了本组边界：接力已在宿主（全局幽灵+目标高亮）手中
 
     /// <summary>拖拽移动中：参数为相对本组件左上角的坐标。</summary>
     public event Action<LauncherWidget, Point>? MoveDrag;
     public event Action<LauncherWidget>? MoveEnd;
     public event Action? AppsReordered;
+
+    // ---- 跨分组拖动交接：排序指针飞出本组边界时，把接力交给宿主画全局幽灵并在松手时移动应用 ----
+    /// <summary>跨分组拖动中（指针在本组边界外）：参数为应用与相对本组件左上角的坐标。</summary>
+    public event Action<LauncherWidget, AppEntry, Point>? CrossDragMoved;
+    /// <summary>跨分组拖动松手（指针仍在边界外）：宿主据此把应用移入指针下的目标分组。</summary>
+    public event Action<LauncherWidget, AppEntry, Point>? CrossDragEnded;
+    /// <summary>跨分组拖动被取消：宿主清理全局幽灵/高亮。</summary>
+    public event Action<LauncherWidget>? CrossDragCancelled;
 
     // ---- overlay 内右键菜单 / header / 尺寸拖拽 ----
     /// <summary>分组右键（空白处或 header）：由宿主弹出分组菜单。</summary>
@@ -415,6 +424,32 @@ public sealed class LauncherWidget : UserControl
             return;
         }
 
+        // ---- 跨组拖动：排序中指针飞出本组边界，把接力交给宿主画全局幽灵/目标高亮 ----
+        var pos = e.GetCurrentPoint(this).Position;
+        var inside = pos.X >= 0 && pos.Y >= 0 && pos.X <= ActualWidth && pos.Y <= ActualHeight;
+        if (_crossActive)
+        {
+            if (inside)
+            {
+                // 指针回到组内：交还组内排序——通知宿主撤掉全局幽灵，本组重新接管幽灵/占位
+                _crossActive = false;
+                CrossDragCancelled?.Invoke(this);
+            }
+            else
+            {
+                CrossDragMoved?.Invoke(this, (AppEntry)_sortSource!.Tag, pos);
+                return;
+            }
+        }
+        else if (!inside)
+        {
+            // 初次飞出边界：撤掉组内幽灵/占位，切换跨组拖动并交给宿主
+            _crossActive = true;
+            ClearDragLayer();
+            CrossDragMoved?.Invoke(this, (AppEntry)_sortSource!.Tag, pos);
+            return;
+        }
+
         // 排序中：幽灵始终跟随指针，目标格显示占位提示
         PositionGhost(e);
         var over = HitIndex(_grid, e.GetCurrentPoint(_grid).Position);
@@ -479,6 +514,11 @@ public sealed class LauncherWidget : UserControl
             _sortSource = null;
             _overTarget = -1;
             _grid.IsHitTestVisible = true;
+            if (_crossActive)
+            {
+                _crossActive = false;
+                CrossDragCancelled?.Invoke(this);
+            }
         }
         _root.ReleasePointerCaptures();
         _pendingClick = null;   // 被打断：不补发单击
@@ -490,6 +530,26 @@ public sealed class LauncherWidget : UserControl
     private void EndSort(PointerRoutedEventArgs e)
     {
         var src = _sortSource!;
+        if (_crossActive)
+        {
+            // 跨组拖动松手：不在本组换位，把应用 + 松手坐标交给宿主移到目标组并整树重绘
+            var app = (AppEntry)src.Tag;
+            var pos = e.GetCurrentPoint(this).Position;
+            _crossActive = false;
+            ClearDragLayer();
+            RestoreSource(src);
+            _grid.IsHitTestVisible = true;
+            _root.ReleasePointerCaptures();
+            _sortActive = false;
+            _sortSource = null;
+            _overTarget = -1;
+            _pressButton = null;
+            _pendingClick = null;
+            Log.Info($"[sort] cross END app={app.Name} pos={pos}");
+            CrossDragEnded?.Invoke(this, app, pos);
+            return;
+        }
+
         var srcIdx = IndexOf(src);
         var over = _overTarget;   // 拖动中实时高亮的格 = 用户看到的占位提示
         if (over < 0)
@@ -855,6 +915,11 @@ public sealed class LauncherWidget : UserControl
         _overTarget = -1;
         _pressPoint = default;
         _pressButton = null;
+        if (_crossActive)
+        {
+            _crossActive = false;
+            CrossDragCancelled?.Invoke(this);   // 上轮跨组拖动被打断：宿主清掉全局幽灵/高亮
+        }
         _grid.IsHitTestVisible = true;   // 排序中会临时关掉命中，复位时一并恢复
     }
 
@@ -862,10 +927,23 @@ public sealed class LauncherWidget : UserControl
     /// 图标再包一层同圆角裁切 —— 边框圆角 = 图标圆角，消除界面上的错位感。</summary>
     private Grid BeginGhost(Button src)
     {
+        var g = BuildDragGhostVisual(src);
+        _dragLayer.Children.Add(g);
+        _ghost = g;
+        return g;
+    }
+
+    /// <summary>跨分组拖动时宿主调用的幽灵构建：与组内幽灵完全同构，但直接返回给宿主挂到画布顶层。</summary>
+    public Grid CreateDragGhostVisual()
+        => _sortSource == null ? new Grid() : BuildDragGhostVisual(_sortSource);
+
+    /// <summary>纯构建：按源按钮尺寸/图标生成幽灵 Grid，不挂任何父级（调用方决定放到哪层）。</summary>
+    private Grid BuildDragGhostVisual(Button src)
+    {
         var w = Math.Max(1, src.ActualWidth);
         var h = Math.Max(1, src.ActualHeight);
         var radius = Math.Max(0, _s.Frame.CornerRadius);
-        var ghost = new Grid { Width = w, Height = h, Opacity = 0.85 };
+        var ghost = new Grid { Width = w, Height = h, Opacity = 0.85, IsHitTestVisible = false };
 
         // 瓷片底：与真实格子同款（同圆角），强调描边只在这里出现
         ghost.Children.Add(new Border
@@ -910,8 +988,6 @@ public sealed class LauncherWidget : UserControl
             ghost.Children.Add(plate);
         }
 
-        _dragLayer.Children.Add(ghost);
-        _ghost = ghost;
         return ghost;
     }
 
@@ -1042,6 +1118,39 @@ public sealed class LauncherWidget : UserControl
         for (var i = 0; i < grid.Children.Count; i++)
         {
             var b = CellLayoutRect(grid, i);
+            var cx = b.X + b.Width / 2;
+            var cy = b.Y + b.Height / 2;
+            var d = Math.Pow(cx - local.X, 2) + Math.Pow(cy - local.Y, 2);
+            if (d < best)
+            {
+                best = d;
+                index = i;
+            }
+        }
+        return index;
+    }
+
+    /// <summary>宿主跨组落盘用：按「相对本组件左上角」的坐标求目标格索引。
+    /// 不能直接喂给 HitIndex（它吃的是 _grid 局部坐标，而 _grid 被 BoxPadding/header
+    /// 垫出偏移）；这里用与 UpdateSlot 同款的格子边界换算（cell → 本组件视觉坐标），
+    /// 命中/最近格语义与组内排序完全一致。返回 0..Children.Count-1。</summary>
+    public int HitTileIndex(Point local)
+    {
+        if (_grid.Children.Count == 0) return 0;
+
+        for (var i = 0; i < _grid.Children.Count; i++)
+        {
+            var cell = (FrameworkElement)_grid.Children[i];
+            var b = cell.TransformToVisual(this).TransformBounds(new Rect(0, 0, cell.ActualWidth, cell.ActualHeight));
+            if (b.Contains(local)) return i;
+        }
+
+        double best = double.MaxValue;
+        var index = 0;
+        for (var i = 0; i < _grid.Children.Count; i++)
+        {
+            var cell = (FrameworkElement)_grid.Children[i];
+            var b = cell.TransformToVisual(this).TransformBounds(new Rect(0, 0, cell.ActualWidth, cell.ActualHeight));
             var cx = b.X + b.Width / 2;
             var cy = b.Y + b.Height / 2;
             var d = Math.Pow(cx - local.X, 2) + Math.Pow(cy - local.Y, 2);

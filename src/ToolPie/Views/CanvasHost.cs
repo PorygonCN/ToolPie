@@ -210,6 +210,9 @@ public sealed class CanvasHost : UserControl
             widget.MoveDrag += OnMoveDrag;
             widget.MoveEnd += OnMoveEnd;
             widget.AppsReordered += SaveLayout;
+            widget.CrossDragMoved += OnCrossDragMoved;
+            widget.CrossDragEnded += OnCrossDragEnded;
+            widget.CrossDragCancelled += OnCrossDragCancelled;
             widget.WidgetMenuRequested += OnWidgetMenu;
             widget.AppMenuRequested += OnAppMenu;
             widget.HeaderSettingsClicked += wig => OpenWidgetSettingsRequested?.Invoke(w);
@@ -270,6 +273,11 @@ public sealed class CanvasHost : UserControl
     private Windows.Foundation.Point _dragOffset;   // 按下时指针相对组件左上角的偏移
     private bool _haveDragOffset;
 
+    // ---- 跨分组拖动：全局幽灵 + 目标分组高亮（排序指针飞出源分组边界时接手）----
+    private LauncherWidget? _crossSource;   // 当前跨组拖动的源分组（幽灵外观来源）
+    private Grid? _crossGhost;              // 全局幽灵：挂在画布顶层跟随指针
+    private Border? _crossRing;             // 目标分组高亮圈（满员变红）
+
     /// <summary>拖动中：自由跟随指针（组件左上角 = 指针位置 − 按下时偏移），不做网格吸附。
     /// 用「上帧逻辑坐标 + 本帧偏移变化量」的纯增量更新：
     /// 不调 TransformToVisual（它会强制同步布局，指针事件被布局 pass 排队拖住 → 组件跟手慢）。</summary>
@@ -321,6 +329,118 @@ public sealed class CanvasHost : UserControl
     {
         _persist?.Invoke();
         if (_editMode) Edited?.Invoke();
+    }
+
+    // ==================== overlay 内跨分组拖动 ====================
+
+    /// <summary>源分组排序指针飞出边界时，宿主在画布顶层接管跟随指针的全局幽灵 + 目标分组高亮。</summary>
+    private void OnCrossDragMoved(LauncherWidget wig, AppEntry app, Point local)
+    {
+        if (!_byUi.ContainsKey(wig)) return;
+
+        // 新一轮拖动（源分组变化）：清掉旧视觉，以当前分组为源重建
+        if (!ReferenceEquals(_crossSource, wig))
+        {
+            ClearCrossDragVisuals();
+            _crossSource = wig;
+        }
+
+        // 全局幽灵：与组内幽灵同款构图，挂在画布顶层（透明不拦命中）
+        if (_crossGhost == null)
+        {
+            _crossGhost = wig.CreateDragGhostVisual();
+            if (_crossGhost != null)
+            {
+                _crossGhost.IsHitTestVisible = false;
+                _stage.Children.Add(_crossGhost);
+            }
+        }
+        if (_crossRing == null)
+        {
+            _crossRing = new Border
+            {
+                IsHitTestVisible = false,
+                CornerRadius = new CornerRadius(Math.Max(0, _style.Frame.CornerRadius) + 2),
+                BorderThickness = new Thickness(2),
+                Background = UiColor.Brush("#3B82F6", 0.10),
+            };
+            _stage.Children.Add(_crossRing);
+        }
+
+        // 指针相对源分组的坐标 → 画布坐标（源分组是 _stage 的直接子元素）
+        var stageP = new Point(Canvas.GetLeft(wig) + local.X, Canvas.GetTop(wig) + local.Y);
+        if (_crossGhost != null)
+        {
+            Canvas.SetLeft(_crossGhost, stageP.X - _crossGhost.Width / 2);
+            Canvas.SetTop(_crossGhost, stageP.Y - _crossGhost.Height / 2);
+        }
+
+        var target = HitWidgetFast(stageP);
+        if (target == null || ReferenceEquals(target, wig))
+        {
+            // 指针不在其它分组上：只拖幽灵，不高亮
+            _crossRing.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (!_byUi.TryGetValue(target, out var w)) return;
+        var full = w.Apps.Count >= LayoutValidator.Capacity(w, _style);
+        _crossRing.Visibility = Visibility.Visible;
+        _crossRing.BorderBrush = UiColor.Brush(full ? "#DC3545" : "#3B82F6", 0.95);   // 满员红、可放蓝
+        var tx = Canvas.GetLeft(target);
+        var ty = Canvas.GetTop(target);
+        Canvas.SetLeft(_crossRing, tx - 2);
+        Canvas.SetTop(_crossRing, ty - 2);
+        _crossRing.Width = Math.Max(0, target.ActualWidth + 4);
+        _crossRing.Height = Math.Max(0, target.ActualHeight + 4);
+    }
+
+    /// <summary>跨组拖动松手：把应用从源分组移入指针下的目标分组（按落点格插入）并落盘重绘。</summary>
+    private void OnCrossDragEnded(LauncherWidget wig, AppEntry app, Point local)
+    {
+        ClearCrossDragVisuals();
+        if (_metrics == null || !_byUi.TryGetValue(wig, out var srcW)) return;
+
+        var stageP = new Point(Canvas.GetLeft(wig) + local.X, Canvas.GetTop(wig) + local.Y);
+        var target = HitWidgetFast(stageP);
+        if (target == null || ReferenceEquals(target, wig)
+            || !_byUi.TryGetValue(target, out var dstW)) return;
+
+        var capacity = LayoutValidator.Capacity(dstW, _style);
+        if (dstW.Apps.Count >= capacity)
+        {
+            StatusNotified?.Invoke($"分组已放满 {capacity} 个应用，放不进去了");
+            return;
+        }
+
+        if (!srcW.Apps.Remove(app.Id)) return;   // 应用不在源分组：防御
+
+        // 落点格换算成目标分组局部坐标 → 插入索引（限幅到现有应用数内）
+        var tLocal = new Point(stageP.X - Canvas.GetLeft(target), stageP.Y - Canvas.GetTop(target));
+        var idx = Math.Clamp(target.HitTileIndex(tLocal), 0, dstW.Apps.Count);
+        dstW.Apps.Insert(idx, app.Id);
+        Log.Info($"[cross-drag] {app.Name}: {srcW.Id} -> {dstW.Id}@{idx}");
+
+        SaveLayout();
+        Render();
+    }
+
+    /// <summary>跨组拖动被取消（指针回源/系统打断）：只清宿主视觉，分组归属不动。</summary>
+    private void OnCrossDragCancelled(LauncherWidget wig) => ClearCrossDragVisuals();
+
+    private void ClearCrossDragVisuals()
+    {
+        _crossSource = null;
+        if (_crossGhost != null)
+        {
+            _stage.Children.Remove(_crossGhost);
+            _crossGhost = null;
+        }
+        if (_crossRing != null)
+        {
+            _stage.Children.Remove(_crossRing);
+            _crossRing = null;
+        }
     }
 
     // ==================== overlay 内右键菜单 ====================
@@ -742,5 +862,22 @@ public sealed class CanvasHost : UserControl
                 return wig;
         }
         return null;
+    }
+
+    /// <summary>算术命中最上层分组：直接用 Canvas 坐标 + ActualSize 判断。
+    /// 跨组拖动在每帧移动里高频调用，不能用 TransformToVisual（强制布局 → 跟手变卡）。
+    /// 分组都是 _stage 的直接子元素、且只经 Canvas.SetLeft/Top 定位，算术结果等价。</summary>
+    private LauncherWidget? HitWidgetFast(Windows.Foundation.Point p)
+    {
+        LauncherWidget? hit = null;
+        foreach (var wig in _stage.Children.OfType<LauncherWidget>())
+        {
+            var x = Canvas.GetLeft(wig);
+            var y = Canvas.GetTop(wig);
+            if (p.X >= x && p.X <= x + wig.ActualWidth
+                && p.Y >= y && p.Y <= y + wig.ActualHeight)
+                hit = wig;   // 后添加的在顶层：持续覆盖，取最后命中的
+        }
+        return hit;
     }
 }
