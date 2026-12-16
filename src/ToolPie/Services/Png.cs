@@ -11,14 +11,31 @@ public static class Png
 {
     private static readonly byte[] Signature = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
 
-    /// <summary>把 top-down 的 32bpp BGRA（每行 width×4 字节）编码写为 PNG 文件。</summary>
+    /// <summary>把 top-down 的 32bpp BGRA（每行 width×4 字节）编码写为 PNG 文件。
+    /// 原子落盘：先写唯一临时文件再改名覆盖——读方永远看不到半截文件；
+    /// 临时名带进程号+随机串，双进程/并发提取时各写各的、最后改名原子覆盖（last-wins）。</summary>
     public static void Save(string path, int width, int height, ReadOnlySpan<byte> bgra)
     {
-        using var fs = new FileStream(path, FileMode.Create, FileAccess.Write);
-        fs.Write(Signature);
-        WriteChunk(fs, "IHDR", Ihdr(width, height));
-        WriteChunk(fs, "IDAT", Deflate(width, height, bgra));
-        WriteChunk(fs, "IEND", ReadOnlySpan<byte>.Empty);
+        var tmp = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write))
+            {
+                fs.Write(Signature);
+                WriteChunk(fs, "IHDR", Ihdr(width, height));
+                WriteChunk(fs, "IDAT", Deflate(width, height, bgra));
+                WriteChunk(fs, "IEND", ReadOnlySpan<byte>.Empty);
+                fs.Flush(flushToDisk: true);   // 改名覆盖前数据先落盘
+            }
+            File.Move(tmp, path, overwrite: true);
+        }
+        catch (Exception ex)
+        {
+            // 删除失败留给下次清理；旧文件若存在仍是完整的（原子性保证）
+            try { File.Delete(tmp); } catch { /* 忽略 */ }
+            Log.Error("png write failed: " + ex.Message);
+            throw;
+        }
     }
 
     private static byte[] Ihdr(int w, int h)

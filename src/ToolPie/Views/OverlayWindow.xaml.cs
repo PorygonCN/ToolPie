@@ -434,6 +434,16 @@ public sealed partial class OverlayWindow : Window
         var files = await picker.PickMultipleFilesAsync();
         if (files == null || files.Count == 0) return;
 
+        // 实测 FileOpenPicker 的完成回调不保证回到 UI 线程（会落到线程池线程）。
+        // 若在回调线程直接续接（改库→写盘→Reload 碰 XAML），会抛
+        // RPC_E_WRONG_THREAD(0x8001010E) 未处理异常 → 整个进程闪退，但列表/写盘已先完成，
+        // 于是「重启后发现已添加成功」。必须把收尾整体封回窗口 Dispatcher 线程执行。
+        DispatcherQueue.TryEnqueue(() => ApplyAddedFiles(files, widget));
+    }
+
+    /// <summary>把选中的文件加入应用库并挂到目标分组（必须在 UI 线程执行）。</summary>
+    private void ApplyAddedFiles(System.Collections.Generic.IReadOnlyList<Windows.Storage.StorageFile> files, WidgetInstance widget)
+    {
         foreach (var file in files)
         {
             var id = "app_" + Guid.NewGuid().ToString("N")[..6];
