@@ -10,7 +10,7 @@
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
     <AssemblyName>ToolPie</AssemblyName>
-    <Version>0.9.19</Version>
+    <Version>0.9.20</Version>
     <ApplicationIcon>..\ToolPie\icons\app.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

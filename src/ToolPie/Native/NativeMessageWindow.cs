@@ -16,6 +16,8 @@ public sealed class NativeMessageWindow : IDisposable
 
     private readonly IntPtr _hwnd;
     private int _threadId;
+    private string _pendingPrimary = "";
+    private string _pendingBackup = "";
 
     public IntPtr Handle => _hwnd;
 
@@ -25,14 +27,21 @@ public sealed class NativeMessageWindow : IDisposable
     public event Action<uint>? TrayMouseEvent;
     public event Action<int>? MenuItemClicked;
 
-    /// <summary>收到「请在消息线程内重注册热键」的内部消息。</summary>
-    public event Action? HotkeyReloadRequested;
+    /// <summary>收到「请在消息线程内重注册热键」的内部消息，携带新的主/备热键字符串。
+    /// 新值随消息带过去而不是读共享配置：读写分别在 UI 线程与消息线程，避免竞态读到旧值。</summary>
+    public event Action<string?, string?>? HotkeyReloadRequested;
 
     /// <summary>第二实例启动时的「唤出面板」请求（消息线程触发，订阅方需切回 UI 线程）。</summary>
     public event Action? ShowRequested;
 
-    /// <summary>请求在消息线程内重注册热键。</summary>
-    public void RequestHotkeyReload() => PostMessage(_hwnd, WM_RELOAD_HOTKEY, IntPtr.Zero, IntPtr.Zero);
+    /// <summary>请求在消息线程内重注册热键。新值先暂存到实例字段再接 PostMessage：
+    /// 消息队列的入队/出队自带内存屏障，消息线程读取到的必是本次最新值。</summary>
+    public void RequestHotkeyReload(string? primary, string? backup)
+    {
+        _pendingPrimary = primary ?? "";
+        _pendingBackup = backup ?? "";
+        PostMessage(_hwnd, WM_RELOAD_HOTKEY, IntPtr.Zero, IntPtr.Zero);
+    }
 
     /// <summary>
     /// 单例唤醒：若已有实例正在运行，找到它的消息窗口并投递「唤出面板」消息。
@@ -142,7 +151,7 @@ public sealed class NativeMessageWindow : IDisposable
                 self.MenuItemClicked?.Invoke(wParam.ToInt32() & 0xFFFF);
                 return IntPtr.Zero;
             case WM_RELOAD_HOTKEY:
-                self.HotkeyReloadRequested?.Invoke();
+                self.HotkeyReloadRequested?.Invoke(self._pendingPrimary, self._pendingBackup);
                 return IntPtr.Zero;
             case WM_ACTIVATE_APP:
                 self.ShowRequested?.Invoke();

@@ -15,6 +15,11 @@ public sealed class HotkeyService
 
     public string? LastError { get; private set; }
 
+    /// <summary>本轮实际（尝试）注册的主/备热键。配置热加载以此为准与盘上比较，
+    /// 而不是和内存配置比——设置窗口改热键时内存早已更新，对比内存必然相等、永不重载。</summary>
+    public string? RegisteredPrimary { get; private set; }
+    public string? RegisteredBackup { get; private set; }
+
     public bool Register(string? primary, string? backup)
     {
         UnregisterHotKey(_hwnd, IdPrimary);
@@ -38,6 +43,8 @@ public sealed class HotkeyService
                 LastError += $"; backup {backup} register failed";
         }
 
+        RegisteredPrimary = primary;
+        RegisteredBackup = backup;
         return ok;
     }
 }

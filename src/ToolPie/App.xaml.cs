@@ -15,7 +15,6 @@ public partial class App : Application
     private ConfigService? _config;
     private NativeMessageWindow? _msgWindow;
     private HotkeyService? _hotkeys;
-    private string _hotkeyPrimary = "";
     private SettingsWindow? _settings;
     private ConfigWatcher? _watcher;
     private TrayIcon? _tray;
@@ -48,7 +47,6 @@ public partial class App : Application
         _config = ConfigService.Load();
 
         var cfg = _config.Window;
-        _hotkeyPrimary = cfg.Hotkey.Primary;
         _msgWindow = NativeMessageWindow.Start(w =>
         {
             var hk = new HotkeyService(w.Handle);
@@ -76,11 +74,11 @@ public partial class App : Application
             Log.Info("activate requested from second instance");
             _overlay?.Show();
         });
-        _msgWindow.HotkeyReloadRequested += () =>
+        _msgWindow.HotkeyReloadRequested += (primary, backup) =>
         {
-            // 必须在消息线程内调用 RegisterHotKey
-            var ok = _hotkeys?.Register(_config!.Window.Hotkey.Primary, _config!.Window.Hotkey.Backup) ?? false;
-            Log.Info($"hotkey re-registered on message thread to '{_config!.Window.Hotkey.Primary}' ok={ok}");
+            // 必须在消息线程内调用 RegisterHotKey；新值随消息带来，不跨线程读共享配置（无竞态）
+            var ok = _hotkeys?.Register(primary, backup) ?? false;
+            Log.Info($"hotkey re-registered on message thread to '{primary}' ok={ok}");
         };
 
         _overlay = new OverlayWindow(_config.Window, _config.Widget, _config.Apps, _config.Canvas);
@@ -109,10 +107,14 @@ public partial class App : Application
 
         try
         {
-            if (!string.Equals(next.Window.Hotkey.Primary, _config!.Window.Hotkey.Primary, StringComparison.OrdinalIgnoreCase))
+            // 对比「盘上的热键」与「实际已注册的热键」，别和内存 _config 比：
+            // 设置窗口改热键时内存早已被改，对比内存必相等 → 永不重载（旧 bug）。
+            var primary = next.Window.Hotkey.Primary;
+            var backup = next.Window.Hotkey.Backup;
+            if (!string.Equals(primary, _hotkeys?.RegisteredPrimary, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(backup, _hotkeys?.RegisteredBackup, StringComparison.OrdinalIgnoreCase))
             {
-                _hotkeyPrimary = next.Window.Hotkey.Primary;
-                _msgWindow?.RequestHotkeyReload(); // 切到消息线程执行真正的注册
+                _msgWindow?.RequestHotkeyReload(primary, backup); // 切到消息线程执行真正的注册
             }
 
             _config = next;
