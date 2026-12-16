@@ -35,6 +35,10 @@ public sealed class OverlayConfig
     /// <summary>雾面浓度：越低越透（能看见桌面），0.66 兼顾对比度与通透感。</summary>
     public double AcrylicOpacity { get; set; } = 0.66;
 
+    /// <summary>毛玻璃亮度层（磨砂泛白层）浓度：越低看得越清晰越透。仅「启用毛玻璃」时生效；
+    /// 关闭毛玻璃 = 零色调零亮度纯直透（见 TunableAcrylicBackdrop），此为叠加模糊的唯一开关。</summary>
+    public double AcrylicLuminosity { get; set; } = 0.28;
+
     /// <summary>毛玻璃之上的面板底色（十六进制 #RRGGBB）。</summary>
     public string Background { get; set; } = "#0C1320";
 

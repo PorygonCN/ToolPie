@@ -29,7 +29,7 @@ public sealed partial class OverlayWindow : Window
     private IntPtr _prevFocus = IntPtr.Zero;
     private bool _exApplied;
     private int _appliedEx;
-    private bool _backdropApplied;
+    private string? _backdropKey;       // backdrop 参数字符串指纹：没变化就跳过重挂
     private bool _rectApplied;          // 全屏模式：位置已推
     private RECT _lastRect;             // 全屏模式：上次位置
     private bool _floatingRectApplied;  // 浮窗模式：初始居中只做一次
@@ -58,8 +58,8 @@ public sealed partial class OverlayWindow : Window
         ApplyTheme();
         ApplyPresenter();
 
-        // 毛玻璃不在构造期挂：DesktopAcrylicBackdrop 首次生效时 DWM 才建合成资源，
-        // 会把首次唤出拖到秒级。改为窗口先显示、随后再挂（见 EnsureBackdrop）。
+        // 背景不在构造期挂：backdrop 首次生效时 DWM 才建合成资源，会把首次唤出拖到秒级。
+        // 改为窗口先显示、随后再挂（见 EnsureBackdrop）。
 
         BuildCanvas();
     }
@@ -141,19 +141,30 @@ public sealed partial class OverlayWindow : Window
         Log.Info("overlay layout persisted");
     }
 
-    /// <summary>按配置切换窗口背景：开毛玻璃 = DesktopAcrylicBackdrop（实时透出 + 半透明磨砂，
-    /// 底下内容实时更新，XBOX Game Bar 同款效果）；关毛玻璃 = 不透明底色（纯 CanvasHost 绘制）。
-    /// 注意：无模糊的「直透」在本窗口栈不可行——SystemBackdrop 槽位只接受 Windows.UI.Composition 投影，
-    /// WinAppSDK 的 Microsoft 合成画刷连强转都失败，DWM 边距方案实测渲染黑屏；实时看穿唯一可靠路径就是毛玻璃。</summary>
+    /// <summary>按配置维护窗口背景。视觉模型 = 直透 → 毛玻璃 = 直透 + 磨砂：
+    /// 始终挂 TunableAcrylicBackdrop（composition 管道，实测唯一可靠的实时透出路径）。
+    /// 开毛玻璃 = 直透 + 色调/亮度磨砂（AcrylicTint/AcrylicOpacity/AcrylicLuminosity 全部真实生效，
+    /// 取代死写的 DesktopAcrylicBackdrop）；关毛玻璃 = 零色调零亮度纯直透（无磨砂，近乎清晰透出），
+    /// 面板明暗由 CanvasHost 的「面板底色/浓度」控制。
+    /// 注意：SystemBackdrop=null 时 WinUI3 窗口底是纯黑，所以「关毛玻璃」也必须挂透明 backdrop。
+    /// 用参数字符串指纹跳过无变化的重挂，避免每次唤出重建合成资源。</summary>
     private void EnsureBackdrop()
     {
-        var want = _config.Overlay.Acrylic;
-        if (want != _backdropApplied)
-        {
-            SystemBackdrop = want ? new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop() : null;
-            _backdropApplied = want;
-            Log.Info($"backdrop applied={want}");
-        }
+        var o = _config.Overlay;
+        var key = $"{o.Acrylic}|{o.AcrylicTint}|{o.AcrylicOpacity:0.###}|{o.AcrylicLuminosity:0.###}|{_config.Theme}";
+        if (key == _backdropKey) return;
+
+        var tint = UiColor.Parse(o.AcrylicTint, 1);
+        var fallback = UiColor.Parse(o.Background, 1);
+        var acrylic = o.Acrylic;
+        var tintOpacity = (float)(acrylic ? Math.Clamp(o.AcrylicOpacity, 0, 1) : 0);
+        var luminosity = (float)(acrylic ? Math.Clamp(o.AcrylicLuminosity, 0, 1) : 0);
+
+        // 先断开旧的再挂新的：Window.SystemBackdrop 同一时刻只持有一个实例
+        SystemBackdrop = null;
+        SystemBackdrop = new TunableAcrylicBackdrop(acrylic, tint, tintOpacity, luminosity, fallback, _config.Theme);
+        _backdropKey = key;
+        Log.Info($"backdrop applied: acrylic={acrylic} tint={tintOpacity:N2} lum={luminosity:N2}");
     }
 
     public void Show()

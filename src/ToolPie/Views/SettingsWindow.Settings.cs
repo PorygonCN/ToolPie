@@ -68,11 +68,15 @@ public sealed partial class SettingsWindow
                 i => { _cfg.Window.Theme = i switch { 1 => "light", 2 => "system", _ => "dark" }; SetStatus("主题已改（设置窗口固定深色，overlay 本体保存后生效）"); }));
 
             stack.Children.Add(Section("外观：面板"));
-            stack.Children.Add(Check("启用毛玻璃（Acrylic）", o.Acrylic, v => o.Acrylic = v));
-            stack.Children.Add(ColorRow("面板底色 / 浓度", () => o.Background, v => o.Background = v,
+            // 视觉模型：直透 → 毛玻璃 = 直透 + 磨砂（见 TunableAcrylicBackdrop）——
+            // 关掉毛玻璃窗口仍旧实时透出（零色调零亮度直透），开关只决定要不要额外叠一层模糊磨砂。
+            stack.Children.Add(Check("启用毛玻璃（磨砂）", o.Acrylic, v => o.Acrylic = v));
+            stack.Children.Add(Hint("关闭 = 半透明直透（无磨砂，画面清晰透出）；开启 = 再叠一层模糊磨砂。\n透出度统一由「面板底色 / 透明度」控制：越低越透。"));
+            stack.Children.Add(ColorRow("面板底色 / 透明度", () => o.Background, v => o.Background = v,
                 () => o.BackgroundOpacity, v => o.BackgroundOpacity = v));
             stack.Children.Add(ColorRow("毛玻璃色调 / 浓度", () => o.AcrylicTint, v => o.AcrylicTint = v,
                 () => o.AcrylicOpacity, v => o.AcrylicOpacity = v));
+            stack.Children.Add(SliderRow("毛玻璃亮度层浓度（越低越透）", o.AcrylicLuminosity, 1.0, v => o.AcrylicLuminosity = v));
             stack.Children.Add(ColorRow("网格线颜色 / 浓度", () => o.GridLineColor, v => o.GridLineColor = v,
                 () => o.GridLineOpacity, v => o.GridLineOpacity = v));
             stack.Children.Add(Check("显示网格线", o.ShowGridLines, v => o.ShowGridLines = v));
@@ -202,6 +206,10 @@ public sealed partial class SettingsWindow
 
     private static TextBlock Section(string text)
         => new() { Text = text, Margin = new Thickness(0, 12, 0, 0), Opacity = 0.9 };
+
+    /// <summary>浅色小字说明（设置项下的提示文本）。</summary>
+    private static TextBlock Hint(string text)
+        => new() { Text = text, FontSize = 12, Opacity = 0.55, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
 
     private static UIElement Row(string label, FrameworkElement input)
     {
