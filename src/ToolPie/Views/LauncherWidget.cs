@@ -521,6 +521,29 @@ public sealed class LauncherWidget : UserControl
 
     // ==================== 内部按钮拖动排序 ====================
 
+    /// <summary>图标尚未缓存时（冷启动首帧）：先显字母占位符，提取放到后台线程，
+    /// 完成后经本控件 DispatcherQueue 回 UI 线程解码换图，不在 UI 线程同步做 Shell 提取。</summary>
+    private async void LoadIconLate(Grid iconBox, string path)
+    {
+        var dq = DispatcherQueue;
+        try
+        {
+            var file = await Task.Run(() => IconService.GetCachedIconPath(path));
+            if (file == null) return;
+            dq?.TryEnqueue(() =>
+            {
+                if (iconBox == null) return;
+                var bmp = new BitmapImage(new Uri(file));
+                iconBox.Children.Clear();
+                iconBox.Children.Add(new Image { Stretch = Stretch.Uniform, Source = bmp });
+            });
+        }
+        catch
+        {
+            // 提取失败已由 IconService 内部记录；保持字母占位符
+        }
+    }
+
     private FrameworkElement CreateCell(AppEntry app, double cellSize, BehaviorConfig behavior, Action closeOverlay, Action? onCellClick)
     {
         var showLabel = _s.Cell.ShowLabel;
@@ -531,7 +554,7 @@ public sealed class LauncherWidget : UserControl
         var approxH = cellSize * _spanY;
         var labelHeight = showLabel ? approxH * ratio : 0;
 
-        var source = IconService.GetBitmap(app.Path);
+        var source = IconService.GetCachedBitmap(app.Path);   // 仅盘上已缓存时同步解码；缺失走占位+后台补齐
         var initialSide = Math.Max(8, approxH - labelHeight);
         var iconBox = new Grid
         {
@@ -568,6 +591,7 @@ public sealed class LauncherWidget : UserControl
                 Fill = UiColor.Brush(lightTheme ? "#2E3A48" : "#8FA3C4", 0.95),
             });
             iconBox.Children.Add(letterText);
+            LoadIconLate(iconBox, app.Path);   // 缓存未命中：先占位，后台提取完成后换图
         }
 
         var content = new Grid();

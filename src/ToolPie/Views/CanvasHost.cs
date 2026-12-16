@@ -88,6 +88,10 @@ public sealed class CanvasHost : UserControl
         _widgetClicked = widgetClicked;
         _bgFloor = backgroundFloor ?? 0;
 
+        // 冷启动预热：后台把本次会话涉及的应用图标先提取/写盘（幂等），
+        // 首次唤出面板时 CreateCell 走盘上快速路径，不在 UI 线程同步提取
+        IconService.Prewarm(_apps.Apps.Select(a => a.Path));
+
         Content = _stage;
         // 空白处右键菜单：PointPress（右键按下即弹）而非 RightTapped 组合手势。
         // 命中分组内部时由分组自己处理（内部置 Handled），这里只在空白处触发。

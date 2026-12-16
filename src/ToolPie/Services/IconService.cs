@@ -21,23 +21,27 @@ public static class IconService
     public static string CacheDir { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ToolPie", "icons");
 
-    /// <summary>path → 已解析的图标缓存文件（含失败缓存为 null，避免重复提取）。</summary>
-    private static readonly ConcurrentDictionary<string, string?> PathCache = new();
+    /// <summary>path → 惰性解析的图标缓存文件（含失败缓存为 null，避免重复提取）。
+    /// 用 Lazy(ExecutionAndPublication) 保证同一路径同时只有一次提取/写盘：预热与延迟加载
+    /// 可能并发命中同一路径，裸 GetOrAdd 的工厂可并发执行 → 两个线程写同一 PNG 冲突。</summary>
+    private static readonly ConcurrentDictionary<string, Lazy<string?>> CachePlans = new();
 
     /// <summary>缓存文件 → 已解码位图：cell 反复重建时避免每次重新解码磁盘 PNG。</summary>
     private static readonly ConcurrentDictionary<string, BitmapImage> ImageCache = new();
 
     public static string? GetCachedIconPath(string path)
-        => PathCache.GetOrAdd(path, p => ExtractAndCache(p));
+        => CachePlans.GetOrAdd(path,
+                p => new Lazy<string?>(() => ExtractAndCache(p), LazyThreadSafetyMode.ExecutionAndPublication))
+            .Value;
 
     private static string? ExtractAndCache(string path)
     {
         try
         {
             Directory.CreateDirectory(CacheDir);
-            // 缓存文件名带 "j" 前缀标识 256px 版，避开旧 32px 缓存
+            if (CachedFile(path) != null) return CachedFile(path);
+            // 缓存未命中：这次真正去提取，缓存文件名与 CachedFile 同一规则
             var file = Path.Combine(CacheDir, "j" + Sha1(path)[..16] + ".png");
-            if (File.Exists(file)) return file;
 
             var full = Path.GetFullPath(path.Replace('/', '\\'));
 
@@ -279,10 +283,36 @@ public static class IconService
         }
     }
 
-    public static BitmapImage? GetBitmap(string path)
+    /// <summary>仅当图标 PNG 已缓存在盘上时返回解码位图——绝不触发现场提取（UI 线程快路径）。
+    /// 缓存缺失返回 null，由面板先显示字母占位符、再走后台补齐（Prewarm/延迟加载）。</summary>
+    public static BitmapImage? GetCachedBitmap(string path)
     {
-        var file = GetCachedIconPath(path);
-        if (file == null) return null;
+        var file = CachedFile(path);
+        return file == null ? null : DecodeBitmap(file);
+    }
+
+    /// <summary>后台线程预热一组路径的图标提取/写盘，不阻塞 UI。
+    /// 幂等 + 并发安全（PathCache 防重复提取）；单条失败不影响其余。</summary>
+    public static void Prewarm(IEnumerable<string> paths)
+    {
+        _ = Task.Run(() =>
+        {
+            foreach (var p in paths)
+            {
+                try { GetCachedIconPath(p); }
+                catch { /* 单条失败已内部记录，继续其余 */ }
+            }
+        });
+    }
+
+    private static string? CachedFile(string path)
+    {
+        var file = Path.Combine(CacheDir, "j" + Sha1(path)[..16] + ".png");
+        return File.Exists(file) ? file : null;
+    }
+
+    private static BitmapImage? DecodeBitmap(string file)
+    {
         if (ImageCache.TryGetValue(file, out var cached)) return cached;
         try
         {
