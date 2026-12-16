@@ -6,6 +6,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using ToolPie.Config;
+using ToolPie.Core.Apps;
 using ToolPie.Core.Layout;
 using ToolPie.Services;
 using Windows.Storage.Pickers;
@@ -29,6 +30,8 @@ public sealed class WidgetSettingsDialog : ContentDialog
     private readonly ComboBox _iconSize = new();
     private readonly ComboBox _libraryBox = new();
     private readonly TextBlock _status = new();
+    /// <summary>后台扫描到的本机已安装程序（尚未入库），供下拉快捷添加。</summary>
+    private List<LibraryOption> _installed = new();
 
     /// <summary>图标尺寸预设：显示文本 → IconSpan 值（0=跟随全局）。</summary>
     private static readonly (string Label, int Span)[] IconSizes =
@@ -113,7 +116,7 @@ public sealed class WidgetSettingsDialog : ContentDialog
             actions.Children.Add(pickBtn);
         }
 
-        // 从库添加
+        // 从库添加（库 = 配置里的应用 + 后台扫描到的本机已安装程序）
         _libraryBox.PlaceholderText = "从应用库选择…";
         _libraryBox.Width = 220;
         _libraryBox.DisplayMemberPath = "Name";
@@ -121,13 +124,25 @@ public sealed class WidgetSettingsDialog : ContentDialog
         var libAddBtn = new Button { Content = "加入" };
         libAddBtn.Click += (_, _) =>
         {
-            if (_libraryBox.SelectedItem is not AppEntry app) return;
-            if (!_widget.Apps.Contains(app.Id))
+            if (_libraryBox.SelectedItem is not LibraryOption opt) return;
+            if (opt.Entry != null)
             {
-                _widget.Apps.Add(app.Id);
+                if (_widget.Apps.Contains(opt.Entry.Id)) return;
+                _widget.Apps.Add(opt.Entry.Id);
                 RefreshList();
-                ApplyCapacityHint($"已加入：{app.Name}");
+                ApplyCapacityHint($"已加入：{opt.Name}");
+                return;
             }
+
+            var app = AddFromPath(opt.Path ?? "");
+            if (app == null) return;
+            // 刚入库的条目改用快捷方式的显示名（AddFromPath 默认取 exe 文件名）
+            var exeName = Path.GetFileNameWithoutExtension(app.Path);
+            if (string.IsNullOrWhiteSpace(app.Name)
+                || string.Equals(app.Name, exeName, StringComparison.OrdinalIgnoreCase))
+                app.Name = opt.Name;
+            RefreshList();
+            ApplyCapacityHint($"已加入：{opt.Name}");
         };
         var libRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         libRow.Children.Add(_libraryBox);
@@ -161,6 +176,9 @@ public sealed class WidgetSettingsDialog : ContentDialog
             _widget.IconSpan = (_iconSize.SelectedItem as ComboBoxItem)?.Tag is int span ? span : 0;
             Saved?.Invoke();
         };
+
+        // 后台扫描本机已安装程序（开始菜单），完成后汇入「从应用库选择」下拉
+        _ = LoadInstalledAsync();
     }
 
     private async System.Threading.Tasks.Task PickAsync(FileOpenPicker picker)
@@ -176,7 +194,7 @@ public sealed class WidgetSettingsDialog : ContentDialog
                 var dups = 0;
                 foreach (var path in paths)
                 {
-                    if (AddFromPath(path)) ok++;
+                    if (AddFromPath(path) != null) ok++;
                     else dups++;
                 }
                 RefreshList();
@@ -193,29 +211,29 @@ public sealed class WidgetSettingsDialog : ContentDialog
         }
     }
 
-    /// <summary>加入应用库（若已存在则复用）+ 挂钩到本分组。返回是否新增。</summary>
-    private bool AddFromPath(string path)
+    /// <summary>加入应用库（若已存在则复用）+ 挂钩到本分组。返回应用条目；未加入（类型不支持/已挂本分组）返回 null。</summary>
+    private AppEntry? AddFromPath(string path)
     {
         var ext = Path.GetExtension(path);
         if (!string.Equals(ext, ".exe", StringComparison.OrdinalIgnoreCase)
             && !string.Equals(ext, ".lnk", StringComparison.OrdinalIgnoreCase))
-            return false;
+            return null;
 
         var full = Path.GetFullPath(path);
         var existing = _apps.Apps.FirstOrDefault(a => string.Equals(a.Path, full, StringComparison.OrdinalIgnoreCase));
         if (existing != null)
         {
-            if (_widget.Apps.Contains(existing.Id)) return false;
+            if (_widget.Apps.Contains(existing.Id)) return null;
             _widget.Apps.Add(existing.Id);
             RefreshList();
-            return true;
+            return existing;
         }
 
         var app = new AppEntry { Id = Guid.NewGuid().ToString("N")[..8], Name = Path.GetFileNameWithoutExtension(full), Path = full };
         _apps.Apps.Add(app);
         _widget.Apps.Add(app.Id);
         RefreshList();
-        return true;
+        return app;
     }
 
     private void ApplyCapacityHint(string prefix)
@@ -234,11 +252,41 @@ public sealed class WidgetSettingsDialog : ContentDialog
         RefreshLibrary();
     }
 
+    /// <summary>刷新「从应用库选择」：配置里未挂本分组的应用 + 后台扫描到的本机已安装程序（去重）。</summary>
     private void RefreshLibrary()
     {
-        var free = _apps.Apps.Where(a => !_widget.Apps.Contains(a.Id)).ToList();
-        _libraryBox.ItemsSource = free;
-        _libraryBox.SelectedIndex = free.Count > 0 ? 0 : -1;
+        var inWidget = new HashSet<string>(_widget.Apps);
+        var occupied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var a in _apps.Apps)
+            if (!string.IsNullOrWhiteSpace(a.Path)) occupied.Add(a.Path);
+
+        var options = new List<LibraryOption>();
+        foreach (var app in _apps.Apps.Where(a => !inWidget.Contains(a.Id)))
+            options.Add(new LibraryOption { Name = app.Name, Entry = app });
+        foreach (var inst in _installed)
+        {
+            if (inst.Path is not string path) continue;
+            if (occupied.Contains(path)) continue;
+            options.Add(new LibraryOption { Name = inst.Name, Path = path });
+        }
+
+        _libraryBox.ItemsSource = options;
+        _libraryBox.SelectedIndex = options.Count > 0 ? 0 : -1;
+    }
+
+    /// <summary>后台扫描开始菜单已安装程序（当前用户 + 所有用户），完成后并进下拉。</summary>
+    private async System.Threading.Tasks.Task LoadInstalledAsync()
+    {
+        var items = await System.Threading.Tasks.Task.Run(() => InstalledAppsScanner.Scan(lnk => IconService.ResolveLnkTarget(lnk)));
+        UiSafe(() =>
+        {
+            _installed = items
+                .Select(i => new LibraryOption { Name = i.Name, Path = i.Path })
+                .ToList();
+            RefreshLibrary();
+            if (string.IsNullOrEmpty(_status.Text))
+                _status.Text = $"已扫描到 {items.Count} 个已安装程序，可下拉选择添加";
+        });
     }
 
     private void UiSafe(Action action)
@@ -251,5 +299,13 @@ public sealed class WidgetSettingsDialog : ContentDialog
     {
         public string Id { get; init; } = "";
         public string Name { get; init; } = "";
+    }
+
+    /// <summary>「从应用库选择」下拉条目：Entry 来自配置库；Path 是扫描到的已安装程序（入库前暂存）。</summary>
+    private sealed class LibraryOption
+    {
+        public string Name { get; init; } = "";
+        public AppEntry? Entry { get; init; }
+        public string? Path { get; init; }
     }
 }

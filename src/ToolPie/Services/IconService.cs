@@ -335,8 +335,9 @@ public static class IconService
         Log.Info($"icon cropped to {w}x{h}");
     }
 
-    /// <summary>解析 .lnk 的目标程序路径（最多递归 3 层，防快捷方式套快捷方式）。</summary>
-    private static string? ResolveLnkTarget(string lnkPath, int depth = 0)
+    /// <summary>解析 .lnk 的目标程序路径（最多递归 3 层，防快捷方式套快捷方式）。
+    /// 供图标提取与「本机已安装程序」枚举共用。</summary>
+    internal static string? ResolveLnkTarget(string lnkPath, int depth = 0)
     {
         if (depth > 3) return null;
         try
