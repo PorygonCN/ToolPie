@@ -7,7 +7,7 @@ WinUI 3 桌面快捷启动器（托盘 + 全局热键唤出透明 Launcher 面�
 主线目标：**以最精简代码实现全部功能，样式/功能不缩水，产物体积尽量最小，性能尽力提升**。
 已开源：GitHub `PorygonCN/ToolPie`（MIT，见 README/README.zh-CN）。
 
-## 当前形态（v0.11.7）
+## 当前形态（v0.12.0）
 ```
 publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
   Launcher（~0.3MB，单文件）内嵌 payload.zip
@@ -42,6 +42,7 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 | 0.11.5 | 修复 0.11.4 导航列宽未生效：构造期元素未入树、模板/字体未就绪，测量得 0 被下限夹回 190；改为窗口 `Loaded`（已入树）后再实测并触发重排 | `f0372bc` |
 | 0.11.6 | 设置面板导航重构：程序设置拆掉「热键与画布」整节——热键并入「交互行为」、画布并入「面板外观」，「关于」垫底；组件设置下每个组件恰好两个大设置——「组件设置」（分组样式融合页：分组与布局 + 程序与悬停合并为一页）与「具体设置」（实例入口），「分组设置 / 待办设置」大项标题不再计数 | `a64a6bf` |
 | 0.11.7 | 组件装饰改为 hover 才显示：分组 header 的设置齿轮按钮与右下角拖拽手柄（分组/待办通用）默认透明且不响应命中，鼠标悬停到组件上才浮现、真正移出才隐藏（Exit 用坐标判界，避开 WinUI 父子元素移动的反复 Enter/Exit 闪烁） | `6561bbc` |
+| 0.12.0 | 新功能：分组设置「从应用库选择」不再只有默认的记事本/计算器——后台扫开始菜单快捷方式（当前用户+所有用户，`ToolPie.Core/Apps/InstalledAppsScanner`，按解析目标去重、滤噪音、用户级优先、名称排序），选中已装程序即自动入库并挂钩分组（显示名用快捷方式名）；扫描器放 Core 纯逻辑可注入 lnk 解析器，新增 16 项单测 | `f18c335` |
 
 ## 关键文件
 | 文件 | 职责 |
@@ -52,6 +53,7 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 | `src/ToolPie/App.xaml.cs` | OnLaunched：热键注册、ConfigWatcher、热键重载调度 |
 | `src/ToolPie/Services/HotkeyService.cs` | `Register()` + `RegisteredPrimary/Backup`（重载对比基准） |
 | `src/ToolPie/Services/IconService.cs` | 图标提取缓存；`GetCachedBitmap` 快路径 / `Prewarm` / Lazy 串行 / PNG 骨架校验 + `InvalidateCache` 自愈 |
+| `src/ToolPie.Core/Apps/InstalledAppsScanner.cs` | 枚举本机已安装程序（开始菜单快捷方式，核心在 Core 可单测）：注入 lnk 解析器、按目标去重、用户级优先、滤噪音；`IconService.ResolveLnkTarget` 供其复用 |
 | `src/ToolPie/Native/NativeMessageWindow.cs` | 消息线程；`WM_RELOAD_HOTKEY` 携带 `_pendingPrimary/Backup` 按值传递 |
 | `src/ToolPie/Views/CanvasHost.cs` | 脏标记；构造时 `IconService.Prewarm` 全部 app 路径；按 `WidgetInstance.Type` 分发到 `LauncherWidget`/`TodoWidget` |
 | `src/ToolPie/Views/LauncherWidget.cs` | 格子绘制；未缓存先字母占位 + `LoadIconLate` 后台换图，ImageFailed 兜底重试 |
@@ -63,7 +65,7 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 
 ## 质量关卡（每次改动必跑）
 1. `dotnet build src\ToolPie -c Release` → 0 警告 0 错误（Launcher 也 build）
-2. `dotnet test tests\ToolPie.Tests -c Release` → 36/36
+2. `dotnet test tests\ToolPie.Tests -c Release` → 52/52
 3. `scripts\restart.ps1` 全链路；确认 `publish/ToolPie.exe` 可运行
 4. 版本号同步：ToolPie.csproj 与 Launcher.csproj 同版本（代码改动才 bump）
 5. 提交（长中文 `-m` 可能被命令扫描器拒 → 用简短 ASCII 信息）
