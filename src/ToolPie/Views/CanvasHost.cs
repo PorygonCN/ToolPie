@@ -159,6 +159,15 @@ public sealed class CanvasHost : UserControl
         // 面板底色随主题/配置实时刷新（构造只设过一次，主题切换后必须重绘）
         Background = BuildBackground();
 
+        // 渲染诊断：记录实际画到底层的画刷，排查「黑色面板」类问题用
+        var painted = Background switch
+        {
+            SolidColorBrush s => s.Color.ToString(),
+            RadialGradientBrush r when r.GradientStops.Count > 0 => r.GradientStops[0].Color.ToString(),
+            _ => "unknown",
+        };
+        Log.Info($"canvas bg painted: theme={_cfg.Theme} acrylic={_cfg.Overlay.Acrylic} color={_cfg.Overlay.Background} opacity={_cfg.Overlay.BackgroundOpacity} brush={painted}");
+
         var m = GridMetrics.Compute(
             ActualWidth, ActualHeight,
             _cfg.Canvas.Columns, _cfg.Canvas.CellMinSize, _cfg.Canvas.PaddingMode,
@@ -704,16 +713,14 @@ public sealed class CanvasHost : UserControl
             .ToList();
 
     /// <summary>底色画刷：开晕影时用径向渐变（中心透、四周渐深），否则平色。
-    /// 浅色主题用浅色预设底（深色配置色在浅色下无意义），并抬高不透明度保证可辨。
-    /// 底色透明度始终按配置生效（毛玻璃关时也如此——不再强制盖成实心板）。</summary>
+    /// 背景色与不透明度始终取配置值（浅色主题也如此——不再把用户选的颜色换成浅色预设）。
+    /// 透明度语义（已与用户确认）：0 = 完全透明只露出毛玻璃/背景图，1 = 纯色；毛玻璃关闭时窗口背后是黑底，
+    /// 低不透明度就是颜色往黑里铺（WinUI 无 blur 直透），这正是「混黑」语义。</summary>
     private Brush BuildBackground()
     {
         var o = _cfg.Overlay;
-        var light = UiColor.IsLight(_cfg.Theme);
-        var opacity = light
-            ? Math.Max(0.55, Math.Max(o.BackgroundOpacity, _bgFloor))   // 浅色背景也保证可辨
-            : Math.Max(o.BackgroundOpacity, _bgFloor);   // 编辑模式预览强制一个下限
-        var inner = UiColor.Parse(light ? "#F3F4F6" : o.Background, opacity);
+        var opacity = Math.Max(o.BackgroundOpacity, _bgFloor);   // 编辑模式预览保底，真实 overlay 直接用配置值
+        var inner = UiColor.Parse(o.Background, opacity);
 
         if (!o.Vignette || o.VignetteStrength <= 0)
             return new SolidColorBrush(inner);
