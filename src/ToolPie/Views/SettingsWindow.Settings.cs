@@ -54,17 +54,16 @@ public sealed partial class SettingsWindow
             stack.Children.Add(ColorOnlyRow("背景色", () => o.Background, v => o.Background = v));
             stack.Children.Add(SliderRow("背景色不透明度", o.BackgroundOpacity, 1, v => o.BackgroundOpacity = v));
             stack.Children.Add(Hint("0 = 全透明（直接看到窗后桌面/游戏），1 = 纯色不透明；毛玻璃关闭时按此值锐利直透窗外（不模糊），开启时叠加在磨砂材质上。"));
+            // 晕影按「背景色」向边缘加深，属底色一组，紧随其后便于调色
+            stack.Children.Add(Check("边缘晕影（中心通透、四周渐深）", o.Vignette, v => o.Vignette = v));
+            stack.Children.Add(SliderRow("晕影强度（边缘向背景色加深的浓度）", o.VignetteStrength, 1, v => o.VignetteStrength = v));
             stack.Children.Add(ImagePathRow("背景图", o.BackgroundImage, v => o.BackgroundImage = v));
             stack.Children.Add(SliderRow("背景图不透明度", o.BackgroundImageOpacity, 1, v => o.BackgroundImageOpacity = v));
-            stack.Children.Add(Check("边缘晕影（中心通透、四周渐深）", o.Vignette, v => o.Vignette = v));
-            stack.Children.Add(SliderRow("晕影强度（边缘额外加深的浓度）", o.VignetteStrength, 1, v => o.VignetteStrength = v));
 
             stack.Children.Add(Section("毛玻璃（背景透出）"));
             stack.Children.Add(Check("启用毛玻璃（磨砂）", o.Acrylic, v => o.Acrylic = v));
-            stack.Children.Add(Hint("开启 = 磨砂透出桌面（色调 / 浓度 / 亮度生效）；\n关闭 = 锐利直透：不模糊，按「背景色不透明度」直接显示窗后的桌面 / 游戏（0 全透、1 实心面板）——只有想要磨砂质感才开。"));
-            stack.Children.Add(ColorRow("毛玻璃色调 / 浓度", () => o.AcrylicTint, v => o.AcrylicTint = v,
-                () => o.AcrylicOpacity, v => o.AcrylicOpacity = v));
-            stack.Children.Add(SliderRow("毛玻璃亮度层浓度（越低越透）", o.AcrylicLuminosity, 1.0, v => o.AcrylicLuminosity = v));
+            stack.Children.Add(ColorOnlyRow("毛玻璃色调", () => o.AcrylicTint, v => o.AcrylicTint = v));
+            stack.Children.Add(Hint("开启 = 磨砂透出桌面（色调生效）；\n关闭 = 锐利直透：不模糊，按「背景色不透明度」直接显示窗后的桌面 / 游戏（0 全透、1 实心面板）——只有想要磨砂质感才开。"));
 
             stack.Children.Add(Section("网格线"));
             stack.Children.Add(Check("显示网格线", o.ShowGridLines, v => o.ShowGridLines = v));
@@ -75,7 +74,6 @@ public sealed partial class SettingsWindow
             _cellSizeBox = new NumberBox { Value = _cfg.Window.Canvas.CellSize, Minimum = 40, Maximum = 400, SmallChange = 8, };
             stack.Children.Add(Row("格子边长", _cellSizeBox));
             stack.Children.Add(Hint("「格子边长」= 每个网格格的边长（像素），是网格的唯一锚点：组件尺寸、组内图标都以格为单位。实际列数/行数由程序按画布尺寸反推（FHD≈12 列、4K≈24 列，格子在任意屏幕分辨率下视觉大小一致），无需也不能手工设置。"));
-            stack.Children.Add(Check("右下角显示版本号（判断是否最新发布用）", o.ShowVersion, v => o.ShowVersion = v));
 
             sections.Add(new("程序设置", "面板外观", Page(stack)));
         }
@@ -96,6 +94,9 @@ public sealed partial class SettingsWindow
                 new[] { "全屏", "无边框窗口", "窗口" },
                 _cfg.Window.WindowMode switch { "borderless" => 1, "windowed" => 2, _ => 0 },
                 i => _cfg.Window.WindowMode = i switch { 1 => "borderless", 2 => "windowed", _ => "fullscreen" }));
+            // 独占全屏是「呈现方式」的延伸（主层全屏还是置顶覆盖），紧随其后
+            stack.Children.Add(Check("F11 式独占全屏（取消勾选则回到置顶覆盖）", _cfg.Window.Behavior.FullscreenMode == "exclusive",
+                v => _cfg.Window.Behavior.FullscreenMode = v ? "exclusive" : "topmost"));
 
             stack.Children.Add(Section("关闭行为"));
             stack.Children.Add(Check("点空白处关闭面板", _cfg.Window.Behavior.CloseOnBlankClick, v => _cfg.Window.Behavior.CloseOnBlankClick = v));
@@ -104,14 +105,10 @@ public sealed partial class SettingsWindow
             stack.Children.Add(Check("失去焦点自动关闭", _cfg.Window.Behavior.CloseOnFocusLost, v => _cfg.Window.Behavior.CloseOnFocusLost = v));
             stack.Children.Add(Check("启动应用后关闭面板", _cfg.Window.Behavior.CloseAfterLaunch, v => _cfg.Window.Behavior.CloseAfterLaunch = v));
 
-            stack.Children.Add(Section("置顶与全屏"));
+            stack.Children.Add(Section("置顶与焦点"));
             stack.Children.Add(Check("每次唤出时提升到最前一次", _cfg.Window.Behavior.TopmostOnShow, v => _cfg.Window.Behavior.TopmostOnShow = v));
             stack.Children.Add(Check("抵抗全屏应用抢占置顶（可能闪烁）", _cfg.Window.Behavior.ResistFullscreenApps, v => _cfg.Window.Behavior.ResistFullscreenApps = v));
-            stack.Children.Add(Check("F11 式独占全屏（取消勾选则回到置顶覆盖）", _cfg.Window.Behavior.FullscreenMode == "exclusive",
-                v => _cfg.Window.Behavior.FullscreenMode = v ? "exclusive" : "topmost"));
-
-            stack.Children.Add(Section("启动与焦点"));
-            stack.Children.Add(Check("关闭后尝试把焦点交给新应用", _cfg.Window.Behavior.FocusTargetAfterLaunch, v => _cfg.Window.Behavior.FocusTargetAfterLaunch = v));
+            stack.Children.Add(Check("启动应用后尝试把焦点交给新应用", _cfg.Window.Behavior.FocusTargetAfterLaunch, v => _cfg.Window.Behavior.FocusTargetAfterLaunch = v));
 
             stack.Children.Add(Hint("改动即时写入内存，在右下角「保存」时落到 toolpie.json；保存后无需重启。"));
 
@@ -127,6 +124,7 @@ public sealed partial class SettingsWindow
                 Opacity = 0.9,
                 TextWrapping = TextWrapping.Wrap,
             });
+            stack.Children.Add(Check("右下角显示版本号（判断是否最新发布用）", o.ShowVersion, v => o.ShowVersion = v));
             stack.Children.Add(Hint("配置：%APPDATA%\\ToolPie\\toolpie.json（改完保存即热生效）\n日志：%LOCALAPPDATA%\\ToolPie\\logs\\toolpie-YYYYMMDD.log\n图标缓存：%LOCALAPPDATA%\\ToolPie\\icons"));
 
             sections.Add(new("程序设置", "关于", Page(stack)));
