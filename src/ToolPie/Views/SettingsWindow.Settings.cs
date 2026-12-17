@@ -34,6 +34,7 @@ public sealed partial class SettingsWindow
     /// <summary>把原「设置」单页按主题拆成若干分组页，供左侧菜单聚合。</summary>
     private List<SettingsSection> BuildSettingsSections()
     {
+        _toggles.Clear();   // 恢复默认后整页重建：清空旧开关注册，避免重复收集
         var o = _cfg.Window.Overlay;
         var w = _cfg.Widget;
         var sections = new List<SettingsSection>();

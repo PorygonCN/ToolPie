@@ -280,6 +280,11 @@ public sealed class ConfigService
         => WriteAtomic(ConfigFile,
             new ToolPieConfig { Window = window, Widget = widget, Apps = apps, Canvas = canvas }, Header);
 
+    /// <summary>恢复内置 demo 默认配置并整体写盘（设置页「恢复默认」用）。
+    /// 旧配置自动备份到 toolpie.json.bak；运行中的 hot-reload 会随文件变化自动刷新 overlay。</summary>
+    public static void ResetToDefault()
+        => WriteAtomic(ConfigFile, DefaultRoot(), Header);
+
     /// <summary>放弃内存改动：从盘上重读配置，替换到同一实例（引用不动，各持有方自然生效）。</summary>
     public void Reload()
     {

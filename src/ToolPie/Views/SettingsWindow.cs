@@ -28,7 +28,7 @@ public sealed partial class SettingsWindow : Window
     private readonly IntPtr _hwnd;
     private readonly DispatcherQueue _uiQueue;
 
-    private readonly List<SettingsSection> _settingsSections;
+    private List<SettingsSection> _settingsSections;
     private ContentControl _contentHost = null!;
     private StackPanel _navStack = null!;
     private Grid _body = null!;
@@ -168,6 +168,9 @@ public sealed partial class SettingsWindow : Window
             Spacing = 8,
             VerticalAlignment = VerticalAlignment.Center,
         };
+        var restore = new Button { Content = "恢复默认" };
+        restore.Click += (_, _) => RestoreDefaults();
+        actions.Children.Add(restore);
         actions.Children.Add(cancel);
         actions.Children.Add(save);
 
@@ -547,6 +550,36 @@ public sealed partial class SettingsWindow : Window
         {
             Log.Error("save all failed: " + ex);
             SetStatus("保存失败：" + ex.Message);
+        }
+    }
+
+    /// <summary>恢复默认：确认后把内置 demo 默认整体写盘（旧配置自动备份 .bak），
+    /// 重读配置并整页重建（当前页一并刷新为默认值）；overlay 走 hot-reload 自动刷新。</summary>
+    private async void RestoreDefaults()
+    {
+        var dlg = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = "恢复默认配置？",
+            Content = "将丢弃当前所有设置与组件布局，恢复为内置 demo 默认（8 个系统应用 + 常用程序 / 系统工具 / 待办清单三组件）。\n旧配置会自动备份到 toolpie.json.bak。",
+            PrimaryButtonText = "恢复默认",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await dlg.ShowAsync() != ContentDialogResult.Primary) return;
+        try
+        {
+            ConfigService.ResetToDefault();
+            _cfg.Reload();
+            _settingsSections = BuildSettingsSections();
+            RebuildNav();
+            SetStatus("已恢复默认配置（demo），已写入 toolpie.json");
+            Log.Info("settings restored to default demo config");
+        }
+        catch (Exception ex)
+        {
+            Log.Error("restore defaults failed: " + ex);
+            SetStatus("恢复默认失败：" + ex.Message);
         }
     }
 
