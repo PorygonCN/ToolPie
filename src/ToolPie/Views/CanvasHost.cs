@@ -175,10 +175,21 @@ public sealed class CanvasHost : UserControl
         };
         Log.Info($"canvas bg painted: theme={_cfg.Theme} acrylic={_cfg.Overlay.Acrylic} color={_cfg.Overlay.Background} opacity={_cfg.Overlay.BackgroundOpacity} brush={painted}");
 
-        var m = GridMetrics.Compute(
+        // 网格以「格子边长」为锚点：配置里可设的是 cellSize（格子边长），列数/行数由程序按画布
+        // 尺寸反推（FHD≈12 列、4K≈24 列，格子视觉大小一致）；算出的实际列数回写进配置文件
+        //（window.canvas.columns）作为记录值，手工改 columns 只会在下次渲染被复核覆盖。
+        var cellGap = Math.Max(0, _style.Layout.BoxMargin);
+        var m = GridMetrics.ComputeFromCellSize(
             ActualWidth, ActualHeight,
-            _cfg.Canvas.Columns, _cfg.Canvas.CellMinSize, _cfg.Canvas.PaddingMode,
-            Math.Max(0, _style.Layout.BoxMargin));
+            _cfg.Canvas.CellSize, _cfg.Canvas.PaddingMode, cellGap);
+
+        // 只有计算值变化才落盘，避免每次唤出反复写配置；配置写盘自带 SuppressNext 防 watcher 重载回环
+        if (!_editMode && _persist != null && m.Columns != _cfg.Canvas.Columns)
+        {
+            _cfg.Canvas.Columns = m.Columns;
+            _persist();
+            Log.Info($"canvas columns derived from cellSize={_cfg.Canvas.CellSize} => {m.Columns} (persisted to config)");
+        }
 
         _metrics = m;
         Log.Info($"canvas metrics: avail={ActualWidth:0.}x{ActualHeight:0.} columns={m.Columns} rows={m.Rows} cell={m.CellSize:0.} pad=({m.PadLeft:0.},{m.PadTop:0.})");
@@ -247,7 +258,11 @@ public sealed class CanvasHost : UserControl
 
         foreach (var w in _widgets)
         {
-            if (!m.Fits(w.Col, w.Row, w.ColSpan, w.RowSpan))
+            // 网格随屏幕自适应（自动列数）：span 超出当前网格时仅渲染期局部压回，
+            // 绝不写回配置文件（避免任意小窗口/副屏渲染把用户的 span 永久改小落盘）。
+            var spanX = Math.Min(Math.Max(1, w.ColSpan), Math.Max(1, m.Columns));
+            var spanY = Math.Min(Math.Max(1, w.RowSpan), Math.Max(1, m.Rows));
+            if (!m.Fits(w.Col, w.Row, spanX, spanY))
             {
                 Log.Error($"widget '{w.Id}' out of grid: col={w.Col} row={w.Row} span={w.ColSpan}x{w.RowSpan}, grid={m.Columns}x{m.Rows}");
                 continue;
@@ -294,8 +309,8 @@ public sealed class CanvasHost : UserControl
             // 间距已含在网格几何里：框左缘与格线重合，相邻框间距恒等于 BoxMargin，天然对齐
             Canvas.SetLeft(el, m.Left(w.Col));
             Canvas.SetTop(el, m.Top(w.Row));
-            el.Width = Math.Max(1, m.Width(w.ColSpan));
-            el.Height = Math.Max(1, m.Height(w.RowSpan));
+            el.Width = Math.Max(1, m.Width(spanX));
+            el.Height = Math.Max(1, m.Height(spanY));
             _stage.Children.Add(el);
 
             // 卡片层级感：让组件浮起投下柔和阴影（ThemeShadow 以画布表面作接收者）。
@@ -692,6 +707,9 @@ public sealed class CanvasHost : UserControl
             var spanY = Math.Min(Math.Max(1, w.RowSpan), Math.Max(1, m.Rows));
             var col = w.Col;
             var row = w.Row;
+
+            // 越界：先尝试就近拉回，失败则退到左上角
+            if (!m.Fits(col, row, spanX, spanY))
 
             // 越界：先尝试就近拉回，失败则退到左上角
             if (!m.Fits(col, row, spanX, spanY))

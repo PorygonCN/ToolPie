@@ -13,9 +13,8 @@ namespace ToolPie.Views;
 public sealed partial class SettingsWindow
 {
     private TextBox _hotkeyBox = null!;
-    private NumberBox _columnsBox = null!;
-    private NumberBox _cellMinBox = null!;
     private NumberBox _borderThicknessBox = null!;
+    private NumberBox _cellSizeBox = null!;
     private NumberBox _cornerRadiusBox = null!;
     private NumberBox _hoverScaleBox = null!;
     private NumberBox _animMsBox = null!;
@@ -73,10 +72,9 @@ public sealed partial class SettingsWindow
                 () => o.GridLineOpacity, v => o.GridLineOpacity = v));
 
             stack.Children.Add(Section("画布"));
-            _columnsBox = new NumberBox { Value = _cfg.Window.Canvas.Columns, Minimum = 1, Maximum = 64 };
-            _cellMinBox = new NumberBox { Value = _cfg.Window.Canvas.CellMinSize, Minimum = 20, Maximum = 400 };
-            stack.Children.Add(Row("网格列数", _columnsBox));
-            stack.Children.Add(Row("格子最小边长", _cellMinBox));
+            _cellSizeBox = new NumberBox { Value = _cfg.Window.Canvas.CellSize, Minimum = 40, Maximum = 400, SmallChange = 8, };
+            stack.Children.Add(Row("格子边长", _cellSizeBox));
+            stack.Children.Add(Hint("「格子边长」= 每个网格格的边长（像素），是网格的唯一锚点：组件尺寸、组内图标都以格为单位。实际列数/行数由程序按画布尺寸反推（FHD≈12 列、4K≈24 列，格子在任意屏幕分辨率下视觉大小一致），无需也不能手工设置。"));
             stack.Children.Add(Check("右下角显示版本号（判断是否最新发布用）", o.ShowVersion, v => o.ShowVersion = v));
 
             sections.Add(new("程序设置", "面板外观", Page(stack)));
@@ -481,8 +479,7 @@ public sealed partial class SettingsWindow
     private void SaveWindowConfig()
     {
         _cfg.Window.Hotkey.Primary = _HotkeyText();
-        _cfg.Window.Canvas.Columns = (int)_columnsBox.Value;
-        _cfg.Window.Canvas.CellMinSize = (int)_cellMinBox.Value;
+        _cfg.Window.Canvas.CellSize = (int)_cellSizeBox.Value;
 
         _cfg.Widget.Frame.BorderThickness = _borderThicknessBox.Value;
         _cfg.Widget.Frame.CornerRadius = (int)_cornerRadiusBox.Value;

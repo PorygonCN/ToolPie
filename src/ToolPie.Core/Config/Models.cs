@@ -11,11 +11,19 @@ public sealed class HotkeyConfig
 
 public sealed class CanvasConfig
 {
-    /// <summary>网格列数，格子边长由屏幕宽除以它得出。</summary>
+    /// <summary>
+    /// 网格列数（记录值，不在设置面板展示）：以「格子边长」(CellSize) 为锚点，由程序按画布
+    /// 尺寸反推（GridMetrics.ComputeFromCellSize，FHD≈12 列 / 4K≈24 列），算完回写到此字段
+    /// 方便从配置文件看到当前生效的网格。手工改它只会被下次渲染复核覆盖——真正决定网格的是 CellSize。
+    /// </summary>
     public int Columns { get; set; } = 12;
 
-    /// <summary>格子最小边长（有效像素），装不下时自动减列。</summary>
-    public int CellMinSize { get; set; } = 120;
+    /// <summary>
+    /// 格子边长锚点（设置面板「格子边长」可调、也可直接改配置文件）：每个网格格的边长（像素）。
+    /// 列数/行数都由它反推（格子越大列数越少），整个 overlay（组件尺寸、组内图标）都以格为单位，
+    /// 任何屏幕分辨率下格子视觉大小一致。
+    /// </summary>
+    public int CellSize { get; set; } = 160;
 
     /// <summary>可用区域来源：monitor（整屏）或 workArea（避开任务栏）。</summary>
     public string BoundsSource { get; set; } = "monitor";

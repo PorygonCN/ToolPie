@@ -75,4 +75,28 @@ public sealed record GridMetrics
 
         return new GridMetrics(columns, rows, cellSize, cellGap, padLeft, padTop);
     }
+
+    /// <summary>格子边长驱动的度量：以「格子边长」为锚点，列数 = 可用宽 / 边长向下取整（行数同理）。
+    /// 不设额外下限：无间距时格子恰等于配置边长（FHD→12 列、4K→24 列），有间距时各屏一致地略小，
+    /// 任何分辨率下格子视觉大小一致。可设的只有 cellSize，Columns/Rows 都是派生的。</summary>
+    /// <param name="availWidth">可用宽度（有效像素）。</param>
+    /// <param name="availHeight">可用高度（有效像素）。</param>
+    /// <param name="cellSize">格子边长锚点（有效像素，40-400）。</param>
+    /// <param name="paddingMode">center / top / left：余量分配方式。</param>
+    /// <param name="cellGap">格子之间的固定间距（≥0），单元格之间自然让出间距。</param>
+    public static GridMetrics ComputeFromCellSize(
+        double availWidth,
+        double availHeight,
+        int cellSize,
+        string paddingMode = "center",
+        double cellGap = 0)
+    {
+        cellSize = Math.Clamp(cellSize, 40, 400);
+        cellGap = Math.Max(0, cellGap);
+
+        // 列数 = 可用宽 / 格子边长（向下取整、夹到 [1, 200]）；Compute 的 cellMinSize 传 1
+        // 表示「不另设下限」，列数完全由边长锚点决定，不会被子收紧逻辑改少。
+        var columns = Math.Clamp((int)Math.Floor(Math.Max(availWidth, 0) / cellSize), 1, 200);
+        return Compute(availWidth, availHeight, columns, 1, paddingMode, cellGap);
+    }
 }

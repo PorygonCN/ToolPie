@@ -63,6 +63,15 @@ public class ConfigValidatorTests
     }
 
     [Fact]
+    public void OutOfRangeCellSize_Rejected()
+    {
+        var cfg = ValidConfig();
+        cfg.Window.Canvas.CellSize = 9999;
+        var errors = ConfigValidator.Validate(cfg);
+        Assert.Contains(errors, e => e.Contains("canvas.cellSize"));
+    }
+
+    [Fact]
     public void IconSpanOverridesGlobalSpan()
     {
         var cfg = ValidConfig();
