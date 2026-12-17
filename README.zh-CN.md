@@ -4,16 +4,27 @@
 
 > **English version: [README.md](README.md)**
 
+![启动面板](docs/screenshots/launcher-demo.png)
+
 ## 特性
 
-- **全局热键**唤起/隐藏面板（默认 `Alt+Space`，可在设置中改，保存即热生效）
+- **全局热键**唤起/隐藏面板（默认 `Win+Alt+Space`，可在设置中改，保存即热生效）
 - **托盘常驻 + 单实例**（重复启动只唤出，不重复开进程）
-- 两种面板模式：**毛玻璃**（桌面实时透出，色调 / 浓度 / 亮度可调）或 **实心面板**（无透出无模糊）
+- 两种面板模式：**毛玻璃**（桌面实时透出，色调可调）或 **实心面板**（无透出无模糊）
 - **深色 / 浅色 / 跟随系统**主题
-- **拖拽排序**应用与分组；重叠/越界的格子自动重新排布
+- **网格以「格子边长」锚点**：`cellSize`（40-400，默认 160）直接决定列数/行数，任意分辨率下格子的视觉大小一致
+- **图标尺寸钉死**：图标像素 = `格子边长 × 占格数`，拖动拉大分组只会加格子，不会把图标撑大
+- **拖拽排序**应用与分组；重叠/越界的格子自动重新排布；拖拽调尺寸松手后吸附到整格
 - **高清图标提取**（256px）；`.lnk` 快捷方式会自动解析到目标程序的真实图标（不带小箭头）
 - **配置热加载**：改 `toolpie.json` 保存即生效，无需重启
+- **首次即开即用**：内置 8 个系统应用 + 示例待办面板；设置面板提供「恢复默认」一键还原
 - **单文件发布**（约 10.5 MB，框架依赖）
+
+## 截图
+
+| 启动面板 | 设置窗口 |
+|---|---|
+| ![启动面板](docs/screenshots/launcher-demo.png) | ![设置窗口](docs/screenshots/settings.png) |
 
 ## 运行环境
 
@@ -25,7 +36,7 @@
 
 1. 从 **Releases** 页面下载 `ToolPie.exe` 运行（放入自选目录，无需安装）。
 2. 运行后常驻托盘。
-3. 按 `Alt+Space` 唤起/隐藏启动面板。
+3. 按 `Win+Alt+Space` 唤起/隐藏启动面板。
 4. 托盘右键 → **设置**进行配置。
 
 ## 配置
@@ -43,10 +54,10 @@
 git clone https://github.com/PorygonCN/ToolPie.git
 cd ToolPie
 scripts\restart.ps1                    # 一键：构建 → 发布单文件 → 运行
-dotnet test tests\ToolPie.Tests -c Release   # 单元测试（31 项全过）
+dotnet test tests\ToolPie.Tests -c Release   # 单元测试（全部通过）
 ```
 
-版本号遵循语义化版本（SemVer，见 `scripts/bump-version.ps1`）；每个发布版本打 `vX.Y.Z` 标签。
+版本号遵循语义化版本（SemVer，见 `scripts/bump-version.ps1`）；每个发布版本打 `vX.Y.Z` 标签，并随包附带 `docs/release-notes/` 下的发版说明。
 
 ## 开源许可
 
