@@ -175,10 +175,21 @@ public sealed class CanvasHost : UserControl
         };
         Log.Info($"canvas bg painted: theme={_cfg.Theme} acrylic={_cfg.Overlay.Acrylic} color={_cfg.Overlay.Background} opacity={_cfg.Overlay.BackgroundOpacity} brush={painted}");
 
-        var m = GridMetrics.Compute(
+        // 网格以「格子边长」为锚点：配置里可设的是 cellSize（格子边长），列数/行数由程序按画布
+        // 尺寸反推（FHD≈12 列、4K≈24 列，格子视觉大小一致）；算出的实际列数回写进配置文件
+        //（window.canvas.columns）作为记录值，手工改 columns 只会在下次渲染被复核覆盖。
+        var cellGap = Math.Max(0, _style.Layout.BoxMargin);
+        var m = GridMetrics.ComputeFromCellSize(
             ActualWidth, ActualHeight,
-            _cfg.Canvas.Columns, _cfg.Canvas.CellMinSize, _cfg.Canvas.PaddingMode,
-            Math.Max(0, _style.Layout.BoxMargin));
+            _cfg.Canvas.CellSize, _cfg.Canvas.PaddingMode, cellGap);
+
+        // 只有计算值变化才落盘，避免每次唤出反复写配置；配置写盘自带 SuppressNext 防 watcher 重载回环
+        if (!_editMode && _persist != null && m.Columns != _cfg.Canvas.Columns)
+        {
+            _cfg.Canvas.Columns = m.Columns;
+            _persist();
+            Log.Info($"canvas columns derived from cellSize={_cfg.Canvas.CellSize} => {m.Columns} (persisted to config)");
+        }
 
         _metrics = m;
         Log.Info($"canvas metrics: avail={ActualWidth:0.}x{ActualHeight:0.} columns={m.Columns} rows={m.Rows} cell={m.CellSize:0.} pad=({m.PadLeft:0.},{m.PadTop:0.})");
@@ -247,7 +258,11 @@ public sealed class CanvasHost : UserControl
 
         foreach (var w in _widgets)
         {
-            if (!m.Fits(w.Col, w.Row, w.ColSpan, w.RowSpan))
+            // 网格随屏幕自适应（自动列数）：span 超出当前网格时仅渲染期局部压回，
+            // 绝不写回配置文件（避免任意小窗口/副屏渲染把用户的 span 永久改小落盘）。
+            var spanX = Math.Min(Math.Max(1, w.ColSpan), Math.Max(1, m.Columns));
+            var spanY = Math.Min(Math.Max(1, w.RowSpan), Math.Max(1, m.Rows));
+            if (!m.Fits(w.Col, w.Row, spanX, spanY))
             {
                 Log.Error($"widget '{w.Id}' out of grid: col={w.Col} row={w.Row} span={w.ColSpan}x{w.RowSpan}, grid={m.Columns}x{m.Rows}");
                 continue;
@@ -294,8 +309,8 @@ public sealed class CanvasHost : UserControl
             // 间距已含在网格几何里：框左缘与格线重合，相邻框间距恒等于 BoxMargin，天然对齐
             Canvas.SetLeft(el, m.Left(w.Col));
             Canvas.SetTop(el, m.Top(w.Row));
-            el.Width = Math.Max(1, m.Width(w.ColSpan));
-            el.Height = Math.Max(1, m.Height(w.RowSpan));
+            el.Width = Math.Max(1, m.Width(spanX));
+            el.Height = Math.Max(1, m.Height(spanY));
             _stage.Children.Add(el);
 
             // 卡片层级感：让组件浮起投下柔和阴影（ThemeShadow 以画布表面作接收者）。
@@ -584,15 +599,14 @@ public sealed class CanvasHost : UserControl
 
     private void OnResizeDrag(IWidgetView wig, double width, double height)
     {
-        if (!_byUi.TryGetValue(wig, out var w) || _metrics == null) return;
-        var m = _metrics;
+        if (_metrics == null) return;
         var el = (FrameworkElement)wig;
-        var step = m.CellSize + m.CellGap;
-        var cols = Math.Clamp((int)Math.Round((width - m.CellGap) / step), 1, m.Columns - w.Col);
-        var rows = Math.Clamp((int)Math.Round((height - m.CellGap) / step), 1, m.Rows - w.Row);
-        // 实时预览：直接改 UI 尺寸（不落盘）
-        el.Width = Math.Max(1, m.Width(cols));
-        el.Height = Math.Max(1, m.Height(rows));
+        // 实时预览：连续跟手，直接改 UI 尺寸（不落盘、不吸附）。
+        // 逐帧量化会让 1px 位移不响应、阈值边沿来回跳（65px 一格）——正是「点不动 / 抖动」的
+        // 来源。吸附只在松手的 OnResizeEnd 做一次。图标格子由组件内部 FitTilesToContent 按
+        // 「网格边长 × 占格数」上限收缩，外部宽度连续变化不会再撑大图标。
+        el.Width = Math.Max(60, width);
+        el.Height = Math.Max(60, height);
     }
 
     private void OnResizeEnd(IWidgetView wig)
@@ -601,8 +615,9 @@ public sealed class CanvasHost : UserControl
         var m = _metrics;
         var el = (FrameworkElement)wig;
         var step = m.CellSize + m.CellGap;
-        var wantCols = Math.Clamp((int)Math.Round((el.Width - m.CellGap) / step), 1, m.Columns - w.Col);
-        var wantRows = Math.Clamp((int)Math.Round((el.Height - m.CellGap) / step), 1, m.Rows - w.Row);
+        var (spX, spY) = _style.IconSpanFor(w);
+        var wantCols = SnapToSpan((int)Math.Round((el.Width - m.CellGap) / step), spX, m.Columns - w.Col);
+        var wantRows = SnapToSpan((int)Math.Round((el.Height - m.CellGap) / step), spY, m.Rows - w.Row);
 
         if (wantCols == w.ColSpan && wantRows == w.RowSpan) return;   // 尺寸没变，无需处理
 
@@ -640,6 +655,16 @@ public sealed class CanvasHost : UserControl
         el.Height = Math.Max(1, m.Height(w.RowSpan));
         SaveLayout();
         Render();
+    }
+
+    /// <summary>把「想拉的格数」吸附到占格数的整数倍（≥1，且不超过剩余可放的最大格数）。
+    /// 保证内部分格 ColSpan/spanX 整除：图标格恒为「网格边长 × 占格数」，尺寸不再抖动。</summary>
+    private static int SnapToSpan(int raw, int span, int maxCols)
+    {
+        span = Math.Max(1, span);
+        var maxMultiple = Math.Max(1, (maxCols / span) * span);
+        var snapped = (int)Math.Round((double)Math.Max(1, raw) / span) * span;
+        return Math.Max(1, Math.Min(snapped, maxMultiple));
     }
 
     private static bool Overlaps(int col, int row, int spanX, int spanY, WidgetInstance other)
@@ -692,6 +717,9 @@ public sealed class CanvasHost : UserControl
             var spanY = Math.Min(Math.Max(1, w.RowSpan), Math.Max(1, m.Rows));
             var col = w.Col;
             var row = w.Row;
+
+            // 越界：先尝试就近拉回，失败则退到左上角
+            if (!m.Fits(col, row, spanX, spanY))
 
             // 越界：先尝试就近拉回，失败则退到左上角
             if (!m.Fits(col, row, spanX, spanY))
@@ -847,12 +875,20 @@ public sealed class CanvasHost : UserControl
         var lineColor = light ? "#1A1F26" : _cfg.Overlay.GridLineColor;
         var lineOpacity = light ? Math.Max(_cfg.Overlay.GridLineOpacity, 0.14) : _cfg.Overlay.GridLineOpacity;
         var lineBrush = UiColor.Brush(lineColor, lineOpacity);
+
+        // 网格线必须与组件共用同一套边界（ContentRight/ContentBottom = 内容右/下缘）：
+        // 若画到 Left(Columns)/Top(Rows) 会多外飘 1 个间距，右/下边框比左/上多出一格，
+        // 组件整体就显得偏左上（这也是四边边距一致的保证）。
+        var contentRight = m.ContentRight;
+        var contentBottom = m.ContentBottom;
+
         var count = Math.Max(1, m.Columns);
         for (var i = 0; i <= count; i++)
         {
+            var x = i == count ? contentRight : m.Left(i);
             var line = new Line
             {
-                X1 = m.Left(i),                 Y1 = m.Top(0), X2 = m.Left(i), Y2 = m.Top(m.Rows),
+                X1 = x, Y1 = m.Top(0), X2 = x, Y2 = contentBottom,
                 Stroke = lineBrush,
                 StrokeThickness = 1,
             };
@@ -861,9 +897,10 @@ public sealed class CanvasHost : UserControl
 
         for (var j = 0; j <= m.Rows; j++)
         {
+            var y = j == m.Rows ? contentBottom : m.Top(j);
             var line = new Line
             {
-                X1 = m.Left(0), Y1 = m.Top(j), X2 = m.Left(m.Columns), Y2 = m.Top(j),
+                X1 = m.Left(0), Y1 = y, X2 = contentRight, Y2 = y,
                 Stroke = lineBrush,
                 StrokeThickness = 1,
             };

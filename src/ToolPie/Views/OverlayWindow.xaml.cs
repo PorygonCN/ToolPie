@@ -148,6 +148,11 @@ public sealed partial class OverlayWindow : Window
     /// 曾长期采用「关 = SystemBackdrop=null + 画布不透明底色垫底」，那只能得到黑底或实心——
     /// 因为纯色 backdrop 画刷要经过 ICompositionSupportsSystemBackdrop 才由合成器逐像素混合窗外。
     /// 用参数字符串指纹跳过无变化的重挂，避免每次唤出重建。</summary>
+    /// <summary>毛玻璃的固定质感参数（只留「开关 + 色调」可设，浓度不再暴露）：色调叠加浓度 0.66 兼顾
+    /// 对比度与通透感；亮度层（磨砂泛白层）0.28，越低看得越清晰越透。</summary>
+    private const float AcrylicTintOpacity = 0.66f;
+    private const float AcrylicLuminosity = 0.28f;
+
     private void EnsureBackdrop()
     {
         var o = _config.Overlay;
@@ -175,8 +180,8 @@ public sealed partial class OverlayWindow : Window
             return;
         }
 
-        var tintOpacity = (float)Math.Clamp(o.AcrylicOpacity, 0, 1);
-        var luminosity = (float)Math.Clamp(o.AcrylicLuminosity, 0, 1);
+        var tintOpacity = AcrylicTintOpacity;
+        var luminosity = AcrylicLuminosity;
         var key = "acrylic"
             + $"|{o.AcrylicTint}|{tintOpacity:0.###}|{luminosity:0.###}|{_config.Theme}";
         if (key == _backdropKey) return;

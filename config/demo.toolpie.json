@@ -1,0 +1,155 @@
+// ToolPie Demo 配置 —— 与代码内置默认（ConfigService.DefaultRoot）完全一致。
+// 用法：整份覆盖 %APPDATA%\ToolPie\toolpie.json（首次运行会自动生成此内容），保存即热生效。
+// 说明：应用库挑的是 Windows 全系默认存在的系统程序（图标由 Shell 提取）；布局 ≤8列×≤4行，任意屏幕放得下。
+{
+  "Window": {
+    "Hotkey": {
+      "Primary": "Win+Alt+Space",
+      "Backup": null
+    },
+    "Canvas": {
+      "Columns": 12,
+      "CellSize": 160,
+      "BoundsSource": "monitor",
+      "PaddingMode": "center"
+    },
+    "Overlay": {
+      "Acrylic": true,
+      "AcrylicTint": "#1C2635",
+      "Background": "#0C1320",
+      "BackgroundOpacity": 0.2,
+      "BackgroundImage": "",
+      "BackgroundImageOpacity": 0.35,
+      "GridLineColor": "#88A7D6",
+      "GridLineOpacity": 0.07,
+      "Vignette": true,
+      "VignetteStrength": 0.35,
+      "ShowGridLines": true,
+      "ShowVersion": false,
+      "AnimationMs": 200
+    },
+    "Behavior": {
+      "CloseOnBlankClick": true,
+      "CloseOnEscape": true,
+      "ToggleOnHotkey": true,
+      "CloseOnFocusLost": true,
+      "CloseAfterLaunch": true,
+      "FocusTargetAfterLaunch": true,
+      "FocusWaitMs": 1500,
+      "ResistFullscreenApps": false,
+      "TopmostOnShow": true,
+      "FullscreenMode": "exclusive",
+      "TrayClickAction": "toggle",
+      "TrayToggleFollowsHotkeySetting": true
+    },
+    "Config": {
+      "HotReload": true,
+      "HotReloadDebounceMs": 300
+    },
+    "WindowMode": "fullscreen",
+    "Theme": "dark"
+  },
+  "Widget": {
+    "Frame": {
+      "ShowBorder": true,
+      "BorderColor": "#B7CBF0",
+      "BorderOpacity": 0.16,
+      "BorderThickness": 1,
+      "Background": "#101A2C",
+      "BackgroundOpacity": 0.62,
+      "Glow": true,
+      "GlowColor": "#5C7FB2",
+      "GlowOpacity": 0.06,
+      "GlowThickness": 3,
+      "Shadow": true,
+      "CornerRadius": 12
+    },
+    "Layout": {
+      "BoxMargin": 8,
+      "BoxPadding": 8,
+      "CellSpacing": 8
+    },
+    "Cell": {
+      "ShowBorder": true,
+      "BorderColor": "#E8F0FF",
+      "BorderOpacity": 0.1,
+      "Background": "#FFFFFF",
+      "BackgroundOpacity": 0.07,
+      "ShowLabel": true,
+      "LabelHeightRatio": 0.24,
+      "LabelFontRatio": 0.62,
+      "HoverTooltip": true,
+      "SpanX": 1,
+      "SpanY": 1
+    },
+    "Header": {
+      "Show": true,
+      "Height": 34,
+      "FontSize": 15
+    },
+    "Hover": {
+      "Animation": true,
+      "Scale": 1.05,
+      "BorderColor": "#5B9CFF",
+      "BorderOpacity": 0.7,
+      "Background": "#FFFFFF",
+      "BackgroundOpacity": 0.12
+    }
+  },
+  "Apps": {
+    "Apps": [
+      { "Id": "notepad", "Name": "记事本", "Path": "C:/Windows/notepad.exe" },
+      { "Id": "calc", "Name": "计算器", "Path": "C:/Windows/system32/calc.exe" },
+      { "Id": "mspaint", "Name": "画图", "Path": "C:/Windows/system32/mspaint.exe" },
+      { "Id": "explorer", "Name": "文件资源管理器", "Path": "C:/Windows/explorer.exe" },
+      { "Id": "taskmgr", "Name": "任务管理器", "Path": "C:/Windows/system32/Taskmgr.exe" },
+      { "Id": "control", "Name": "控制面板", "Path": "C:/Windows/system32/control.exe" },
+      { "Id": "winver", "Name": "系统信息", "Path": "C:/Windows/system32/winver.exe" },
+      { "Id": "charmap", "Name": "字符映射表", "Path": "C:/Windows/system32/charmap.exe" }
+    ]
+  },
+  "Canvas": {
+    "Widgets": [
+      {
+        "Id": "w1",
+        "Type": "apps",
+        "Todos": [],
+        "Title": "常用程序",
+        "IconSpan": 1,
+        "Col": 0,
+        "Row": 0,
+        "ColSpan": 4,
+        "RowSpan": 2,
+        "Apps": ["notepad", "calc", "mspaint", "explorer"]
+      },
+      {
+        "Id": "w2",
+        "Type": "apps",
+        "Todos": [],
+        "Title": "系统工具",
+        "IconSpan": 1,
+        "Col": 0,
+        "Row": 2,
+        "ColSpan": 4,
+        "RowSpan": 2,
+        "Apps": ["taskmgr", "control", "winver", "charmap"]
+      },
+      {
+        "Id": "w3",
+        "Type": "todo",
+        "Todos": [
+          { "Text": "拖动分组空白处移动，右下角手柄调整大小", "Done": false },
+          { "Text": "右键画布空白处，添加新的分组 / 待办", "Done": false },
+          { "Text": "勾选即完成（这是已完成的示例）", "Done": true }
+        ],
+        "Title": "待办清单",
+        "IconSpan": 0,
+        "Col": 4,
+        "Row": 0,
+        "ColSpan": 4,
+        "RowSpan": 4,
+        "Apps": []
+      }
+    ]
+  }
+}

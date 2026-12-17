@@ -13,9 +13,8 @@ namespace ToolPie.Views;
 public sealed partial class SettingsWindow
 {
     private TextBox _hotkeyBox = null!;
-    private NumberBox _columnsBox = null!;
-    private NumberBox _cellMinBox = null!;
     private NumberBox _borderThicknessBox = null!;
+    private NumberBox _cellSizeBox = null!;
     private NumberBox _cornerRadiusBox = null!;
     private NumberBox _hoverScaleBox = null!;
     private NumberBox _animMsBox = null!;
@@ -35,6 +34,7 @@ public sealed partial class SettingsWindow
     /// <summary>把原「设置」单页按主题拆成若干分组页，供左侧菜单聚合。</summary>
     private List<SettingsSection> BuildSettingsSections()
     {
+        _toggles.Clear();   // 恢复默认后整页重建：清空旧开关注册，避免重复收集
         var o = _cfg.Window.Overlay;
         var w = _cfg.Widget;
         var sections = new List<SettingsSection>();
@@ -55,17 +55,16 @@ public sealed partial class SettingsWindow
             stack.Children.Add(ColorOnlyRow("背景色", () => o.Background, v => o.Background = v));
             stack.Children.Add(SliderRow("背景色不透明度", o.BackgroundOpacity, 1, v => o.BackgroundOpacity = v));
             stack.Children.Add(Hint("0 = 全透明（直接看到窗后桌面/游戏），1 = 纯色不透明；毛玻璃关闭时按此值锐利直透窗外（不模糊），开启时叠加在磨砂材质上。"));
+            // 晕影按「背景色」向边缘加深，属底色一组，紧随其后便于调色
+            stack.Children.Add(Check("边缘晕影（中心通透、四周渐深）", o.Vignette, v => o.Vignette = v));
+            stack.Children.Add(SliderRow("晕影强度（边缘向背景色加深的浓度）", o.VignetteStrength, 1, v => o.VignetteStrength = v));
             stack.Children.Add(ImagePathRow("背景图", o.BackgroundImage, v => o.BackgroundImage = v));
             stack.Children.Add(SliderRow("背景图不透明度", o.BackgroundImageOpacity, 1, v => o.BackgroundImageOpacity = v));
-            stack.Children.Add(Check("边缘晕影（中心通透、四周渐深）", o.Vignette, v => o.Vignette = v));
-            stack.Children.Add(SliderRow("晕影强度（边缘额外加深的浓度）", o.VignetteStrength, 1, v => o.VignetteStrength = v));
 
             stack.Children.Add(Section("毛玻璃（背景透出）"));
             stack.Children.Add(Check("启用毛玻璃（磨砂）", o.Acrylic, v => o.Acrylic = v));
-            stack.Children.Add(Hint("开启 = 磨砂透出桌面（色调 / 浓度 / 亮度生效）；\n关闭 = 锐利直透：不模糊，按「背景色不透明度」直接显示窗后的桌面 / 游戏（0 全透、1 实心面板）——只有想要磨砂质感才开。"));
-            stack.Children.Add(ColorRow("毛玻璃色调 / 浓度", () => o.AcrylicTint, v => o.AcrylicTint = v,
-                () => o.AcrylicOpacity, v => o.AcrylicOpacity = v));
-            stack.Children.Add(SliderRow("毛玻璃亮度层浓度（越低越透）", o.AcrylicLuminosity, 1.0, v => o.AcrylicLuminosity = v));
+            stack.Children.Add(ColorOnlyRow("毛玻璃色调", () => o.AcrylicTint, v => o.AcrylicTint = v));
+            stack.Children.Add(Hint("开启 = 磨砂透出桌面（色调生效）；\n关闭 = 锐利直透：不模糊，按「背景色不透明度」直接显示窗后的桌面 / 游戏（0 全透、1 实心面板）——只有想要磨砂质感才开。"));
 
             stack.Children.Add(Section("网格线"));
             stack.Children.Add(Check("显示网格线", o.ShowGridLines, v => o.ShowGridLines = v));
@@ -73,11 +72,9 @@ public sealed partial class SettingsWindow
                 () => o.GridLineOpacity, v => o.GridLineOpacity = v));
 
             stack.Children.Add(Section("画布"));
-            _columnsBox = new NumberBox { Value = _cfg.Window.Canvas.Columns, Minimum = 1, Maximum = 64 };
-            _cellMinBox = new NumberBox { Value = _cfg.Window.Canvas.CellMinSize, Minimum = 20, Maximum = 400 };
-            stack.Children.Add(Row("网格列数", _columnsBox));
-            stack.Children.Add(Row("格子最小边长", _cellMinBox));
-            stack.Children.Add(Check("右下角显示版本号（判断是否最新发布用）", o.ShowVersion, v => o.ShowVersion = v));
+            _cellSizeBox = new NumberBox { Value = _cfg.Window.Canvas.CellSize, Minimum = 40, Maximum = 400, SmallChange = 8, };
+            stack.Children.Add(Row("格子边长", _cellSizeBox));
+            stack.Children.Add(Hint("「格子边长」= 每个网格格的边长（像素），是网格的唯一锚点：组件尺寸、组内图标都以格为单位。实际列数/行数由程序按画布尺寸反推（FHD≈12 列、4K≈24 列，格子在任意屏幕分辨率下视觉大小一致），无需也不能手工设置。"));
 
             sections.Add(new("程序设置", "面板外观", Page(stack)));
         }
@@ -98,6 +95,9 @@ public sealed partial class SettingsWindow
                 new[] { "全屏", "无边框窗口", "窗口" },
                 _cfg.Window.WindowMode switch { "borderless" => 1, "windowed" => 2, _ => 0 },
                 i => _cfg.Window.WindowMode = i switch { 1 => "borderless", 2 => "windowed", _ => "fullscreen" }));
+            // 独占全屏是「呈现方式」的延伸（主层全屏还是置顶覆盖），紧随其后
+            stack.Children.Add(Check("F11 式独占全屏（取消勾选则回到置顶覆盖）", _cfg.Window.Behavior.FullscreenMode == "exclusive",
+                v => _cfg.Window.Behavior.FullscreenMode = v ? "exclusive" : "topmost"));
 
             stack.Children.Add(Section("关闭行为"));
             stack.Children.Add(Check("点空白处关闭面板", _cfg.Window.Behavior.CloseOnBlankClick, v => _cfg.Window.Behavior.CloseOnBlankClick = v));
@@ -106,14 +106,10 @@ public sealed partial class SettingsWindow
             stack.Children.Add(Check("失去焦点自动关闭", _cfg.Window.Behavior.CloseOnFocusLost, v => _cfg.Window.Behavior.CloseOnFocusLost = v));
             stack.Children.Add(Check("启动应用后关闭面板", _cfg.Window.Behavior.CloseAfterLaunch, v => _cfg.Window.Behavior.CloseAfterLaunch = v));
 
-            stack.Children.Add(Section("置顶与全屏"));
+            stack.Children.Add(Section("置顶与焦点"));
             stack.Children.Add(Check("每次唤出时提升到最前一次", _cfg.Window.Behavior.TopmostOnShow, v => _cfg.Window.Behavior.TopmostOnShow = v));
             stack.Children.Add(Check("抵抗全屏应用抢占置顶（可能闪烁）", _cfg.Window.Behavior.ResistFullscreenApps, v => _cfg.Window.Behavior.ResistFullscreenApps = v));
-            stack.Children.Add(Check("F11 式独占全屏（取消勾选则回到置顶覆盖）", _cfg.Window.Behavior.FullscreenMode == "exclusive",
-                v => _cfg.Window.Behavior.FullscreenMode = v ? "exclusive" : "topmost"));
-
-            stack.Children.Add(Section("启动与焦点"));
-            stack.Children.Add(Check("关闭后尝试把焦点交给新应用", _cfg.Window.Behavior.FocusTargetAfterLaunch, v => _cfg.Window.Behavior.FocusTargetAfterLaunch = v));
+            stack.Children.Add(Check("启动应用后尝试把焦点交给新应用", _cfg.Window.Behavior.FocusTargetAfterLaunch, v => _cfg.Window.Behavior.FocusTargetAfterLaunch = v));
 
             stack.Children.Add(Hint("改动即时写入内存，在右下角「保存」时落到 toolpie.json；保存后无需重启。"));
 
@@ -129,6 +125,7 @@ public sealed partial class SettingsWindow
                 Opacity = 0.9,
                 TextWrapping = TextWrapping.Wrap,
             });
+            stack.Children.Add(Check("右下角显示版本号（判断是否最新发布用）", o.ShowVersion, v => o.ShowVersion = v));
             stack.Children.Add(Hint("配置：%APPDATA%\\ToolPie\\toolpie.json（改完保存即热生效）\n日志：%LOCALAPPDATA%\\ToolPie\\logs\\toolpie-YYYYMMDD.log\n图标缓存：%LOCALAPPDATA%\\ToolPie\\icons"));
 
             sections.Add(new("程序设置", "关于", Page(stack)));
@@ -174,6 +171,7 @@ public sealed partial class SettingsWindow
             _cellSpanXBox = new NumberBox { Value = w.Cell.SpanX, Minimum = 1, Maximum = 8, SmallChange = 1 };
             _cellSpanYBox = new NumberBox { Value = w.Cell.SpanY, Minimum = 1, Maximum = 8, SmallChange = 1 };
             stack.Children.Add(Row("图标默认占几格（宽 × 高；单个分组可在 overlay 中覆盖）", Two(_cellSpanXBox, _cellSpanYBox)));
+            stack.Children.Add(Hint("图标像素 = 格子边长 × 占格数，跟随「格子边长」缩放、与分组框大小无关；拉大分组只会多放图标，不会把图标撑大。图标放不下时会按框内空间等比收缩。"));
             stack.Children.Add(ColorRow("内部程序边框 / 浓度", () => w.Cell.BorderColor, v => w.Cell.BorderColor = v,
                 () => w.Cell.BorderOpacity, v => w.Cell.BorderOpacity = v));
             stack.Children.Add(ColorRow("内部程序底色 / 浓度", () => w.Cell.Background, v => w.Cell.Background = v,
@@ -214,6 +212,22 @@ public sealed partial class SettingsWindow
     private static TextBlock Hint(string text)
         => new() { Text = text, FontSize = 12, Opacity = 0.55, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
 
+    /// <summary>设置项卡片背景条：每个选项行整体垫一层浅色底 + 细描边圆角，
+    /// 让「选项名 + 值控件」成组、各行纵向对齐（设置窗口固定深色，用低透明白条即可）。</summary>
+    private static UIElement CardRow(UIElement content)
+    {
+        var card = new Border
+        {
+            Background = UiColor.Brush("#FFFFFF", 0.05),
+            BorderBrush = UiColor.Brush("#FFFFFF", 0.07),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(12, 9, 12, 9),
+        };
+        card.Child = content;
+        return card;
+    }
+
     private static UIElement Row(string label, FrameworkElement input)
     {
         var grid = new Grid();
@@ -222,7 +236,7 @@ public sealed partial class SettingsWindow
         grid.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
         Grid.SetColumn(input, 1);
         grid.Children.Add(input);
-        return grid;
+        return CardRow(grid);
     }
 
     /// <summary>单选设置块：文字说明 + RadioButtons，选中即回调索引（立即写配置）。</summary>
@@ -241,14 +255,14 @@ public sealed partial class SettingsWindow
             if (i >= 0 && i < items.Length) setter(i);
         };
         sp.Children.Add(rb);
-        return sp;
+        return CardRow(sp);
     }
 
     private UIElement Check(string label, bool current, Action<bool> setter)
     {
         var box = new CheckBox { Content = label, IsChecked = current };
         _toggles.Add((box, setter));
-        return box;
+        return CardRow(box);
     }
 
     /// <summary>颜色 + 浓度一行：点色块弹调色盘取色（含 hex 精确输入），滑块调不透明度。</summary>
@@ -481,8 +495,7 @@ public sealed partial class SettingsWindow
     private void SaveWindowConfig()
     {
         _cfg.Window.Hotkey.Primary = _HotkeyText();
-        _cfg.Window.Canvas.Columns = (int)_columnsBox.Value;
-        _cfg.Window.Canvas.CellMinSize = (int)_cellMinBox.Value;
+        _cfg.Window.Canvas.CellSize = (int)_cellSizeBox.Value;
 
         _cfg.Widget.Frame.BorderThickness = _borderThicknessBox.Value;
         _cfg.Widget.Frame.CornerRadius = (int)_cornerRadiusBox.Value;

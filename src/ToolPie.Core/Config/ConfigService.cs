@@ -280,6 +280,11 @@ public sealed class ConfigService
         => WriteAtomic(ConfigFile,
             new ToolPieConfig { Window = window, Widget = widget, Apps = apps, Canvas = canvas }, Header);
 
+    /// <summary>恢复内置 demo 默认配置并整体写盘（设置页「恢复默认」用）。
+    /// 旧配置自动备份到 toolpie.json.bak；运行中的 hot-reload 会随文件变化自动刷新 overlay。</summary>
+    public static void ResetToDefault()
+        => WriteAtomic(ConfigFile, DefaultRoot(), Header);
+
     /// <summary>放弃内存改动：从盘上重读配置，替换到同一实例（引用不动，各持有方自然生效）。</summary>
     public void Reload()
     {
@@ -321,27 +326,70 @@ public sealed class ConfigService
 
     private static ToolPieConfig DefaultRoot() => new()
     {
-        Window = new WindowConfig(),
+        Window = new WindowConfig
+        {
+            Overlay = new OverlayConfig
+            {
+                // demo：默认开启淡网格，直接展示「格子边长」锚点网格与四边等距的边界对齐；
+                // 版本号角标关掉，让首次打开的界面干净一点。
+                ShowGridLines = true,
+                ShowVersion = false,
+            },
+        },
         Widget = new WidgetStyleConfig(),
         Apps = DefaultAppsConfig(),
         Canvas = DefaultCanvasConfig(),
     };
 
+    /// <summary>demo 应用库：挑 Windows 全系默认存在的系统程序（不依赖特定软件的安装路径），
+    /// 装完即有点亮图标的完整分组可看；图标由 Shell 提取，无需额外配置。</summary>
     private static AppsConfig DefaultAppsConfig() => new()
     {
         Apps =
         {
             new AppEntry { Id = "notepad", Name = "记事本", Path = "C:/Windows/notepad.exe" },
             new AppEntry { Id = "calc", Name = "计算器", Path = "C:/Windows/system32/calc.exe" },
+            new AppEntry { Id = "mspaint", Name = "画图", Path = "C:/Windows/system32/mspaint.exe" },
+            new AppEntry { Id = "explorer", Name = "文件资源管理器", Path = "C:/Windows/explorer.exe" },
+            new AppEntry { Id = "taskmgr", Name = "任务管理器", Path = "C:/Windows/system32/Taskmgr.exe" },
+            new AppEntry { Id = "control", Name = "控制面板", Path = "C:/Windows/system32/control.exe" },
+            new AppEntry { Id = "winver", Name = "系统信息", Path = "C:/Windows/system32/winver.exe" },
+            new AppEntry { Id = "charmap", Name = "字符映射表", Path = "C:/Windows/system32/charmap.exe" },
         },
     };
 
+    /// <summary>demo 画布：一键展示三种组件（两组应用分组 + 待办面板）。
+    /// 布局自洽（不重叠、引用都在应用库、容量足够）且小屏也放得下（≤8 列 × ≤4 行），
+    /// 大屏（FHD 默认 cellSize=160 → 12×6）右侧与下方留白，提示用户自己加组件。</summary>
     private static CanvasFile DefaultCanvasConfig() => new()
     {
         Widgets =
         {
-            new WidgetInstance { Id = "w1", Title = "常用程序", Col = 0, Row = 0, ColSpan = 5, RowSpan = 3, Apps = { "notepad", "calc" } },
-            new WidgetInstance { Id = "w2", Title = "工具", Col = 5, Row = 0, ColSpan = 1, RowSpan = 1, Apps = { "calc" } },
+            new WidgetInstance
+            {
+                Id = "w1", Type = "apps", Title = "常用程序",
+                Col = 0, Row = 0, ColSpan = 4, RowSpan = 2,
+                IconSpan = 1,
+                Apps = { "notepad", "calc", "mspaint", "explorer" },
+            },
+            new WidgetInstance
+            {
+                Id = "w2", Type = "apps", Title = "系统工具",
+                Col = 0, Row = 2, ColSpan = 4, RowSpan = 2,
+                IconSpan = 1,
+                Apps = { "taskmgr", "control", "winver", "charmap" },
+            },
+            new WidgetInstance
+            {
+                Id = "w3", Type = "todo", Title = "待办清单",
+                Col = 4, Row = 0, ColSpan = 4, RowSpan = 4,
+                Todos =
+                {
+                    new TodoEntry { Text = "拖动分组空白处移动，右下角手柄调整大小", Done = false },
+                    new TodoEntry { Text = "右键画布空白处，添加新的分组 / 待办", Done = false },
+                    new TodoEntry { Text = "勾选即完成（这是已完成的示例）", Done = true },
+                },
+            },
         },
     };
 }

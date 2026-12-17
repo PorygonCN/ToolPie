@@ -65,7 +65,7 @@ public static class ConfigValidator
         if (cv != null)
         {
             if (cv.Columns < 1 || cv.Columns > 200) errors.Add($"canvas.columns 超出范围（1-200）：{cv.Columns}");
-            if (cv.CellMinSize < 20 || cv.CellMinSize > 1000) errors.Add($"canvas.cellMinSize 超出范围（20-1000）：{cv.CellMinSize}");
+            if (cv.CellSize < 40 || cv.CellSize > 400) errors.Add($"canvas.cellSize 超出范围（40-400）：{cv.CellSize}");
         }
         var ws = cfg.Widget;
         if (ws?.Header != null)
