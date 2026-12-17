@@ -21,7 +21,7 @@
 
     <RootNamespace>ToolPie</RootNamespace>
     <AssemblyName>ToolPie</AssemblyName>
-    <Version>0.12.0</Version>
+    <Version>0.13.0</Version>
     <IsPackable>false</IsPackable>
     <!-- 应用图标：嵌入 exe 资源（文件管理器/任务栏） -->
     <ApplicationIcon>icons\app.ico</ApplicationIcon>
