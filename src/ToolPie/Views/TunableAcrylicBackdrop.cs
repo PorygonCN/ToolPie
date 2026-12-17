@@ -9,13 +9,10 @@ using Windows.UI;
 namespace ToolPie.Views;
 
 /// <summary>
-/// 基于 DesktopAcrylicController 的可调背景（WinAppSDK 1.8 composition 管道，
-/// 经过实测这是本窗口栈唯一可靠的「实时透出」路径——SystemBackdrop=null 时 WinUI3 窗口底是纯黑）。
-///
-/// 视觉模型：直透 → 毛玻璃 = 直透 + 磨砂。
+/// 基于 DesktopAcrylicController 的可调毛玻璃背景（WinAppSDK 1.8 composition 管道）。
 /// 本类只在毛玻璃开启时使用（acrylic=true，TintOpacity/LuminosityOpacity 取配置滑块值）。
-/// 关闭毛玻璃时 OverlayWindow 直接 SystemBackdrop = null（连采样模糊一起去掉）+ 画布不透明底色垫底；
-/// 不保留「零参量 acrylic」的原因：DWM 对桌面内容采样本身就带模糊，删掉参量模糊依然在，开关成了摆设。
+/// 「关毛玻璃想透出窗外」另有 TranslucentTintBackdrop（锐利直透 + 纯色）负责：
+/// 两者共用「能看见窗后」的合成管线；本类是其中带磨砂的分支。
 /// </summary>
 public sealed class TunableAcrylicBackdrop : SystemBackdrop
 {

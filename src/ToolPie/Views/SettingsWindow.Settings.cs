@@ -54,7 +54,7 @@ public sealed partial class SettingsWindow
             stack.Children.Add(Section("背景"));
             stack.Children.Add(ColorOnlyRow("背景色", () => o.Background, v => o.Background = v));
             stack.Children.Add(SliderRow("背景色不透明度", o.BackgroundOpacity, 1, v => o.BackgroundOpacity = v));
-            stack.Children.Add(Hint("0 = 只透出毛玻璃 / 背景图，1 = 纯色不透明；毛玻璃关闭时窗口背后是黑底（无 blur 直透），低不透明度会显得接近黑色。"));
+            stack.Children.Add(Hint("0 = 全透明（直接看到窗后桌面/游戏），1 = 纯色不透明；毛玻璃关闭时按此值锐利直透窗外（不模糊），开启时叠加在磨砂材质上。"));
             stack.Children.Add(ImagePathRow("背景图", o.BackgroundImage, v => o.BackgroundImage = v));
             stack.Children.Add(SliderRow("背景图不透明度", o.BackgroundImageOpacity, 1, v => o.BackgroundImageOpacity = v));
             stack.Children.Add(Check("边缘晕影（中心通透、四周渐深）", o.Vignette, v => o.Vignette = v));
@@ -62,7 +62,7 @@ public sealed partial class SettingsWindow
 
             stack.Children.Add(Section("毛玻璃（背景透出）"));
             stack.Children.Add(Check("启用毛玻璃（磨砂）", o.Acrylic, v => o.Acrylic = v));
-            stack.Children.Add(Hint("开启 = 背景实时透出桌面 + 可调磨砂（色调 / 浓度 / 亮度生效）；\n关闭 = 移除毛玻璃：不模糊、不透出（WinUI 无法做无磨砂的直透），底色按不透明度铺在黑底上，想透出桌面就用毛玻璃。"));
+            stack.Children.Add(Hint("开启 = 磨砂透出桌面（色调 / 浓度 / 亮度生效）；\n关闭 = 锐利直透：不模糊，按「背景色不透明度」直接显示窗后的桌面 / 游戏（0 全透、1 实心面板）——只有想要磨砂质感才开。"));
             stack.Children.Add(ColorRow("毛玻璃色调 / 浓度", () => o.AcrylicTint, v => o.AcrylicTint = v,
                 () => o.AcrylicOpacity, v => o.AcrylicOpacity = v));
             stack.Children.Add(SliderRow("毛玻璃亮度层浓度（越低越透）", o.AcrylicLuminosity, 1.0, v => o.AcrylicLuminosity = v));

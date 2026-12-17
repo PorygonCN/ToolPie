@@ -30,7 +30,6 @@ public sealed partial class OverlayWindow : Window
     private bool _exApplied;
     private int _appliedEx;
     private string? _backdropKey;       // backdrop 参数字符串指纹：没变化就跳过重挂
-    private const string SolidBackdropKey = "solid";
     private bool _rectApplied;          // 全屏模式：位置已推
     private RECT _lastRect;             // 全屏模式：上次位置
     private bool _floatingRectApplied;  // 浮窗模式：初始居中只做一次
@@ -142,24 +141,37 @@ public sealed partial class OverlayWindow : Window
         Log.Info("overlay layout persisted");
     }
 
-    /// <summary>按配置维护窗口背景。
-    /// 实测结论（今天已系统性验证）：WinUI3 无法做「锐利直透」——acrylic 材质 0/0 参数自带采样模糊、
-    /// 分层窗口（WS_EX_LAYERED + LWA_ALPHA/COLORKEY）整窗黑屏、DWM 边距黑屏；能看到身后实时画面的
-    /// 唯一机制就是 acrylic 材质（合成管线，桌面内容实时透出）。
-    /// 因此开关语义如下：
-    /// - 开毛玻璃：TunableAcrylicBackdrop，色调/亮度来自配置（滑块真实生效），组件实心；
-    /// - 关毛玻璃：彻底摘掉 backdrop（SystemBackdrop = null）→ 无任何模糊；画布用不透明底色垫底，
-    ///   观感为实心面板。不能保留「零参量 acrylic」——DWM 采样模糊仍在，开关会形同虚设。
+    /// <summary>按配置维护窗口背景。两种「能看见窗后」的机制（同一合成管线）：
+    /// - 开毛玻璃：TunableAcrylicBackdrop（直透 + 磨砂），色调/亮度来自配置，组件实心；
+    /// - 关毛玻璃：TranslucentTintBackdrop（锐利直透 + 纯色），「背景色不透明度」即整窗透出率，
+    ///   低不透明度直接看到窗后的桌面/游戏；不透明度=1 时为不透明实心面板（观感不变）。
+    /// 曾长期采用「关 = SystemBackdrop=null + 画布不透明底色垫底」，那只能得到黑底或实心——
+    /// 因为纯色 backdrop 画刷要经过 ICompositionSupportsSystemBackdrop 才由合成器逐像素混合窗外。
     /// 用参数字符串指纹跳过无变化的重挂，避免每次唤出重建。</summary>
     private void EnsureBackdrop()
     {
         var o = _config.Overlay;
         if (!o.Acrylic)
         {
-            if (_backdropKey == SolidBackdropKey) return;
-            SystemBackdrop = null;          // 完全移除磨砂材质（连采样模糊一起去掉）
-            _backdropKey = SolidBackdropKey;
-            Log.Info("backdrop applied: solid (acrylic off)");
+            var tintColor = UiColor.Parse(o.Background, Math.Clamp(o.BackgroundOpacity, 0, 1));
+            var tintKey = $"tint|{tintColor}";
+            if (tintKey == _backdropKey) return;
+            try
+            {
+                SystemBackdrop = null;
+                SystemBackdrop = new TranslucentTintBackdrop(tintColor, _hwnd);
+                _backdropKey = tintKey;
+                // 画布此前按「未接通」画了不透明底色（直透未激活），这里重绘摘掉，露出窗外
+                _canvas.Refresh();
+                Log.Info($"backdrop applied: tint {tintColor} (acrylic off, opacity={o.BackgroundOpacity:0.###} see-through)");
+            }
+            catch (Exception ex)
+            {
+                // 个别机器/合成器不可用时兜底回实心面板：SystemBackdrop=null + 画布不透明底色
+                SystemBackdrop = null;
+                _backdropKey = $"solid-fallback|{tintColor}";
+                Log.Error($"translucent backdrop failed, fallback to solid: {ex.Message}");
+            }
             return;
         }
 

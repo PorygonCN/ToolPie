@@ -112,8 +112,9 @@ public sealed class CanvasHost : UserControl
             CanvasMenuRequested?.Invoke(p.Position);
             e.Handled = true;
         };
-        // 面板底色：盖在毛玻璃之上，颜色与浓度都来自配置（0 = 只剩毛玻璃）
-        Background = BuildBackground();
+        // 面板底色：盖在毛玻璃之上，颜色与浓度都来自配置（0 = 只剩毛玻璃）；
+        // 透明直透模式（overlay + 毛玻璃关）底色交给窗口背板 backdrop，这里不设
+        Background = BuildBackground(!_editMode && !_cfg.Overlay.Acrylic && TranslucentState.Active);
         SizeChanged += (_, _) => Render();
         Loaded += (_, _) => Render();
 
@@ -157,14 +158,19 @@ public sealed class CanvasHost : UserControl
         _lastH = ActualHeight;
 
         // 面板底色随主题/配置实时刷新（构造只设过一次，主题切换后必须重绘）
-        var bgBrush = BuildBackground();
-        Background = bgBrush;   // 兼容：个别控件模板会画 Background；下面再加显式矩形兜底
+        // 透明直透模式（overlay + 毛玻璃关）：底色由 TranslucentTintBackdrop 挂在窗口背板层，
+        // 画布绝不能再画不透明纯色矩形——一画就把窗外钉死了。此模式只画边缘晕影（中心全透、四面渐深）。
+        // 其余情况（毛玻璃开 / 设置窗预览 / 直透 backdrop 没接上）画布铺背景色，与改版前观感一致。
+        var translucent = !_editMode && !_cfg.Overlay.Acrylic && TranslucentState.Active;
+        var bgBrush = BuildBackground(translucent);
+        Background = bgBrush;   // 兼容：个别控件模板会画 Background；真实渲染以显式矩形/backdrop 为准
 
         // 渲染诊断：记录实际画到底层的画刷，排查「黑色面板」类问题用
         var painted = Background switch
         {
             SolidColorBrush s => s.Color.ToString(),
             RadialGradientBrush r when r.GradientStops.Count > 0 => r.GradientStops[0].Color.ToString(),
+            null => "backdrop (see-through)",
             _ => "unknown",
         };
         Log.Info($"canvas bg painted: theme={_cfg.Theme} acrylic={_cfg.Overlay.Acrylic} color={_cfg.Overlay.Background} opacity={_cfg.Overlay.BackgroundOpacity} brush={painted}");
@@ -184,15 +190,19 @@ public sealed class CanvasHost : UserControl
         _stage.Children.Clear();
         _byUi.Clear();
 
-        // 底色显式层：WinUI3 UserControl 默认模板不渲染 Control.Background（只画内容），
-        // 历史上「毛玻璃关 = 纯黑底」就是它根本没上屏。用铺满画布的矩形保证底色一定画出。
-        _stage.Children.Add(new Rectangle
+        // 底色层：WinUI3 UserControl 默认模板不渲染 Control.Background（只画内容），
+        // 历史上「毛玻璃关 = 纯黑底」就是它根本没上屏。用铺满画布的矩形保证底色一定画出；
+        // 透明直透模式（translucent）底色在窗口背板层（TranslucentTintBackdrop），这里不画。
+        if (bgBrush != null)
         {
-            Width = ActualWidth,
-            Height = ActualHeight,
-            Fill = bgBrush,
-            IsHitTestVisible = false,
-        });
+            _stage.Children.Add(new Rectangle
+            {
+                Width = ActualWidth,
+                Height = ActualHeight,
+                Fill = bgBrush,
+                IsHitTestVisible = false,
+            });
+        }
 
         // 空白点击垫底层：铺满画布的透明矩形（Fill 非 null 才参与命中测试）。
         // 底色为 0/纯毛玻璃时 CanvasHost 自身背景完全透明，空白处整棵 visual 树
@@ -726,21 +736,37 @@ public sealed class CanvasHost : UserControl
             .Cast<AppEntry>()
             .ToList();
 
-    /// <summary>底色画刷：开晕影时用径向渐变（中心透、四周渐深），否则平色。
-    /// 背景色与不透明度始终取配置值（浅色主题也如此——不再把用户选的颜色换成浅色预设）。
-    /// 透明度语义（已与用户确认）：0 = 完全透明只露出毛玻璃/背景图，1 = 纯色；毛玻璃关闭时窗口背后是黑底，
-    /// 低不透明度就是颜色往黑里铺（WinUI 无 blur 直透），这正是「混黑」语义。</summary>
-    private Brush BuildBackground()
+    /// <summary>底色画刷。
+    /// 不透明模式（毛玻璃开 / 设置窗预览）：背景色与不透明度始终取配置值（浅色主题也如此），
+    /// 开晕影时用径向渐变（中心透、四周渐深），否则平色。
+    /// 透明模式（毛玻璃关的 overlay）：返回 null 表示不画纯色（透出窗口背板的 TranslucentTintBackdrop），
+    /// 仅当开了晕影时返回「中心全透 → 四周染背景色」的渐变叠层，保留边缘加深效果。</summary>
+    private Brush? BuildBackground(bool translucent)
     {
         var o = _cfg.Overlay;
-        var opacity = Math.Max(o.BackgroundOpacity, _bgFloor);   // 编辑模式预览保底，真实 overlay 直接用配置值
-        var inner = UiColor.Parse(o.Background, opacity);
 
+        if (!translucent)
+        {
+            var opacity = Math.Max(o.BackgroundOpacity, _bgFloor);   // 编辑模式预览保底，真实 overlay 直接用配置值
+            var inner = UiColor.Parse(o.Background, opacity);
+            if (!o.Vignette || o.VignetteStrength <= 0)
+                return new SolidColorBrush(inner);
+            var edge = UiColor.Parse(o.Background, Math.Min(1, opacity + o.VignetteStrength));
+            return VignetteBrush(inner, edge);
+        }
+
+        // 透明直透模式：中心不染色（窗外内容直接可见），只保留晕影对四周的染色
         if (!o.Vignette || o.VignetteStrength <= 0)
-            return new SolidColorBrush(inner);
+            return null;
 
-        var edge = UiColor.Parse(o.Background, Math.Min(1, opacity + o.VignetteStrength));
+        var seeThrough = UiColor.Parse(o.Background, 0);
+        var edgeTint = UiColor.Parse(o.Background, Math.Min(1, o.VignetteStrength));
+        return VignetteBrush(seeThrough, edgeTint);
+    }
 
+    /// <summary>中心 inner、四周 edge 的径向渐变画刷（晕影用）。</summary>
+    private static RadialGradientBrush VignetteBrush(Windows.UI.Color inner, Windows.UI.Color edge)
+    {
         var brush = new RadialGradientBrush
         {
             Center = new Windows.Foundation.Point(0.5, 0.5),
