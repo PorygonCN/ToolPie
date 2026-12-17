@@ -599,17 +599,14 @@ public sealed class CanvasHost : UserControl
 
     private void OnResizeDrag(IWidgetView wig, double width, double height)
     {
-        if (!_byUi.TryGetValue(wig, out var w) || _metrics == null) return;
-        var m = _metrics;
+        if (_metrics == null) return;
         var el = (FrameworkElement)wig;
-        var step = m.CellSize + m.CellGap;
-        var (spX, spY) = _style.IconSpanFor(w);
-        var cols = SnapToSpan((int)Math.Round((width - m.CellGap) / step), spX, m.Columns - w.Col);
-        var rows = SnapToSpan((int)Math.Round((height - m.CellGap) / step), spY, m.Rows - w.Row);
-        // 实时预览：直接改 UI 尺寸（不落盘）。列/行数已吸附到占格数的整数倍，
-        // 内部分格 cols=ColSpan/spanX 整除，图标格像素恒等于「网格边长×占格数」，不再抖动。
-        el.Width = Math.Max(1, m.Width(cols));
-        el.Height = Math.Max(1, m.Height(rows));
+        // 实时预览：连续跟手，直接改 UI 尺寸（不落盘、不吸附）。
+        // 逐帧量化会让 1px 位移不响应、阈值边沿来回跳（65px 一格）——正是「点不动 / 抖动」的
+        // 来源。吸附只在松手的 OnResizeEnd 做一次。图标格子由组件内部 FitTilesToContent 按
+        // 「网格边长 × 占格数」上限收缩，外部宽度连续变化不会再撑大图标。
+        el.Width = Math.Max(60, width);
+        el.Height = Math.Max(60, height);
     }
 
     private void OnResizeEnd(IWidgetView wig)

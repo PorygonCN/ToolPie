@@ -384,16 +384,16 @@ public sealed class TodoWidget : UserControl, IWidgetView
     {
         var grip = new Border
         {
-            Width = 16,
-            Height = 16,
+            Width = 20,
+            Height = 20,
             Background = UiColor.Brush("#000000", 0),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Bottom,
-            CornerRadius = new CornerRadius(4),
+            CornerRadius = new CornerRadius(5),
             Child = new TextBlock
             {
                 Text = "◢",
-                FontSize = 12,
+                FontSize = 15,
                 Foreground = new SolidColorBrush(UiColor.LabelText(_theme, 0.45)),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -414,19 +414,20 @@ public sealed class TodoWidget : UserControl, IWidgetView
         grip.PointerReleased += OnGripReleased;
         grip.PointerCanceled += OnGripReleased;
         grip.Opacity = 0;                 // 默认隐藏：鼠标悬停到面板上才浮现（见 AttachHoverReveal）
-        grip.IsHitTestVisible = false;
+        grip.IsHitTestVisible = true;     // 常驻命中：仅用 Opacity 控制显示，隐藏时也能按住开拖
         return grip;
     }
 
     /// <summary>拖拽手柄：悬停面板时显示、真正离开才隐藏。
     /// WinUI 指针在父↔子元素间移动会反复触发 Enter/Exit，Exit 用坐标判断是否真的离开面板，
-    /// 避免在列表/输入框间移动时闪烁。</summary>
+    /// 避免在列表/输入框间移动时闪烁。
+    /// 手柄命中常驻（BuildGrip 里 IsHitTestVisible=true），这里只切 Opacity：指针微移导致的
+    /// 瞬时 Exit 不会把它变成“不可点”，右下角永远能按下开拖。</summary>
     private void AttachHoverReveal(Grid host)
     {
         void SetVisible(bool visible)
         {
             _grip.Opacity = visible ? 1 : 0;
-            _grip.IsHitTestVisible = visible;
         }
 
         host.PointerEntered += (_, _) => SetVisible(true);
