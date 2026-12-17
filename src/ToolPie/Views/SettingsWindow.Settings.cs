@@ -210,6 +210,22 @@ public sealed partial class SettingsWindow
     private static TextBlock Hint(string text)
         => new() { Text = text, FontSize = 12, Opacity = 0.55, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
 
+    /// <summary>设置项卡片背景条：每个选项行整体垫一层浅色底 + 细描边圆角，
+    /// 让「选项名 + 值控件」成组、各行纵向对齐（设置窗口固定深色，用低透明白条即可）。</summary>
+    private static UIElement CardRow(UIElement content)
+    {
+        var card = new Border
+        {
+            Background = UiColor.Brush("#FFFFFF", 0.05),
+            BorderBrush = UiColor.Brush("#FFFFFF", 0.07),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(12, 9, 12, 9),
+        };
+        card.Child = content;
+        return card;
+    }
+
     private static UIElement Row(string label, FrameworkElement input)
     {
         var grid = new Grid();
@@ -218,7 +234,7 @@ public sealed partial class SettingsWindow
         grid.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
         Grid.SetColumn(input, 1);
         grid.Children.Add(input);
-        return grid;
+        return CardRow(grid);
     }
 
     /// <summary>单选设置块：文字说明 + RadioButtons，选中即回调索引（立即写配置）。</summary>
@@ -237,14 +253,14 @@ public sealed partial class SettingsWindow
             if (i >= 0 && i < items.Length) setter(i);
         };
         sp.Children.Add(rb);
-        return sp;
+        return CardRow(sp);
     }
 
     private UIElement Check(string label, bool current, Action<bool> setter)
     {
         var box = new CheckBox { Content = label, IsChecked = current };
         _toggles.Add((box, setter));
-        return box;
+        return CardRow(box);
     }
 
     /// <summary>颜色 + 浓度一行：点色块弹调色盘取色（含 hex 精确输入），滑块调不透明度。</summary>
