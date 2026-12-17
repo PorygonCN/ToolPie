@@ -865,12 +865,20 @@ public sealed class CanvasHost : UserControl
         var lineColor = light ? "#1A1F26" : _cfg.Overlay.GridLineColor;
         var lineOpacity = light ? Math.Max(_cfg.Overlay.GridLineOpacity, 0.14) : _cfg.Overlay.GridLineOpacity;
         var lineBrush = UiColor.Brush(lineColor, lineOpacity);
+
+        // 网格线必须与组件共用同一套边界（ContentRight/ContentBottom = 内容右/下缘）：
+        // 若画到 Left(Columns)/Top(Rows) 会多外飘 1 个间距，右/下边框比左/上多出一格，
+        // 组件整体就显得偏左上（这也是四边边距一致的保证）。
+        var contentRight = m.ContentRight;
+        var contentBottom = m.ContentBottom;
+
         var count = Math.Max(1, m.Columns);
         for (var i = 0; i <= count; i++)
         {
+            var x = i == count ? contentRight : m.Left(i);
             var line = new Line
             {
-                X1 = m.Left(i),                 Y1 = m.Top(0), X2 = m.Left(i), Y2 = m.Top(m.Rows),
+                X1 = x, Y1 = m.Top(0), X2 = x, Y2 = contentBottom,
                 Stroke = lineBrush,
                 StrokeThickness = 1,
             };
@@ -879,9 +887,10 @@ public sealed class CanvasHost : UserControl
 
         for (var j = 0; j <= m.Rows; j++)
         {
+            var y = j == m.Rows ? contentBottom : m.Top(j);
             var line = new Line
             {
-                X1 = m.Left(0), Y1 = m.Top(j), X2 = m.Left(m.Columns), Y2 = m.Top(j),
+                X1 = m.Left(0), Y1 = y, X2 = contentRight, Y2 = y,
                 Stroke = lineBrush,
                 StrokeThickness = 1,
             };

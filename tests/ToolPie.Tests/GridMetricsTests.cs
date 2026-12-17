@@ -124,4 +124,37 @@ public class GridMetricsTests
         Assert.True(m.CellSize > 0);
         Assert.True(m.Columns >= 1);
     }
+
+    // ---- 网格线与组件共用内容边界（四边边距一致）----
+
+    [Fact]
+    public void ContentBounds_DoNotOverhangByGap()
+    {
+        // 网格线外框必须落在内容右/下缘，而不是再外飘 1 个 CellGap——
+        // 否则组件相对网格整体偏左上（右/下边框多出一格间距）。
+        var m = GridMetrics.ComputeFromCellSize(1920, 1080, 160, "center", 8);
+        Assert.Equal(m.Left(m.Columns) - m.CellGap, m.ContentRight);
+        Assert.Equal(m.Top(m.Rows) - m.CellGap, m.ContentBottom);
+        Assert.True(m.ContentRight < m.Left(m.Columns), "gap>0 时内容右缘必须严格小于 Left(Columns)");
+        Assert.True(m.ContentBottom < m.Top(m.Rows));
+    }
+
+    [Fact]
+    public void ContentBounds_MatchFullGridSpanWidget()
+    {
+        // 占满整行的组件右缘 == 内容右缘：组件放得下且与网格线正好重合
+        var m = GridMetrics.ComputeFromCellSize(1920, 1080, 160, "center");
+        Assert.Equal(m.ContentRight, m.Left(0) + m.Width(m.Columns));
+        Assert.Equal(m.ContentBottom, m.Top(0) + m.Height(m.Rows));
+        Assert.Equal(m.CellSize, m.ContentRight - (m.PadLeft + m.Width(m.Columns - 1)) - m.CellGap);
+    }
+
+    [Fact]
+    public void ContentBounds_NoGap_EqualLeftColumns()
+    {
+        // 无间距时 Left(Columns) 恰好等于内容右缘（回退也正确）
+        var m = GridMetrics.ComputeFromCellSize(1920, 1080, 160, "center", 0);
+        Assert.Equal(m.Left(m.Columns), m.ContentRight);
+        Assert.Equal(m.Top(m.Rows), m.ContentBottom);
+    }
 }

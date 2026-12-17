@@ -21,6 +21,11 @@ public sealed record GridMetrics
     public double Width(int cols) => cols * CellSize + (cols - 1) * CellGap;
     public double Height(int rows) => rows * CellSize + (rows - 1) * CellGap;
 
+    /// <summary>网格内容区右/下边界（最后一列/行的右/下缘）。注意 ≠ Left(Columns)/Top(Rows)：
+    /// 后者会多出 1 个 CellGap——网格线与组件共用这套内容边界才能做到四边边距一致。</summary>
+    public double ContentRight => PadLeft + Width(Columns);
+    public double ContentBottom => PadTop + Height(Rows);
+
     public bool Fits(int col, int row, int colSpan, int rowSpan)
         => col >= 0 && row >= 0
            && colSpan >= 1 && rowSpan >= 1
