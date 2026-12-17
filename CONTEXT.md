@@ -7,7 +7,7 @@ WinUI 3 桌面快捷启动器（托盘 + 全局热键唤出透明 Launcher 面�
 主线目标：**以最精简代码实现全部功能，样式/功能不缩水，产物体积尽量最小，性能尽力提升**。
 已开源：GitHub `PorygonCN/ToolPie`（MIT，见 README/README.zh-CN）。
 
-## 当前形态（v0.12.0）
+## 当前形态（v0.13.0）
 ```
 publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
   Launcher（~0.3MB，单文件）内嵌 payload.zip
@@ -43,6 +43,7 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 | 0.11.6 | 设置面板导航重构：程序设置拆掉「热键与画布」整节——热键并入「交互行为」、画布并入「面板外观」，「关于」垫底；组件设置下每个组件恰好两个大设置——「组件设置」（分组样式融合页：分组与布局 + 程序与悬停合并为一页）与「具体设置」（实例入口），「分组设置 / 待办设置」大项标题不再计数 | `a64a6bf` |
 | 0.11.7 | 组件装饰改为 hover 才显示：分组 header 的设置齿轮按钮与右下角拖拽手柄（分组/待办通用）默认透明且不响应命中，鼠标悬停到组件上才浮现、真正移出才隐藏（Exit 用坐标判界，避开 WinUI 父子元素移动的反复 Enter/Exit 闪烁） | `6561bbc` |
 | 0.12.0 | 新功能：分组设置「从应用库选择」不再只有默认的记事本/计算器——后台扫开始菜单快捷方式（当前用户+所有用户，`ToolPie.Core/Apps/InstalledAppsScanner`，按解析目标去重、滤噪音、用户级优先、名称排序），选中已装程序即自动入库并挂钩分组（显示名用快捷方式名）；扫描器放 Core 纯逻辑可注入 lnk 解析器，新增 16 项单测 | `f18c335` |
+| 0.13.0 | 新功能：毛玻璃关闭时改为**锐利直透纯色**（`TranslucentTintBackdrop`，PowerToys/WinUIEx TransparentTintBackdrop 同款配方）：带 alpha 的 WUC `CompositionColorBrush` 挂到窗口 `ICompositionSupportsSystemBackdrop.SystemBackdrop` 槽位，DWM blurbehind 1×1 采样区 + ExtendFrame 让合成器真正采样窗后桌面/游戏，前景逐像素透出，「背景色不透明度」=整窗透出率（0.3 即 30% 透），不透明度=1 仍是实心面板；画布直透模式只画晕影不画底色，晕影改为中心全透→四周染背景色（含透明中心改版前的实心修 `b8f0cf6`） | `91de650` |
 
 ## 关键文件
 | 文件 | 职责 |
@@ -55,7 +56,10 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 | `src/ToolPie/Services/IconService.cs` | 图标提取缓存；`GetCachedBitmap` 快路径 / `Prewarm` / Lazy 串行 / PNG 骨架校验 + `InvalidateCache` 自愈 |
 | `src/ToolPie.Core/Apps/InstalledAppsScanner.cs` | 枚举本机已安装程序（开始菜单快捷方式，核心在 Core 可单测）：注入 lnk 解析器、按目标去重、用户级优先、滤噪音；`IconService.ResolveLnkTarget` 供其复用 |
 | `src/ToolPie/Native/NativeMessageWindow.cs` | 消息线程；`WM_RELOAD_HOTKEY` 携带 `_pendingPrimary/Backup` 按值传递 |
-| `src/ToolPie/Views/CanvasHost.cs` | 脏标记；构造时 `IconService.Prewarm` 全部 app 路径；按 `WidgetInstance.Type` 分发到 `LauncherWidget`/`TodoWidget` |
+| `src/ToolPie/Views/CanvasHost.cs` | 脏标记；构造时 `IconService.Prewarm` 全部 app 路径；按 `WidgetInstance.Type` 分发到 `LauncherWidget`/`TodoWidget`；直透模式（`TranslucentState.Active`）只画晕影不画底色 |
+| `src/ToolPie/Views/TranslucentTintBackdrop.cs` | 关毛玻璃时的锐利直透纯色 backdrop：WUC `CompositionColorBrush` 挂 SystemBackdrop 槽位 + `DwmEnableBlurBehindWindow`/`DwmExtendFrameIntoClientArea` 让 DWM 采样窗后 + 消息子类挡 `WM_ERASEBKGND`（黑刷填空）+ 监听 `WM_DWMCOMPOSITIONCHANGED` 重挂；建刷前先 `CreateDispatcherQueueController`（WUC 要求线程有 DQ） |
+| `src/ToolPie/Views/TranslucentState.cs` | 直透模式状态位：画布据此决定不画不透明底色（否则把窗外钉死）；attach 成功置 true、断开置 false，失败兜底实心 |
+| `src/ToolPie/Native/Win32.cs` | 全部 P/Invoke（DWM 透明/托盘图标/高清图标提取/窗口子类化 SUBCLASSPROC 等） |
 | `src/ToolPie/Views/LauncherWidget.cs` | 格子绘制；未缓存先字母占位 + `LoadIconLate` 后台换图，ImageFailed 兜底重试 |
 | `src/ToolPie/Views/IWidgetView.cs` | 组件通用契约（MoveDrag/MoveEnd/菜单/缩放）：宿主用同一套逻辑处理分组与待办面板 |
 | `src/ToolPie/Views/TodoWidget.cs` | 待办面板：待办列表 + 底部输入条，新增/勾选经 `Changed` 落盘 |
@@ -65,7 +69,7 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 
 ## 质量关卡（每次改动必跑）
 1. `dotnet build src\ToolPie -c Release` → 0 警告 0 错误（Launcher 也 build）
-2. `dotnet test tests\ToolPie.Tests -c Release` → 52/52
+2. `dotnet test tests\ToolPie.Tests -c Release` → 54/54
 3. `scripts\restart.ps1` 全链路；确认 `publish/ToolPie.exe` 可运行
 4. 版本号同步：ToolPie.csproj 与 Launcher.csproj 同版本（代码改动才 bump）
 5. 提交（长中文 `-m` 可能被命令扫描器拒 → 用简短 ASCII 信息）
@@ -105,14 +109,15 @@ Behavior 类（关闭行为/置顶/全屏模式等）在事件处理时读实时
 | 热键 | 立即重注册 | v0.9.20 修复（对比 RegisteredPrimary 按值传递） |
 | 窗口模式（全屏/无边框/窗口） | 立即切 presenter | 日志 `window mode=`；avail 变化可验证 |
 | 主题 | 立即重载 | overlay 生效；设置窗口固定深色 |
-| 毛玻璃开关 | 立即 | **v0.9.22 语义**：开=磨砂透出；关=`SystemBackdrop=null` 实心不透明面板 |
-| 毛玻璃色调/浓度/亮度 | 立即 | 仅 acrylic 开启时生效；关时被忽略（画布底色恒不透明） |
+| 毛玻璃开关 | 立即 | **v0.13.0 语义**：开=磨砂透出（TunableAcrylicBackdrop）；关=锐利直透纯色（TranslucentTintBackdrop），画布不再垫底色，「背景色不透明度」即透出率，低透明度直接看到窗外桌面/游戏 |
+| 毛玻璃色调/浓度/亮度 | 立即 | 仅 acrylic 开启时生效；关时被忽略（改走「背景色不透明度」的直透 tint） |
 | 底色/透明/网格线/晕影/版本号 | 立即 | 画布重建生效（BuildBackground） |
 | 组件样式（边框/柔光/投影/圆角/边距/标签/悬停） | 立即 | 整棵画布重建（Reload→BuildCanvas） |
 | 交互开关（关闭/置顶/全屏/焦点） | 即时事件读取 | 事件处理读实时 `_config`，天然热生效 |
 
 被修掉的历史问题：毛玻璃「关」此前是零参量 acrylic——DWM 采样模糊仍在、开关形同虚设
-（v0.9.22 改为完全摘 backdrop + 画布不透明）/ 图标缓存坏 PNG 静默空白（v0.9.22 自愈）。
+（v0.9.22 改为完全摘 backdrop + 画布不透明，但只能黑/实心二选一；v0.13.0 再进化为
+TranslucentTintBackdrop 锐利直透，「背景色不透明度」真正透出窗外内容）/ 图标缓存坏 PNG 静默空白（v0.9.22 自愈）。
 
 ## 设置窗口结构（v0.9.22 重组为 6 页）
 - 程序设置：**热键与画布** / **面板外观** / **交互行为** / **关于**
@@ -134,8 +139,11 @@ Behavior 类（关闭行为/置顶/全屏模式等）在事件处理时读实时
 - 37MB 是架构地板：SDK 投影 23.7 + WinUI 7 + 其他投影 ~6；WinUI3 不支持 Trim，不裁剪
 - 框架依赖 .NET 单文件不支持压缩（NETSDK1176）→ 压缩只能靠 Launcher
 - 配置热键当前为 `Alt+Space`（VK Space）；默认模型 `Win+Alt+Space`
-- 毛玻璃「开」才能实时透出桌面；「关」= 摘掉 backdrop 实心面板。锐利直透在本栈不可行：
-   acrylic 0/0 自带 DWM 采样模糊、分层窗口黑屏、DWM 边距黑屏（已系统性验证，勿再试）
+- 透出桌面有两条路径：开毛玻璃=TunableAcrylicBackdrop（直透+磨砂）；关毛玻璃=TranslucentTintBackdrop（锐利直透+纯色），
+   共用 `ICompositionSupportsSystemBackdrop` 合成管线。锐利直透的关键三点（缺一不可）：
+  WUC 颜色画刷挂 backdrop 槽位（alpha=透出率）、DWM blurbehind 1×1 采样区让 DWM 真采样窗后、
+  消息子类挡 `WM_ERASEBKGND`（默认铺主题底色）。曾有「分层窗口黑屏/DWM 边距黑屏→锐利直透不可行」的旧结论，
+  已验证该结论只因没走 DWM 采样这一步而被推翻
 
 ## 环境要点
 - Windows + pwsh；`%LOCALAPPDATA%\ToolPie\logs\toolpie-YYYYMMDD.log`
