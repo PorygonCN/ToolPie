@@ -26,6 +26,9 @@ public sealed class LauncherWidget : UserControl, IWidgetView
     // 分组常态/悬停画笔字段已移除：分组本身不做悬停变色
     private readonly int _spanX = 1;
     private readonly int _spanY = 1;
+    // 图标格的自然边长 = 网格边长 × 占格数：图标像素只由网格边长锚点决定，
+    // 不随组件宽度拉伸（拖大组件只会塞进更多格子/留白，图标本身不变大）。
+    private readonly double _gridTileX, _gridTileY;
     private readonly WidgetInstance _widget;
     private readonly IReadOnlyList<AppEntry> _apps;
     private readonly Action? _onCellClick;
@@ -121,6 +124,8 @@ public sealed class LauncherWidget : UserControl, IWidgetView
         // FitTilesToContent 按内容区（去掉 frame 内边距/间距）重算，保证整行列都放得下。
         var tileW = Math.Max(1, cellSize * _spanX);
         var tileH = Math.Max(1, cellSize * _spanY);
+        _gridTileX = tileW;
+        _gridTileY = tileH;
         _grid.HorizontalAlignment = HorizontalAlignment.Stretch;
         _grid.VerticalAlignment = VerticalAlignment.Stretch;
         for (var c = 0; c < cols; c++)
@@ -213,10 +218,11 @@ public sealed class LauncherWidget : UserControl, IWidgetView
         _root.RightTapped += OnRootRightTapped;
     }
 
-    /// <summary>内部应用格按「内容区真实可用尺寸」等宽/等高分配，不再照搬画布 cellSize 硬算。
-    /// 外层 frame 的 BoxPadding / border / glow 都会吃掉可用宽度——若格子总宽按画布尺度算满，
-    /// 必然比内容区宽（实测 468 vs 444），最右一列溢出被裁，只显示半拉图标。
-    /// 列宽 = (可用宽 − (列数−1)×列间距) / 列数，行高同理；等宽分配保证整行列完整。
+    /// <summary>内部应用格尺寸：上限 = 图标格自然边长（网格边长 × 占格数，cellSize 锚点），
+    /// 只在内容区放不下时按 (可用宽 − (列数−1)×列间距)/列数 收缩，保证整行列完整不裁切。
+    /// 外层 frame 的 BoxPadding / border / glow 会吃掉可用宽度——若格子总宽按画布尺度算满，
+    /// 必然比内容区宽（实测 468 vs 444），所以用 fit 兜底收缩；但收缩不得超过自然边长，
+    /// 图标像素只跟网格边长绑定、不随组件尺寸浮动。
     /// 值有变化才赋值并触发重排，避免 SizeChanged 无限循环。</summary>
     private void FitTilesToContent()
     {
@@ -233,8 +239,13 @@ public sealed class LauncherWidget : UserControl, IWidgetView
         if (availW < 4 || availH < 4) return;       // 布局未完成时跳过
 
         var gap = Math.Max(0, _s.Layout.CellSpacing);
-        var colW = Math.Max(1, (availW - gap * (cols - 1)) / cols);
-        var rowH = Math.Max(1, (availH - gap * (rows - 1)) / rows);
+        // 图标格像素 = 网格边长 × 占格数（cellSize 锚点），组件多宽都不把图标撑大。
+        // fit 只在内容区放不下天然大小时按下限收缩（BoxPadding/border/glow 吃掉的那部分）。
+        // 旧逻辑取 (availW-gaps)/cols 让图标随组件尺寸浮动，且占格数整除取整时（如 2 格组件
+        // 从 8 格拉到 9 格、cols 仍=4）会把格子撑到 132px（比 114px 大 14%），一松手又跳回，
+        // 就是「有时变大、有时又变回去」的来源。
+        var colW = Math.Max(1, Math.Min(_gridTileX, (availW - gap * (cols - 1)) / cols));
+        var rowH = Math.Max(1, Math.Min(_gridTileY, (availH - gap * (rows - 1)) / rows));
 
         var dirty = false;
         for (var c = 0; c < cols; c++)

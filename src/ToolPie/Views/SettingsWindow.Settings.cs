@@ -170,6 +170,7 @@ public sealed partial class SettingsWindow
             _cellSpanXBox = new NumberBox { Value = w.Cell.SpanX, Minimum = 1, Maximum = 8, SmallChange = 1 };
             _cellSpanYBox = new NumberBox { Value = w.Cell.SpanY, Minimum = 1, Maximum = 8, SmallChange = 1 };
             stack.Children.Add(Row("图标默认占几格（宽 × 高；单个分组可在 overlay 中覆盖）", Two(_cellSpanXBox, _cellSpanYBox)));
+            stack.Children.Add(Hint("图标像素 = 格子边长 × 占格数，跟随「格子边长」缩放、与分组框大小无关；拉大分组只会多放图标，不会把图标撑大。图标放不下时会按框内空间等比收缩。"));
             stack.Children.Add(ColorRow("内部程序边框 / 浓度", () => w.Cell.BorderColor, v => w.Cell.BorderColor = v,
                 () => w.Cell.BorderOpacity, v => w.Cell.BorderOpacity = v));
             stack.Children.Add(ColorRow("内部程序底色 / 浓度", () => w.Cell.Background, v => w.Cell.Background = v,

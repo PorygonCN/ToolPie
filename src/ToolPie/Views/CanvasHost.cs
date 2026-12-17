@@ -603,9 +603,11 @@ public sealed class CanvasHost : UserControl
         var m = _metrics;
         var el = (FrameworkElement)wig;
         var step = m.CellSize + m.CellGap;
-        var cols = Math.Clamp((int)Math.Round((width - m.CellGap) / step), 1, m.Columns - w.Col);
-        var rows = Math.Clamp((int)Math.Round((height - m.CellGap) / step), 1, m.Rows - w.Row);
-        // 实时预览：直接改 UI 尺寸（不落盘）
+        var (spX, spY) = _style.IconSpanFor(w);
+        var cols = SnapToSpan((int)Math.Round((width - m.CellGap) / step), spX, m.Columns - w.Col);
+        var rows = SnapToSpan((int)Math.Round((height - m.CellGap) / step), spY, m.Rows - w.Row);
+        // 实时预览：直接改 UI 尺寸（不落盘）。列/行数已吸附到占格数的整数倍，
+        // 内部分格 cols=ColSpan/spanX 整除，图标格像素恒等于「网格边长×占格数」，不再抖动。
         el.Width = Math.Max(1, m.Width(cols));
         el.Height = Math.Max(1, m.Height(rows));
     }
@@ -616,8 +618,9 @@ public sealed class CanvasHost : UserControl
         var m = _metrics;
         var el = (FrameworkElement)wig;
         var step = m.CellSize + m.CellGap;
-        var wantCols = Math.Clamp((int)Math.Round((el.Width - m.CellGap) / step), 1, m.Columns - w.Col);
-        var wantRows = Math.Clamp((int)Math.Round((el.Height - m.CellGap) / step), 1, m.Rows - w.Row);
+        var (spX, spY) = _style.IconSpanFor(w);
+        var wantCols = SnapToSpan((int)Math.Round((el.Width - m.CellGap) / step), spX, m.Columns - w.Col);
+        var wantRows = SnapToSpan((int)Math.Round((el.Height - m.CellGap) / step), spY, m.Rows - w.Row);
 
         if (wantCols == w.ColSpan && wantRows == w.RowSpan) return;   // 尺寸没变，无需处理
 
@@ -655,6 +658,16 @@ public sealed class CanvasHost : UserControl
         el.Height = Math.Max(1, m.Height(w.RowSpan));
         SaveLayout();
         Render();
+    }
+
+    /// <summary>把「想拉的格数」吸附到占格数的整数倍（≥1，且不超过剩余可放的最大格数）。
+    /// 保证内部分格 ColSpan/spanX 整除：图标格恒为「网格边长 × 占格数」，尺寸不再抖动。</summary>
+    private static int SnapToSpan(int raw, int span, int maxCols)
+    {
+        span = Math.Max(1, span);
+        var maxMultiple = Math.Max(1, (maxCols / span) * span);
+        var snapped = (int)Math.Round((double)Math.Max(1, raw) / span) * span;
+        return Math.Max(1, Math.Min(snapped, maxMultiple));
     }
 
     private static bool Overlaps(int col, int row, int spanX, int spanY, WidgetInstance other)
