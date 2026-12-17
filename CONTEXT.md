@@ -29,6 +29,7 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 | 0.14.0 | 修复图标尺寸随组件拖动变化：内部应用格像素改由**网格边长 × 占格数**锚定（`FitTilesToContent` 上限 = 天然格宽，只在内容区放不下时收缩——拉大分组只会加格子/留白，不再把图标撑大）；拖拽调尺寸吸附到占格数的整数倍（`SnapToSpan`），消灭 `ColSpan/spanX` 整除取整造成的「8→9 格图标涨 14%、一松手又变回去」的非单调抖动 | `11f737f` |
 | 0.14.0 | 默认配置整理为 demo：应用库内置 8 个 Windows 全系系统程序（记事本 / 计算器 / 画图 / 文件资源管理器 / 任务管理器 / 控制面板 / 系统信息 / 字符映射表，路径稳定无需装软件）；画布预置三组件（「常用程序」「系统工具」两组应用 + 「待办清单」面板含 3 条示例、1 条已完成），布局 ≤8×4 小屏也放得下；overlay 默认开启淡网格、版本号角标默认关；另附可整体拷贝的参考件 `config/demo.toolpie.json`（与代码默认完全一致） | `7b88233` |
 | 0.14.0 | 设置面板底部操作栏新增「恢复默认」：确认后整体写回内置 demo 默认（`ConfigService.ResetToDefault`），旧配置自动备份 `toolpie.json.bak`；随后重读配置并整页重建（`BuildSettingsSections` 改为可重跑、清空 `_toggles`），overlay 经 hot-reload 自动刷新 | `ed0df00` |
+| 0.14.0 | 修复右下角拖拽缩放「点不动 / 抖动」：① 拖拽手柄命中区域常驻（`IsHitTestVisible=true`），`AttachHoverReveal` 只切 Opacity——指针微移触发的瞬时 `PointerExited` 不再把手柄变成“不可点”，右下角永远能按下；同时命中区 16×16→20×20、三角 12→15px；② `OnResizeDrag` 取消逐帧 `SnapToSpan` 量化、改连续跟手（不落盘不吸附），只在松手 `OnResizeEnd` 吸附一次并存档——逐帧量化让 1px 位移不响应、65px 阈值边沿来回跳，正是“拖不动 + 抖”的来源 | `949b7b1` |
 | 0.9.16 | 重构清理：删死代码/平铺转发属性/合并写盘 | `7545e02` |
 | 0.9.17 | 框架依赖单文件，删 Bootstrap + payload 链路（45.2→37.3MB） | `04ccec5` |
 | 0.9.18 | CanvasHost 脏标记，唤出跳过全量重建 | `759f5f7` |
@@ -76,7 +77,7 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 
 ## 质量关卡（每次改动必跑）
 1. `dotnet build src\ToolPie -c Release` → 0 警告 0 错误（Launcher 也 build）
-2. `dotnet test tests\ToolPie.Tests -c Release` → 54/54
+2. `dotnet test tests\ToolPie.Tests -c Release` → 64/64
 3. `scripts\restart.ps1` 全链路；确认 `publish/ToolPie.exe` 可运行
 4. 版本号同步：ToolPie.csproj 与 Launcher.csproj 同版本（代码改动才 bump）
 5. 提交（长中文 `-m` 可能被命令扫描器拒 → 用简短 ASCII 信息）
