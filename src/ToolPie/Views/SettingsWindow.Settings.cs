@@ -84,6 +84,10 @@ public sealed partial class SettingsWindow
             var stack = NewStack();
             stack.Children.Add(Hint("保存后即时生效（配置热加载），无需重启。"));
 
+            stack.Children.Add(Section("启动"));
+            stack.Children.Add(Check("开机时自动启动 ToolPie", _cfg.Window.Behavior.AutoStart, v => _cfg.Window.Behavior.AutoStart = v));
+            stack.Children.Add(Hint("写入当前用户的启动项（注册表）；托盘图标右键菜单可快捷开/关，两端状态始终一致。"));
+
             stack.Children.Add(Section("热键"));
             _hotkeyBox = new TextBox { Text = _cfg.Window.Hotkey.Primary, Width = 240 };
             _hotkeyBox.KeyDown += OnHotkeyKeyDown;

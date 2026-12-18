@@ -75,10 +75,12 @@ public static class Win32
     public const uint NIF_INFO = 0x00000010;
     public const uint NIF_SHOWTIP = 0x00000080;
     public const uint NIIF_ERROR = 0x00000003;
+    public const uint NIIF_INFO = 0x00000001;
 
     // ---- 菜单 ----
     public const uint MF_STRING = 0x00000000;
     public const uint MF_SEPARATOR = 0x00000800;
+    public const uint MF_CHECKED = 0x00000008;
     public const uint TPM_LEFTALIGN = 0x0000;
     public const uint TPM_RIGHTBUTTON = 0x0002;
     public const uint TPM_RETURNCMD = 0x0100;
@@ -558,4 +560,30 @@ public static class Win32
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool RemoveWindowSubclass(IntPtr hWnd, SUBCLASSPROC pfnSubclass,
         UIntPtr uIdSubclass);
+
+    // ---- 注册表（开机自启 Run 键）----
+    public static readonly IntPtr HKEY_CURRENT_USER = new(0x80000001);
+    public const int ERROR_SUCCESS = 0;
+    public const int ERROR_FILE_NOT_FOUND = 2;
+    public const int KEY_QUERY_VALUE = 0x0001;
+    public const int KEY_SET_VALUE = 0x0002;
+    public const int REG_SZ = 1;
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern int RegOpenKeyExW(IntPtr hKey, string lpSubKey,
+        uint ulOptions, int samDesired, out IntPtr phkResult);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern int RegQueryValueExW(IntPtr hKey, string? lpValueName,
+        IntPtr lpReserved, out int lpType, byte[]? lpData, ref int lpcbData);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern int RegSetValueExW(IntPtr hKey, string lpValueName,
+        int Reserved, int dwType, byte[] lpData, int cbData);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern int RegDeleteValueW(IntPtr hKey, string? lpValueName);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    public static extern int RegCloseKey(IntPtr hKey);
 }

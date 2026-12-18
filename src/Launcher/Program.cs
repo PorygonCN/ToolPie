@@ -34,6 +34,12 @@ internal static class Program
                 Directory.Move(tmp, appDir);
             }
 
+            // 开机自启目标：把外层启动器自身路径留给内层程序（Run 键必须指外层 exe，
+            // 内层 exe 在 %LOCALAPPDATA%\ToolPie\app\{hash} 的目录随 payload 哈希变化，更新后会失效）。
+            // 每次启动都刷新，启动器被移动/复制后自启目标也随之更新。
+            try { File.WriteAllText(Path.Combine(appDir, "launcher.path"), Environment.ProcessPath ?? "ToolPie.exe"); }
+            catch { /* 标记写不进不阻塞启动 */ }
+
             var exe = Path.Combine(appDir, "ToolPie.exe");
             var psi = new ProcessStartInfo(exe)
             {

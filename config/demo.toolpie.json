@@ -38,6 +38,7 @@
       "FocusWaitMs": 1500,
       "ResistFullscreenApps": false,
       "TopmostOnShow": true,
+      "AutoStart": false,
       "FullscreenMode": "exclusive",
       "TrayClickAction": "toggle",
       "TrayToggleFollowsHotkeySetting": true

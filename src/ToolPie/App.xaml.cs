@@ -7,6 +7,7 @@ using ToolPie.Config;
 using ToolPie.Native;
 using ToolPie.Services;
 using ToolPie.Views;
+using static ToolPie.Native.Win32;
 
 namespace ToolPie;
 
@@ -45,6 +46,8 @@ public partial class App : Application
         Log.SessionStart("ToolPie start");
         _uiQueue = DispatcherQueue.GetForCurrentThread();
         _config = ConfigService.Load();
+        // 开机自启：配置是唯一事实源，启动时把配置值同步到注册表（幂等，值一致则不写）
+        StartupService.Sync(_config.Window.Behavior.AutoStart);
 
         var cfg = _config.Window;
         _msgWindow = NativeMessageWindow.Start(w =>
@@ -119,6 +122,8 @@ public partial class App : Application
 
             _config = next;
             _overlay?.Reload(next.Window, next.Widget, next.Apps, next.Canvas);
+            // 热加载同样同步自启：手动改 toolpie.json 或设置页保存后配置即事实源
+            StartupService.Sync(next.Window.Behavior.AutoStart);
             Log.Info("config reloaded from validated file");
         }
         catch (Exception ex)
@@ -136,7 +141,12 @@ public partial class App : Application
         }
 
         _settings = new SettingsWindow(_config!);
-        _settings.ConfigSaved += () => Log.Info("settings saved from UI");
+        _settings.ConfigSaved += () =>
+        {
+            Log.Info("settings saved from UI");
+            // 覆盖热加载关闭的情况：保存即把配置里的自启值同步到注册表
+            StartupService.Sync(_config!.Window.Behavior.AutoStart);
+        };
         // 取消设置：内存已回滚到盘上值，让 overlay 也同步这份回滚
         _settings.ConfigDismissed += () => _overlay?.Reload(
             _config!.Window, _config!.Widget, _config!.Apps, _config.Canvas);
@@ -180,6 +190,9 @@ public partial class App : Application
             case TrayIcon.MenuSettings:
                 OpenSettings();
                 break;
+            case TrayIcon.MenuAutoStart:
+                ToggleAutoStart();
+                break;
             case TrayIcon.MenuExit:
                 Log.Info("exit from tray menu");
                 _tray?.Dispose();
@@ -187,5 +200,33 @@ public partial class App : Application
                 Environment.Exit(0);
                 break;
         }
+    }
+
+    /// <summary>托盘菜单快捷开关：翻转自启。改注册表 + 落盘配置（注册表失败也要落盘，
+    /// 配置仍是唯一事实源，下次启动会再同步）。</summary>
+    private void ToggleAutoStart()
+    {
+        if (_config == null) return;
+
+        var wanted = !_config.Window.Behavior.AutoStart;
+        _config.Window.Behavior.AutoStart = wanted;
+        var actual = StartupService.Sync(wanted);
+        try
+        {
+            ConfigService.SaveAll(_config.Window, _config.Widget, _config.Apps, _config.Canvas);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("auto-start config persist failed: " + ex.Message);
+        }
+
+        Log.Info($"auto-start toggled to {wanted}, registry={actual}");
+        _tray?.ShowBalloon("开机自启",
+            actual == wanted
+                ? (wanted
+                    ? "已开启：登录 Windows 后自动启动 ToolPie"
+                    : "已关闭：登录后不再自动启动 ToolPie")
+                : "注册表写入失败，开机自启未生效（详见日志）",
+            actual == wanted ? NIIF_INFO : NIIF_ERROR);
     }
 }

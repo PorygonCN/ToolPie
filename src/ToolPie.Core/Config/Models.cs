@@ -219,6 +219,12 @@ public sealed class BehaviorConfig
 
     /// <summary>托盘左键是否跟随 ToggleOnHotkey（仅当 TrayClickAction=toggle 时有效）。</summary>
     public bool TrayToggleFollowsHotkeySetting { get; set; } = true;
+
+    /// <summary>
+    /// 开机自启（默认关闭）。写 HKCU\...\CurrentVersion\Run 的「ToolPie」值，
+    /// 由启动 / 设置保存 / 配置热加载时同步到注册表；设置页与托盘右键菜单改的是同一状态。
+    /// </summary>
+    public bool AutoStart { get; set; } = false;
 }
 
 public sealed class ConfigSection
