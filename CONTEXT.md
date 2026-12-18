@@ -22,6 +22,7 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 ## 版本历史
 | 版本 | 内容 | 提交 |
 |---|---|---|
+| dev（未发版） | 新功能：开机自启——设置面板「交互行为 → 启动」新增开关（默认关），托盘右键菜单新增「开机自启」项（勾选状态反映注册表实际状态，两处共用同一状态）；写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的「ToolPie」值，目标路径取外层启动器（Launcher 每次释放时写入 `launcher.path` 标记；不能指内层解压 exe，其目录随 payload 哈希变化、更新后失效）；配置键 `window.behavior.autoStart` 是唯一事实源，启动 / 设置保存 / 配置热加载 / 托盘切换四个入口统一同步到注册表（幂等） | `beeb861` |
 | 0.14.0 | 发布前准备：README/中文说明重排（首屏真实截图、默认热键改 `Win+Alt+Space`、测试条数改「全部通过」）；新增 `docs/screenshots/`（启动面板 × 设置窗口真实截图）与发版说明 `docs/release-notes/`；CI 发版步骤在有对应版本说明文件时优先 `--notes-file`，否则退回 `--generate-notes` | `0783bf5` |
 | 0.14.0 | 新功能：画布网格改为「格子边长」锚点——面板外观→画布新增**格子边长** NumberBox（40-400，默认 160），列数/行数由程序按画布尺寸反推（FHD≈12 列、4K≈24 列，任意分辨率格子视觉大小一致；组件尺寸、组内图标本就以格为单位）；`window.canvas.cellSize` 为真正可设项，`columns` 沦为渲染期回写的记录值（手工改会被下次渲染复核覆盖），移除旧 `cellMinSize`；网格变小导致 span 超界时只在渲染期局部压回、绝不写回配置（避免任意小窗口/副屏渲染把组件 span 永久改小落盘） | `8c716f2` |
 | 0.14.0 | 修复：网格线外框画在 Left(columns)/Top(rows) 会右、下多外飘 1 个 BoxMargin（组件相对网格整体偏左上）；改为与内容区共用 ContentRight/ContentBottom，四边边距完全一致（附 3 条不变量单测） | `2368e04` |
