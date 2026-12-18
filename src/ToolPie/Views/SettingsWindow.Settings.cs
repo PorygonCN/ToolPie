@@ -18,7 +18,6 @@ public sealed partial class SettingsWindow
     private NumberBox _borderThicknessBox = null!;
     private NumberBox _cellSizeBox = null!;
     private NumberBox _cornerRadiusBox = null!;
-    private NumberBox _hoverScaleBox = null!;
     private NumberBox _animMsBox = null!;
     private NumberBox _glowThicknessBox = null!;
     private NumberBox _boxMarginBox = null!;
@@ -214,9 +213,7 @@ public sealed partial class SettingsWindow
                 () => w.Hover.BorderOpacity, v => w.Hover.BorderOpacity = v));
             stack.Children.Add(ColorRow("悬停底色 / 浓度", () => w.Hover.Background, v => w.Hover.Background = v,
                 () => w.Hover.BackgroundOpacity, v => w.Hover.BackgroundOpacity = v));
-            _hoverScaleBox = new NumberBox { Value = w.Hover.Scale, Minimum = 1, Maximum = 1.3, SmallChange = 0.01 };
             _animMsBox = new NumberBox { Value = o.AnimationMs, Minimum = 0, Maximum = 1000, SmallChange = 50 };
-            stack.Children.Add(Row("悬停放大倍数", _hoverScaleBox));
             stack.Children.Add(Row("面板动画时长（毫秒）", _animMsBox));
 
             sections.Add(new("组件设置", "组件设置", Page(stack)));
@@ -530,7 +527,6 @@ public sealed partial class SettingsWindow
 
         _cfg.Widget.Frame.BorderThickness = _borderThicknessBox.Value;
         _cfg.Widget.Frame.CornerRadius = (int)_cornerRadiusBox.Value;
-        _cfg.Widget.Hover.Scale = _hoverScaleBox.Value;
         _cfg.Widget.Frame.GlowThickness = _glowThicknessBox.Value;
         _cfg.Widget.Layout.BoxMargin = _boxMarginBox.Value;
         _cfg.Widget.Layout.BoxPadding = _boxPaddingBox.Value;

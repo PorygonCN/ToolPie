@@ -153,7 +153,6 @@ public sealed class WidgetHeaderStyle
 public sealed class WidgetHoverStyle
 {
     public bool Animation { get; set; } = true;
-    public double Scale { get; set; } = 1.05;
     public string BorderColor { get; set; } = "#5B9CFF";  // 精炼强调蓝：悬停只亮一圈描边，不炸色
     public double BorderOpacity { get; set; } = 0.70;
     public string Background { get; set; } = "#FFFFFF";   // 悬停瓷片更亮一层：聚光灯效果

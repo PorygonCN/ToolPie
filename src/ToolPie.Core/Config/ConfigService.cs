@@ -205,7 +205,6 @@ public sealed class ConfigService
         ("HeaderFontSize", "Header", "FontSize"),
         // 悬停
         ("HoverAnimation", "Hover", "Animation"),
-        ("HoverScale", "Hover", "Scale"),
         ("HoverBorderColor", "Hover", "BorderColor"),
         ("HoverBorderOpacity", "Hover", "BorderOpacity"),
         ("HoverBackground", "Hover", "Background"),

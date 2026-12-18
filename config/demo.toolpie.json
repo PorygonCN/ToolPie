@@ -94,7 +94,6 @@
     },
     "Hover": {
       "Animation": true,
-      "Scale": 1.05,
       "BorderColor": "#5B9CFF",
       "BorderOpacity": 0.7,
       "Background": "#FFFFFF",
