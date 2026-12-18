@@ -47,6 +47,10 @@
       "HotReload": true,
       "HotReloadDebounceMs": 300
     },
+    "Update": {
+      "CheckOnStartup": true,
+      "Mode": "notify"
+    },
     "WindowMode": "fullscreen",
     "Theme": "dark"
   },

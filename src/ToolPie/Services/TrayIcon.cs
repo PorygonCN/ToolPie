@@ -20,6 +20,7 @@ public sealed class TrayIcon : IDisposable
 
     public event Action? LeftClick;
     public event Action<int>? MenuItemClicked;
+    public event Action? BalloonClicked;
 
     public TrayIcon(NativeMessageWindow msgWindow)
     {
@@ -84,6 +85,11 @@ public sealed class TrayIcon : IDisposable
         if (mouseMsg == WM_LBUTTONUP)
         {
             LeftClick?.Invoke();
+        }
+        else if (mouseMsg == NIN_BALLOONUSERCLICK)
+        {
+            // 气泡被点击（更新提醒等场景由订阅方处理打开链接）
+            BalloonClicked?.Invoke();
         }
         else if (mouseMsg == WM_RBUTTONUP)
         {

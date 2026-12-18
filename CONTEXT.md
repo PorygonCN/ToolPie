@@ -22,6 +22,7 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 ## 版本历史
 | 版本 | 内容 | 提交 |
 |---|---|---|
+| dev（未发版） | 新功能：自动检查更新——设置面板新增「程序设置 → 更新」页（启动时自动检查开关，默认开；发现新版本时「仅提醒 / 自动下载更新」二选一 + 「立即检查更新」按钮）；启动时静默查 `api.github.com/repos/PorygonCN/ToolPie/releases/latest`，仅在发现新版本时打扰；提醒模式用托盘气泡（点击气泡跳转 GitHub 发布页，新增 NIN_BALLOONUSERCLICK 处理）；自动模式下载发布资产（校验 MZ 头）后用后台 PS 脚本替换启动器并重启；检查/解析逻辑放 `ToolPie.Core.Update.UpdateCheck`（含单测），网络编排在 `UpdateService` | （待填） |
 | dev（未发版） | 新功能：开机自启——设置面板「交互行为 → 启动」新增开关（默认关），托盘右键菜单新增「开机自启」项（勾选状态反映注册表实际状态，两处共用同一状态）；写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的「ToolPie」值，目标路径取外层启动器（Launcher 每次释放时写入 `launcher.path` 标记；不能指内层解压 exe，其目录随 payload 哈希变化、更新后失效）；配置键 `window.behavior.autoStart` 是唯一事实源，启动 / 设置保存 / 配置热加载 / 托盘切换四个入口统一同步到注册表（幂等） | `beeb861` |
 | 0.14.0 | 发布前准备：README/中文说明重排（首屏真实截图、默认热键改 `Win+Alt+Space`、测试条数改「全部通过」）；新增 `docs/screenshots/`（启动面板 × 设置窗口真实截图）与发版说明 `docs/release-notes/`；CI 发版步骤在有对应版本说明文件时优先 `--notes-file`，否则退回 `--generate-notes` | `0783bf5` |
 | 0.14.0 | 新功能：画布网格改为「格子边长」锚点——面板外观→画布新增**格子边长** NumberBox（40-400，默认 160），列数/行数由程序按画布尺寸反推（FHD≈12 列、4K≈24 列，任意分辨率格子视觉大小一致；组件尺寸、组内图标本就以格为单位）；`window.canvas.cellSize` 为真正可设项，`columns` 沦为渲染期回写的记录值（手工改会被下次渲染复核覆盖），移除旧 `cellMinSize`；网格变小导致 span 超界时只在渲染期局部压回、绝不写回配置（避免任意小窗口/副屏渲染把组件 span 永久改小落盘） | `8c716f2` |

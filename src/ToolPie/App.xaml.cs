@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using ToolPie.Config;
+using ToolPie.Core.Update;
 using ToolPie.Native;
 using ToolPie.Services;
 using ToolPie.Views;
@@ -21,6 +23,8 @@ public partial class App : Application
     private TrayIcon? _tray;
     private OverlayWindow? _overlay;
     private DispatcherQueue? _uiQueue;
+    private string? _pendingUpdateUrl;
+    private bool _updating;
 
     public App()
     {
@@ -60,6 +64,7 @@ public partial class App : Application
             var tray = new TrayIcon(w);
             tray.LeftClick += () => Ui(() => OnTrayLeftClick());
             tray.MenuItemClicked += id => Ui(() => OnTrayMenu(id));
+            tray.BalloonClicked += () => Ui(() => OnBalloonClicked());
             _tray = tray;
         });
 
@@ -93,6 +98,10 @@ public partial class App : Application
             _watcher.Changed += file => Ui(() => OnConfigFileChanged(file));
             Log.Info("config watcher started: " + ConfigService.ConfigDir);
         }
+
+        // 自动检查更新（可配置关闭）：静默查 GitHub 发布页，仅在发现新版本时按模式提醒或自动更新
+        if (_config.Window.Update.CheckOnStartup)
+            _ = CheckForUpdatesOnStartupAsync();
     }
 
     private void OnConfigFileChanged(string file)
@@ -228,5 +237,96 @@ public partial class App : Application
                     : "已关闭：登录后不再自动启动 ToolPie")
                 : "注册表写入失败，开机自启未生效（详见日志）",
             actual == wanted ? NIIF_INFO : NIIF_ERROR);
+    }
+
+    /// <summary>启动时自动检查更新：静默进行，无新版本只在日志留痕；有新版本按 Update.Mode 提醒或自动更新。</summary>
+    private async Task CheckForUpdatesOnStartupAsync()
+    {
+        if (_updating) return;
+        _updating = true;
+        try
+        {
+            var info = await FetchLatestOrNullAsync();
+            if (info == null) return;
+
+            var current = Version.TryParse(AppInfo.Version, out var cv) ? cv : new Version(0, 0, 0);
+            if (!UpdateCheck.IsNewer(info, current))
+            {
+                Log.Info($"update check: up to date (v{AppInfo.Version}, latest {info.Tag})");
+                return;
+            }
+
+            Log.Info($"update available: tag={info.Tag} current={AppInfo.Version}");
+            if (_config!.Window.Update.Mode == "auto")
+            {
+                await RunAutoUpdateAsync(info);
+            }
+            else
+            {
+                _pendingUpdateUrl = info.ReleaseUrl;
+                _tray?.ShowBalloon("发现新版本 " + info.Tag,
+                    "点击此通知前往 GitHub 发布页下载更新（当前 v" + AppInfo.Version + "）", NIIF_INFO);
+            }
+        }
+        finally
+        {
+            _updating = false;
+        }
+    }
+
+    /// <summary>自动模式：下载最新发布资产 → 拉起后台更新脚本 → 退出本进程。</summary>
+    private async Task RunAutoUpdateAsync(UpdateInfo info)
+    {
+        _tray?.ShowBalloon("发现新版本 " + info.Tag, "正在后台下载更新，完成后自动重启…", NIIF_INFO);
+        try
+        {
+            var tmp = Path.Combine(Path.GetTempPath(), "ToolPie-update");
+            var newExe = await UpdateService.DownloadAssetAsync(info, tmp);
+            if (newExe == null)
+            {
+                Log.Error("auto-update download failed or bad file");
+                _tray?.ShowBalloon("更新下载失败", "下载内容校验未通过，请到 GitHub 发布页手动下载", NIIF_ERROR);
+                return;
+            }
+
+            UpdateService.LaunchUpdater(newExe, StartupService.StartupTargetPath());
+            Log.Info("auto-update: updater launched, exiting current instance");
+            Environment.Exit(0);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("auto-update failed: " + ex.Message);
+            _tray?.ShowBalloon("更新失败", "自动更新出错，请到 GitHub 发布页手动下载：\n" + ex.Message, NIIF_ERROR);
+        }
+    }
+
+    private async Task<UpdateInfo?> FetchLatestOrNullAsync()
+    {
+        try
+        {
+            return await UpdateService.FetchLatestAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("update check failed: " + ex.Message);
+            return null;
+        }
+    }
+
+    /// <summary>点托盘气泡：若这是「发现新版本」提醒则打开对应发布页。</summary>
+    private void OnBalloonClicked()
+    {
+        var url = _pendingUpdateUrl;
+        if (string.IsNullOrEmpty(url)) return;
+        _pendingUpdateUrl = null;
+        Log.Info("open update page from balloon click: " + url);
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Log.Error("open update page failed: " + ex.Message);
+        }
     }
 }

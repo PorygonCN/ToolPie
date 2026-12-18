@@ -77,6 +77,10 @@ public static class Win32
     public const uint NIIF_ERROR = 0x00000003;
     public const uint NIIF_INFO = 0x00000001;
 
+    /// <summary>托盘气泡事件（加大/点击等），lParam 低字位；用于「点击通知跳转更新页」。
+    /// NIN_BALLOONSHOW=0x402 / NIN_BALLOONUSERCLICK=0x405。</summary>
+    public const uint NIN_BALLOONUSERCLICK = 0x0405; // WM_USER(0x0400) + 5
+
     // ---- 菜单 ----
     public const uint MF_STRING = 0x00000000;
     public const uint MF_SEPARATOR = 0x00000800;
