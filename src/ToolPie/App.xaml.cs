@@ -101,7 +101,7 @@ public partial class App : Application
 
         // 自动检查更新（可配置关闭）：静默查 GitHub 发布页，仅在发现新版本时按模式提醒或自动更新
         if (_config.Window.Update.CheckOnStartup)
-            _ = CheckForUpdatesOnStartupAsync();
+            _ = CheckForUpdateAsync(userInitiated: false);
     }
 
     private void OnConfigFileChanged(string file)
@@ -202,6 +202,9 @@ public partial class App : Application
             case TrayIcon.MenuAutoStart:
                 ToggleAutoStart();
                 break;
+            case TrayIcon.MenuCheckUpdate:
+                _ = CheckForUpdateAsync(userInitiated: true);
+                break;
             case TrayIcon.MenuExit:
                 Log.Info("exit from tray menu");
                 _tray?.Dispose();
@@ -239,34 +242,42 @@ public partial class App : Application
             actual == wanted ? NIIF_INFO : NIIF_ERROR);
     }
 
-    /// <summary>启动时自动检查更新：静默进行，无新版本只在日志留痕；有新版本按 Update.Mode 提醒或自动更新。</summary>
-    private async Task CheckForUpdatesOnStartupAsync()
+    /// <summary>检查更新。userInitiated=false（启动静默）时无新版本不打扰；
+    /// =true（托盘「检查更新」手动触发）时无论结果都弹气泡反馈。</summary>
+    private async Task CheckForUpdateAsync(bool userInitiated)
     {
         if (_updating) return;
         _updating = true;
         try
         {
             var info = await FetchLatestOrNullAsync();
-            if (info == null) return;
-
-            var current = Version.TryParse(AppInfo.Version, out var cv) ? cv : new Version(0, 0, 0);
-            if (!UpdateCheck.IsNewer(info, current))
+            if (info == null)
             {
-                Log.Info($"update check: up to date (v{AppInfo.Version}, latest {info.Tag})");
+                if (userInitiated)
+                    _tray?.ShowBalloon("检查更新失败", "无法访问 GitHub（网络或仓库异常），详见日志", NIIF_ERROR);
                 return;
             }
 
-            Log.Info($"update available: tag={info.Tag} current={AppInfo.Version}");
-            if (_config!.Window.Update.Mode == "auto")
+            var current = Version.TryParse(AppInfo.Version, out var cv) ? cv : new Version(0, 0, 0);
+            if (UpdateCheck.IsNewer(info, current))
             {
-                await RunAutoUpdateAsync(info);
+                Log.Info($"update available: tag={info.Tag} current={AppInfo.Version}");
+                if (_config!.Window.Update.Mode == "auto")
+                {
+                    await RunAutoUpdateAsync(info);
+                }
+                else
+                {
+                    _pendingUpdateUrl = info.ReleaseUrl;
+                    _tray?.ShowBalloon("发现新版本 " + info.Tag,
+                        "点击此通知前往 GitHub 发布页下载更新（当前 v" + AppInfo.Version + "）", NIIF_INFO);
+                }
+                return;
             }
-            else
-            {
-                _pendingUpdateUrl = info.ReleaseUrl;
-                _tray?.ShowBalloon("发现新版本 " + info.Tag,
-                    "点击此通知前往 GitHub 发布页下载更新（当前 v" + AppInfo.Version + "）", NIIF_INFO);
-            }
+
+            Log.Info($"update check: up to date (v{AppInfo.Version}, latest {info.Tag})");
+            if (userInitiated)
+                _tray?.ShowBalloon("已是最新版本", "当前 v" + AppInfo.Version + " 已是最新版", NIIF_INFO);
         }
         finally
         {

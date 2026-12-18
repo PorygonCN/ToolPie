@@ -122,13 +122,18 @@ public sealed partial class SettingsWindow
             sections.Add(new("程序设置", "交互行为", Page(stack)));
         }
 
-        // ---- 更新：自动检查 GitHub 新版本（提醒 / 自动下载）----
+        // ---- 关于（程序设置里放最下面）----
         {
             var stack = NewStack();
             var u = _cfg.Window.Update;
-            stack.Children.Add(Hint("启动时静默查询 GitHub 发布页是否有新版本；没有更新不会打扰，只有发现新版本才提醒。"));
+            stack.Children.Add(new TextBlock
+            {
+                Text = $"ToolPie v{AppInfo.Version}",
+                Opacity = 0.9,
+                TextWrapping = TextWrapping.Wrap,
+            });
 
-            stack.Children.Add(Section("检查更新"));
+            stack.Children.Add(Section("更新"));
             stack.Children.Add(Check("启动时自动检查更新", u.CheckOnStartup, v => u.CheckOnStartup = v));
             stack.Children.Add(ChoiceBlock("发现新版本时",
                 new[] { "仅提醒：弹通知，点击跳转 GitHub 发布页", "自动下载并更新（下载校验后自动重启）" },
@@ -143,25 +148,14 @@ public sealed partial class SettingsWindow
             checkBtn.Click += async (_, _) => await CheckUpdateNowAsync();
             checkRow.Children.Add(new TextBlock
             {
-                Text = "当前版本 v" + AppInfo.Version,
+                Text = "核对最新版（当前 v" + AppInfo.Version + "）",
                 VerticalAlignment = VerticalAlignment.Center,
+                Opacity = 0.8,
             });
             Grid.SetColumn(checkBtn, 1);
             checkRow.Children.Add(checkBtn);
             stack.Children.Add(CardRow(checkRow));
 
-            sections.Add(new("程序设置", "更新", Page(stack)));
-        }
-
-        // ---- 关于（程序设置里放最下面）----
-        {
-            var stack = NewStack();
-            stack.Children.Add(new TextBlock
-            {
-                Text = $"ToolPie v{AppInfo.Version}",
-                Opacity = 0.9,
-                TextWrapping = TextWrapping.Wrap,
-            });
             stack.Children.Add(Check("右下角显示版本号（判断是否最新发布用）", o.ShowVersion, v => o.ShowVersion = v));
             stack.Children.Add(Hint("配置：%APPDATA%\\ToolPie\\toolpie.json（改完保存即热生效）\n日志：%LOCALAPPDATA%\\ToolPie\\logs\\toolpie-YYYYMMDD.log\n图标缓存：%LOCALAPPDATA%\\ToolPie\\icons"));
 

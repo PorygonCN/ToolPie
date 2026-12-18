@@ -13,6 +13,7 @@ public sealed class TrayIcon : IDisposable
     public const int MenuSettings = 1002;
     public const int MenuExit = 1003;
     public const int MenuAutoStart = 1004;
+    public const int MenuCheckUpdate = 1005;
 
     private readonly NativeMessageWindow _msgWindow;
     private readonly IntPtr _icon;
@@ -105,6 +106,7 @@ public sealed class TrayIcon : IDisposable
         AppendMenu(menu, MF_SEPARATOR, IntPtr.Zero, "");
         // 每次弹菜单都重查注册表实际状态，勾选与设置页永远一致（注册表是当前生效的事实源）
         AppendMenu(menu, MF_STRING | (StartupService.IsEnabled() ? MF_CHECKED : 0), MenuAutoStart, "开机自启");
+        AppendMenu(menu, MF_STRING, MenuCheckUpdate, "检查更新");
         AppendMenu(menu, MF_SEPARATOR, IntPtr.Zero, "");
         AppendMenu(menu, MF_STRING, MenuExit, "退出");
 
