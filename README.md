@@ -65,6 +65,8 @@ The Settings → **About** page shows the actual paths.
 
 Prerequisites: Visual Studio 2022 (or .NET 9 SDK + x64 toolchain), Windows App SDK 1.8 workload.
 
+The default startup config (app library, canvas demo, default styles) is a single source JSON — `src/ToolPie.Core/Config/toolpie.default.json`. Fork it and edit that file to change what a fresh install starts with; no C# changes needed.
+
 ```pwsh
 git clone https://github.com/PorygonCN/ToolPie.git
 cd ToolPie

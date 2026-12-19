@@ -143,11 +143,12 @@ public sealed class ConfigService
             !File.Exists(Path.Combine(ConfigDir, oldCanvas)))
             return null;
 
+        var defaults = DefaultRoot();
         var cfg = new ToolPieConfig
         {
             Window = ReadAny<WindowConfig>(Path.Combine(ConfigDir, oldWindow)) ?? new WindowConfig(),
-            Apps = ReadAny<AppsConfig>(Path.Combine(ConfigDir, oldApps)) ?? DefaultAppsConfig(),
-            Canvas = ReadAny<CanvasFile>(Path.Combine(ConfigDir, oldCanvas)) ?? DefaultCanvasConfig(),
+            Apps = ReadAny<AppsConfig>(Path.Combine(ConfigDir, oldApps)) ?? defaults.Apps,
+            Canvas = ReadAny<CanvasFile>(Path.Combine(ConfigDir, oldCanvas)) ?? defaults.Canvas,
         };
         return cfg;
     }
@@ -322,7 +323,34 @@ public sealed class ConfigService
     private const string Header =
         "// ToolPie 全部配置（三合一：程序设置 Window + 组件设置 Widget/Apps/Canvas，支持 // 注释，保存后自动生效）";
 
-    private static ToolPieConfig DefaultRoot() => new()
+    /// <summary>默认配置嵌入资源（源码里 src/ToolPie.Core/Config/toolpie.default.json，随程序集嵌入）。</summary>
+    private const string DefaultJsonResource = "ToolPie.Core.Config.toolpie.default.json";
+
+    /// <summary>
+    /// 默认配置（首次运行生成 / 「恢复默认」用）。事实源是源码里内嵌的 toolpie.default.json
+    /// （支持 JSONC 注释），fork / 二次开发改那个 JSON 即可调整默认值，无需改 C#。
+    /// 仅当资源缺失或解析失败时才退回 <see cref="FallbackDefaultRoot"/>，保证极端情况下不崩溃。
+    /// </summary>
+    public static ToolPieConfig DefaultRoot()
+    {
+        try
+        {
+            using var stream = typeof(ConfigService).Assembly.GetManifestResourceStream(DefaultJsonResource);
+            if (stream != null)
+            {
+                using var reader = new StreamReader(stream);
+                var json = reader.ReadToEnd();
+                if (Deserialize(json) is { } root) return root;
+            }
+        }
+        catch
+        {
+            // 嵌入资源异常 → 用 C# 兜底默认（仅极端情况触发）
+        }
+        return FallbackDefaultRoot();
+    }
+
+    private static ToolPieConfig FallbackDefaultRoot() => new()
     {
         Window = new WindowConfig
         {
@@ -335,13 +363,13 @@ public sealed class ConfigService
             },
         },
         Widget = new WidgetStyleConfig(),
-        Apps = DefaultAppsConfig(),
-        Canvas = DefaultCanvasConfig(),
+        Apps = FallbackAppsConfig(),
+        Canvas = FallbackCanvasConfig(),
     };
 
     /// <summary>demo 应用库：挑 Windows 全系默认存在的系统程序（不依赖特定软件的安装路径），
     /// 装完即有点亮图标的完整分组可看；图标由 Shell 提取，无需额外配置。</summary>
-    private static AppsConfig DefaultAppsConfig() => new()
+    private static AppsConfig FallbackAppsConfig() => new()
     {
         Apps =
         {
@@ -359,7 +387,7 @@ public sealed class ConfigService
     /// <summary>demo 画布：一键展示三种组件（两组应用分组 + 待办面板）。
     /// 布局自洽（不重叠、引用都在应用库、容量足够）且小屏也放得下（≤8 列 × ≤4 行），
     /// 大屏（FHD 默认 cellSize=160 → 12×6）右侧与下方留白，提示用户自己加组件。</summary>
-    private static CanvasFile DefaultCanvasConfig() => new()
+    private static CanvasFile FallbackCanvasConfig() => new()
     {
         Widgets =
         {

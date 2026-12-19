@@ -11,4 +11,9 @@
     <DefineConstants Condition="'$(ToolPiePortable)' == 'true'">$(DefineConstants);PORTABLE</DefineConstants>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- 默认配置事实源：JSON 嵌入程序集，ConfigService.DefaultRoot() 反序列化（fork 改 JSON 即改默认） -->
+    <EmbeddedResource Include="Config\toolpie.default.json" />
+  </ItemGroup>
+
 </Project>

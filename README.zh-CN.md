@@ -65,6 +65,8 @@
 
 环境要求：Visual Studio 2022（或 .NET 9 SDK + x64 工具链）、Windows App SDK 1.8 工作负载。
 
+首次运行的默认配置（应用库 / 画布演示 / 默认样式）集中在源码单文件 `src/ToolPie.Core/Config/toolpie.default.json`——fork 想改默认值直接编辑它即可，无需改 C#。
+
 ```pwsh
 git clone https://github.com/PorygonCN/ToolPie.git
 cd ToolPie
