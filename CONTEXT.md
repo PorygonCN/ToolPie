@@ -92,8 +92,8 @@ WinUI 3 桌面快捷启动器（托盘 + 全局热键唤出透明 Launcher 面�
 2. `dotnet test tests\ToolPie.Tests -c Release` → 64/64
 3. `scripts\restart.ps1` 全链路；确认 `publish/ToolPie.exe` 可运行
 4. 改动路径时应以 `build-single.ps1 -Portable` + `build-msi.ps1` 双形态验证落盘位置（绿色版=exe 同目录，安装版=用户目录、不回写 Program Files）
-4. 版本号同步：ToolPie.csproj 与 Launcher.csproj 同版本（代码改动才 bump）
-5. 提交（长中文 `-m` 可能被命令扫描器拒 → 用简短 ASCII 信息）
+5. 版本号同步：ToolPie.csproj 与 Launcher.csproj 同版本（代码改动才 bump）
+6. 提交（长中文 `-m` 可能被命令扫描器拒 → 用简短 ASCII 信息）
 
 ## 版本管理（SemVer）与发布流程
 版本号永远**双 csproj 同值**（ToolPie + Launcher），且发布必须打 tag。
