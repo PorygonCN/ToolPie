@@ -323,12 +323,12 @@ public sealed class ConfigService
     private const string Header =
         "// ToolPie 全部配置（三合一：程序设置 Window + 组件设置 Widget/Apps/Canvas，支持 // 注释，保存后自动生效）";
 
-    /// <summary>默认配置嵌入资源（源码里 src/ToolPie.Core/Config/toolpie.default.json，随程序集嵌入）。</summary>
-    private const string DefaultJsonResource = "ToolPie.Core.Config.toolpie.default.json";
+    /// <summary>默认配置嵌入资源（源码里 src/ToolPie.Core/Config/toolpie.default.jsonc，随程序集嵌入）。</summary>
+    private const string DefaultJsonResource = "ToolPie.Core.Config.toolpie.default.jsonc";
 
     /// <summary>
-    /// 默认配置（首次运行生成 / 「恢复默认」用）。事实源是源码里内嵌的 toolpie.default.json
-    /// （支持 JSONC 注释），fork / 二次开发改那个 JSON 即可调整默认值，无需改 C#。
+    /// 默认配置（首次运行生成 / 「恢复默认」用）。事实源是源码里内嵌的 toolpie.default.jsonc
+    /// (JSONC)，fork / 二次开发改那个文件即可调整默认值，无需改 C#。
     /// 仅当资源缺失或解析失败时才退回 <see cref="FallbackDefaultRoot"/>，保证极端情况下不崩溃。
     /// </summary>
     public static ToolPieConfig DefaultRoot()

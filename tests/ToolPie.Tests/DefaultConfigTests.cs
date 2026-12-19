@@ -1,14 +1,24 @@
 using System.Linq;
+using System.Reflection;
 using System.Text.Json;
 using ToolPie.Config;
 using Xunit;
 
 namespace ToolPie.Tests;
 
-/// <summary>内嵌默认配置（src/ToolPie.Core/Config/toolpie.default.json，嵌入式资源）的加载与内容测试。
-/// 保证 fork 后改 JSON 能被 <see cref="ConfigService.DefaultRoot"/> 拾取，且不破坏结构 / 校验。</summary>
+/// <summary>内嵌默认配置（src/ToolPie.Core/Config/toolpie.default.jsonc，嵌入式资源）的加载与内容测试。
+/// 保证 fork 后改 JSONC 能被 <see cref="ConfigService.DefaultRoot"/> 拾取，且不破坏结构 / 校验。</summary>
 public class DefaultConfigTests
 {
+    [Fact]
+    public void DefaultJson_IsEmbedded()
+    {
+        // 资源必须在程序集里，且与 ConfigService.DefaultJsonResource 的约定名一致；
+        // 否则 DefaultRoot 会静默退回 C# 兜底（兜底数据与 JSONC 相同，内容测试察觉不到），这条专门防失联。
+        var names = typeof(ConfigService).Assembly.GetManifestResourceNames();
+        Assert.Contains(names, n => n == "ToolPie.Core.Config.toolpie.default.jsonc");
+    }
+
     [Fact]
     public void DefaultRoot_EmbedsDemoAppsAndCanvas()
     {
