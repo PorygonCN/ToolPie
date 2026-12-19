@@ -29,11 +29,11 @@ A minimal, fast Windows desktop launcher. It lives in the system tray, summons a
 ## Requirements
 
 - Windows 10/11, x64 / x86 / ARM64
-- Framework-dependent builds need [.NET 9 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/9.0) + Windows App SDK 1.8 runtime; self-contained builds (suffixed `-sc`) bundle both and need nothing installed
+- [.NET 9 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/9.0) + Windows App SDK 1.8 runtime (not bundled; keeps the single exe at ~10.5 MB)
 
 ## Getting started
 
-1. Pick the variant matching your architecture on the **Releases** page: `ToolPie-win-x64.exe` for typical 64-bit Windows (or `ToolPie-win-x64-sc.exe` when .NET 9 / WinAppSDK is not installed / you want zero requirements); use `win-x86` / `win-arm64` on 32-bit / ARM64 devices. Put it in any folder and run it — no install needed.
+1. Pick the variant matching your architecture on the **Releases** page: `ToolPie-win-x64.exe` for typical 64-bit Windows, `win-x86` / `win-arm64` on 32-bit / ARM64 devices. Put it in any folder and run it — no install needed.
 2. Run it — it stays in the system tray.
 3. Press `Win+Alt+Space` to toggle the launcher panel.
 4. Right-click the tray icon → **Settings** to configure.

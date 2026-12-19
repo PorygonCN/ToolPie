@@ -36,7 +36,8 @@ jobs:
           dotnet test tests/ToolPie.Tests -c Release --nologo
           if ($LASTEXITCODE -ne 0) { throw "tests failed" }
 
-  # 矩阵打包：(win-x86 / win-x64 / win-arm64) × (框架依赖 / 自包含)。PR 只跑质量门。
+  # 矩阵打包：(win-x86 / win-x64 / win-arm64) 框架依赖三件套。PR 只跑质量门。
+  # 自包含（内嵌 .NET + WinAppSDK，124–157MB）已砍：体积得不偿失，优先系统装运行时。
   # 注意：不能在此步前单独 build src/Launcher —— payload.zip 被 .gitignore，新检出时不存在；
   # Launcher 的构建/publish 由 build-single.ps1 内部完成（先 publish ToolPie→zip→publish Launcher）。
   package:
@@ -46,25 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - rid: win-x64
-            sc: "false"
-            suffix: ""
-          - rid: win-x64
-            sc: "true"
-            suffix: "-sc"
-          - rid: win-x86
-            sc: "false"
-            suffix: ""
-          - rid: win-x86
-            sc: "true"
-            suffix: "-sc"
-          - rid: win-arm64
-            sc: "false"
-            suffix: ""
-          - rid: win-arm64
-            sc: "true"
-            suffix: "-sc"
+        rid: [win-x64, win-x86, win-arm64]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -74,18 +57,18 @@ jobs:
         with:
           dotnet-version: "9.0.x"
 
-      - name: Package ${{ matrix.rid }}${{ matrix.suffix }} (self-contained=${{ matrix.sc }})
+      - name: Package ${{ matrix.rid }}
         shell: pwsh
-        run: ./build-single.ps1 -Rid "${{ matrix.rid }}" -SelfContained:${{ matrix.sc }}
+        run: ./build-single.ps1 -Rid "${{ matrix.rid }}"
 
       - name: Upload exe artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ToolPie-${{ matrix.rid }}${{ matrix.suffix }}
-          path: dist/ToolPie-${{ matrix.rid }}${{ matrix.suffix }}.exe
+          name: ToolPie-${{ matrix.rid }}
+          path: dist/ToolPie-${{ matrix.rid }}.exe
           if-no-files-found: error
 
-  # 打 v* tag 时：把全部变体挂到对应 GitHub Release（tag 由 bump-version.ps1 触发）
+  # 打 v* tag 时：把三种架构的 exe 挂到对应 GitHub Release（tag 由 bump-version.ps1 触发）
   release:
     needs: package
     if: startsWith(github.ref, 'refs/tags/v')
