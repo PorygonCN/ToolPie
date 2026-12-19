@@ -12,6 +12,8 @@ public sealed class TrayIcon : IDisposable
     public const int MenuShow = 1001;
     public const int MenuSettings = 1002;
     public const int MenuExit = 1003;
+    public const int MenuAutoStart = 1004;
+    public const int MenuCheckUpdate = 1005;
 
     private readonly NativeMessageWindow _msgWindow;
     private readonly IntPtr _icon;
@@ -19,6 +21,7 @@ public sealed class TrayIcon : IDisposable
 
     public event Action? LeftClick;
     public event Action<int>? MenuItemClicked;
+    public event Action? BalloonClicked;
 
     public TrayIcon(NativeMessageWindow msgWindow)
     {
@@ -61,7 +64,7 @@ public sealed class TrayIcon : IDisposable
     }
 
     /// <summary>托盘气泡提示（配置错误等场景）。标题/内容由 Shell 截断到固定缓冲区。</summary>
-    public void ShowBalloon(string title, string message)
+    public void ShowBalloon(string title, string message, uint infoFlags = NIIF_ERROR)
     {
         if (!_added) return;
         var data = new NOTIFYICONDATA
@@ -72,7 +75,7 @@ public sealed class TrayIcon : IDisposable
             uFlags = NIF_INFO,
             szInfoTitle = title,
             szInfo = message,
-            dwInfoFlags = NIIF_ERROR,
+            dwInfoFlags = infoFlags,
             uTimeoutOrVersion = 5000,
         };
         Shell_NotifyIcon(NIM_MODIFY, ref data);
@@ -83,6 +86,11 @@ public sealed class TrayIcon : IDisposable
         if (mouseMsg == WM_LBUTTONUP)
         {
             LeftClick?.Invoke();
+        }
+        else if (mouseMsg == NIN_BALLOONUSERCLICK)
+        {
+            // 气泡被点击（更新提醒等场景由订阅方处理打开链接）
+            BalloonClicked?.Invoke();
         }
         else if (mouseMsg == WM_RBUTTONUP)
         {
@@ -95,6 +103,10 @@ public sealed class TrayIcon : IDisposable
         var menu = CreatePopupMenu();
         AppendMenu(menu, MF_STRING, MenuShow, "显示面板");
         AppendMenu(menu, MF_STRING, MenuSettings, "打开设置");
+        AppendMenu(menu, MF_SEPARATOR, IntPtr.Zero, "");
+        // 每次弹菜单都重查注册表实际状态，勾选与设置页永远一致（注册表是当前生效的事实源）
+        AppendMenu(menu, MF_STRING | (StartupService.IsEnabled() ? MF_CHECKED : 0), MenuAutoStart, "开机自启");
+        AppendMenu(menu, MF_STRING, MenuCheckUpdate, "检查更新");
         AppendMenu(menu, MF_SEPARATOR, IntPtr.Zero, "");
         AppendMenu(menu, MF_STRING, MenuExit, "退出");
 

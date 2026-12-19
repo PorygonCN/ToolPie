@@ -1,40 +1,62 @@
 # 发布唯一交付：publish\ToolPie.exe —— 框架依赖启动器（~0.3MB）内嵌压缩的 ToolPie 目录。
 # 启动时解压到 %LOCALAPPDATA%\ToolPie\app\<payload哈希> 再拉起内层（按哈希缓存，同产物只解压一次）。
-# 体积构成：37MB 内层压成 zip（~11MB）＋启动器 ~0.3MB ⇒ 最终 ~11MB 单 exe。
-# 需系统安装 .NET 9 桌面运行时 + Windows App SDK 1.8。
-param([switch]$NoBuild)
+# 体积构成：37MB 内层压成 zip（~11MB）＋启动器 ~0.3MB ⇒ 最终 ~10.5MB 单 exe。
+# 需系统安装 .NET 9 桌面运行时 + Windows App SDK 1.8（不打包运行时，体积最小）；
+# 对比过自包含（内嵌 .NET + WinAppSDK，124–157MB）体积得不偿失，已砍。
+#
+# 参数：
+#   -Rid      目标架构：win-x64 / win-x86 / win-arm64（默认 win-x64）
+#   -Portable 绿色便携版：注入 PORTABLE 常量，程序/解压缓存/配置文件全部落在 exe 所在文件夹；
+#             常规版（缺省）数据走用户 %APPDATA%/%LOCALAPPDATA%（MSI 安装版即此形态）
+#   -NoBuild  跳过 ToolPie 发布，直接用上次生成的 payload.zip（仅调试用）
+#
+# 产物：
+#   publish\ToolPie.exe                   —— 本机最近一次构建出的变体（restart.ps1 用它启动）
+#   dist\ToolPie-<rid>[-portable].exe     —— 带坐标名的交付件（GitHub Release 每个架构/形态一个资产）
+param(
+    [switch]$NoBuild,
+    [string]$Rid = "win-x64",
+    [switch]$Portable
+)
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
+$outName = if ($Portable) { "ToolPie-$Rid-portable.exe" } else { "ToolPie-$Rid.exe" }
+$tpFlag = if ($Portable) { "-p:ToolPiePortable=true" } else { "-p:ToolPiePortable=false" }
+$payloadDir = Join-Path $root "build/payload"
 
 if (-not $NoBuild) {
-    # 1) 发布框架依赖的 ToolPie（目录形态），作为内嵌 payload
-    Write-Host "[1/4] publish ToolPie (framework-dependent folder)..."
+    # 1) 发布 ToolPie（目录形态），作为内嵌 payload
+    Write-Host "[1/4] publish ToolPie (Rid=$Rid, framework-dependent, portable=$([bool]$Portable))..."
+    # dotnet publish 不会清空输出目录：先整体删除，避免上一次（如其他架构）残留文件混进 zip 撑大体量
+    if (Test-Path $payloadDir) { Remove-Item $payloadDir -Recurse -Force }
     Push-Location (Join-Path $root "src/ToolPie")
-    dotnet publish -c Release -r win-x64 --self-contained false -o (Join-Path $root "build/payload") -v q --nologo | Out-Null
+    dotnet publish -c Release -r $Rid --self-contained false $tpFlag -o $payloadDir -v q --nologo | Out-Null
     Pop-Location
     if ($LASTEXITCODE -ne 0) { throw "ToolPie publish failed" }
 }
 
 # 2) 压缩 payload → src/Launcher/payload.zip
 Write-Host "[2/4] zip payload..."
-$payloadDir = Join-Path $root "build/payload"
 $zip = Join-Path $root "src/Launcher/payload.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path (Join-Path $payloadDir "*") -DestinationPath $zip -CompressionLevel Optimal -Force
 
 # 3) 发布 Launcher（框架依赖单文件，内嵌 payload.zip）到唯一交付目录 publish/
-Write-Host "[3/4] publish launcher (framework-dependent single-file)..."
+Write-Host "[3/4] publish launcher (Rid=$Rid, framework-dependent, single-file, portable=$([bool]$Portable))..."
 $publishDir = Join-Path $root "publish"
 if (Test-Path $publishDir) { Remove-Item $publishDir -Recurse -Force }
 Push-Location (Join-Path $root "src/Launcher")
-dotnet publish -c Release -o $publishDir -v q --nologo | Out-Null
+dotnet publish -c Release -r $Rid --self-contained false $tpFlag -o $publishDir -v q --nologo | Out-Null
 Pop-Location
 if ($LASTEXITCODE -ne 0) { throw "Launcher publish failed" }
-
-# 4) 完成：publish/ 中应只有一个 ToolPie.exe
-Write-Host "[4/4] done."
 $exe = Join-Path $publishDir "ToolPie.exe"
 if (-not (Test-Path $exe)) { throw "ToolPie.exe not published" }
-Write-Host "single exe: $exe  ($([math]::Round((Get-Item $exe).Length/1MB,1)) MB)"
+
+# 4) 带坐标名复制到 dist/（Release 每个架构一个资产）；restart.ps1 仍用 publish\ToolPie.exe
+Write-Host "[4/4] done."
+$distDir = Join-Path $root "dist"
+New-Item -ItemType Directory -Force -Path $distDir | Out-Null
+Copy-Item $exe (Join-Path $distDir $outName) -Force
+Write-Host "single exe: $outName  ($([math]::Round((Get-Item $exe).Length/1MB,1)) MB)"
 Write-Host "files in publish/: $((Get-ChildItem $publishDir -Recurse -File).Count)"

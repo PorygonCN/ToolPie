@@ -18,7 +18,7 @@
 - **高清图标提取**（256px）；`.lnk` 快捷方式会自动解析到目标程序的真实图标（不带小箭头）
 - **配置热加载**：改 `toolpie.json` 保存即生效，无需重启
 - **首次即开即用**：内置 8 个系统应用 + 示例待办面板；设置面板提供「恢复默认」一键还原
-- **单文件发布**（约 10.5 MB，框架依赖）
+- **双形态发布**：绿色便携版（单 exe ≈10.5MB，配置/日志/图标缓存全部落在 exe 所在文件夹，免安装）+ MSI 安装版（≈7.7MB，数据走用户目录）；框架依赖，各架构均有
 
 ## 截图
 
@@ -28,27 +28,44 @@
 
 ## 运行环境
 
-- Windows 10/11 x64
-- [.NET 9 桌面运行时](https://dotnet.microsoft.com/download/dotnet/9.0)
-- Windows App SDK 1.8 运行时
+- Windows 10/11，支持 x64 / x86 / ARM64
+- 需 [.NET 9 桌面运行时](https://dotnet.microsoft.com/download/dotnet/9.0) + Windows App SDK 1.8 运行时（不随包分发，体积仅 ~10.5MB）
+
+## 下载
+
+每个版本发布 **6 个资产** —— 每个架构（x64 / x86 / ARM64）各一份「绿色便携版 exe」和一份「MSI 安装包」：
+
+| 架构 | 绿色便携版（免安装） | 安装版（MSI） |
+|---|---|---|
+| x64（最常见） | `ToolPie-win-x64-portable.exe` | `ToolPie-win-x64.msi` |
+| x86（32 位） | `ToolPie-win-x86-portable.exe` | `ToolPie-win-x86.msi` |
+| ARM64 | `ToolPie-win-arm64-portable.exe` | `ToolPie-win-arm64.msi` |
+
+- **绿色便携版** —— 放入任意文件夹直接运行，无需安装：配置、日志、图标缓存全部创建在 exe 同目录，整个工具就是一个文件夹，拷贝即可迁移，不写注册表，也不要卸载。
+- **安装版（MSI）** —— 安装到 Program Files，创建开始菜单快捷方式，可在「设置 → 应用」中卸载；数据存放在当前用户目录下。
+- 两种形态都依赖 .NET 9 桌面运行时 + Windows App SDK 1.8（见运行环境），运行后行为完全一致。
 
 ## 使用方法
 
-1. 从 **Releases** 页面下载 `ToolPie.exe` 运行（放入自选目录，无需安装）。
+1. 按上表「下载」选择对应架构的形态：绿色便携版直接运行，安装版运行 MSI 装好即可（两者都需装 .NET 9 + Windows App SDK 1.8，见运行环境）。
 2. 运行后常驻托盘。
 3. 按 `Win+Alt+Space` 唤起/隐藏启动面板。
 4. 托盘右键 → **设置**进行配置。
 
 ## 配置
 
-- `%APPDATA%\ToolPie\toolpie.json` —— JSONC 格式（支持注释与尾逗号）。保存即热加载，绝大多数设置立即生效。
-- 日志：`%LOCALAPPDATA%\ToolPie\logs\toolpie-YYYYMMDD.log`
-- 图标缓存：`%LOCALAPPDATA%\ToolPie\icons`
-- 设置窗口内每页有「保存后即时生效」提示；分组、主题、窗口模式、行为开关等均实测热生效。
+数据位置随形态而定：
+
+- **绿色便携版**：`toolpie.json`、`logs\`、`icons\` 直接创建在 exe 同目录下。
+- **安装版（MSI）**：数据在用户目录 —— `%APPDATA%\ToolPie\toolpie.json`（JSONC，支持注释与尾逗号），保存即热加载；日志 `%LOCALAPPDATA%\ToolPie\logs\toolpie-YYYYMMDD.log`；图标缓存 `%LOCALAPPDATA%\ToolPie\icons`。
+
+设置窗口「程序设置 → 关于」页会显示当前实际路径。
 
 ## 从源码构建
 
 环境要求：Visual Studio 2022（或 .NET 9 SDK + x64 工具链）、Windows App SDK 1.8 工作负载。
+
+首次运行的默认配置（应用库 / 画布演示 / 默认样式）集中在源码单文件 `src/ToolPie.Core/Config/toolpie.default.jsonc`（JSONC，允许注释）——fork 想改默认值直接编辑它即可，无需改 C#。
 
 ```pwsh
 git clone https://github.com/PorygonCN/ToolPie.git
@@ -62,3 +79,7 @@ dotnet test tests\ToolPie.Tests -c Release   # 单元测试（全部通过）
 ## 开源许可
 
 [MIT](LICENSE)。Copyright (c) 2026 PorygonCN。
+
+---
+
+*Powered by AI.*

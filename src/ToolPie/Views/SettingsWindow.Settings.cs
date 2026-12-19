@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using ToolPie.Config;
+using ToolPie.Core.Update;
 using ToolPie.Services;
 using VirtualKey = Windows.System.VirtualKey;
 
@@ -16,7 +18,6 @@ public sealed partial class SettingsWindow
     private NumberBox _borderThicknessBox = null!;
     private NumberBox _cellSizeBox = null!;
     private NumberBox _cornerRadiusBox = null!;
-    private NumberBox _hoverScaleBox = null!;
     private NumberBox _animMsBox = null!;
     private NumberBox _glowThicknessBox = null!;
     private NumberBox _boxMarginBox = null!;
@@ -84,6 +85,10 @@ public sealed partial class SettingsWindow
             var stack = NewStack();
             stack.Children.Add(Hint("保存后即时生效（配置热加载），无需重启。"));
 
+            stack.Children.Add(Section("启动"));
+            stack.Children.Add(Check("开机时自动启动 ToolPie", _cfg.Window.Behavior.AutoStart, v => _cfg.Window.Behavior.AutoStart = v));
+            stack.Children.Add(Hint("写入当前用户的启动项（注册表）；托盘图标右键菜单可快捷开/关，两端状态始终一致。"));
+
             stack.Children.Add(Section("热键"));
             _hotkeyBox = new TextBox { Text = _cfg.Window.Hotkey.Primary, Width = 240 };
             _hotkeyBox.KeyDown += OnHotkeyKeyDown;
@@ -119,14 +124,40 @@ public sealed partial class SettingsWindow
         // ---- 关于（程序设置里放最下面）----
         {
             var stack = NewStack();
+            var u = _cfg.Window.Update;
             stack.Children.Add(new TextBlock
             {
                 Text = $"ToolPie v{AppInfo.Version}",
                 Opacity = 0.9,
                 TextWrapping = TextWrapping.Wrap,
             });
+
+            stack.Children.Add(Section("更新"));
+            stack.Children.Add(Check("启动时自动检查更新", u.CheckOnStartup, v => u.CheckOnStartup = v));
+            stack.Children.Add(ChoiceBlock("发现新版本时",
+                new[] { "仅提醒：弹通知，点击跳转 GitHub 发布页", "自动下载并更新（下载校验后自动重启）" },
+                u.Mode == "auto" ? 1 : 0,
+                i => u.Mode = i == 1 ? "auto" : "notify"));
+            stack.Children.Add(Hint("更新下载自 GitHub（api.github.com / github.com）。自动模式下载完整单文件 ToolPie.exe 并替换，需要联网。"));
+
+            var checkRow = new Grid();
+            checkRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            checkRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var checkBtn = new Button { Content = "立即检查更新" };
+            checkBtn.Click += async (_, _) => await CheckUpdateNowAsync();
+            checkRow.Children.Add(new TextBlock
+            {
+                Text = "核对最新版（当前 v" + AppInfo.Version + "）",
+                VerticalAlignment = VerticalAlignment.Center,
+                Opacity = 0.8,
+            });
+            Grid.SetColumn(checkBtn, 1);
+            checkRow.Children.Add(checkBtn);
+            stack.Children.Add(CardRow(checkRow));
+
             stack.Children.Add(Check("右下角显示版本号（判断是否最新发布用）", o.ShowVersion, v => o.ShowVersion = v));
-            stack.Children.Add(Hint("配置：%APPDATA%\\ToolPie\\toolpie.json（改完保存即热生效）\n日志：%LOCALAPPDATA%\\ToolPie\\logs\\toolpie-YYYYMMDD.log\n图标缓存：%LOCALAPPDATA%\\ToolPie\\icons"));
+            stack.Children.Add(Hint("配置：" + Path.Combine(AppPaths.ConfigDir, "toolpie.json") + "（改完保存即热生效）\n日志：" +
+                Path.Combine(AppPaths.LogsDir, "toolpie-YYYYMMDD.log") + "\n图标缓存：" + AppPaths.IconsDir));
 
             sections.Add(new("程序设置", "关于", Page(stack)));
         }
@@ -183,9 +214,7 @@ public sealed partial class SettingsWindow
                 () => w.Hover.BorderOpacity, v => w.Hover.BorderOpacity = v));
             stack.Children.Add(ColorRow("悬停底色 / 浓度", () => w.Hover.Background, v => w.Hover.Background = v,
                 () => w.Hover.BackgroundOpacity, v => w.Hover.BackgroundOpacity = v));
-            _hoverScaleBox = new NumberBox { Value = w.Hover.Scale, Minimum = 1, Maximum = 1.3, SmallChange = 0.01 };
             _animMsBox = new NumberBox { Value = o.AnimationMs, Minimum = 0, Maximum = 1000, SmallChange = 50 };
-            stack.Children.Add(Row("悬停放大倍数", _hoverScaleBox));
             stack.Children.Add(Row("面板动画时长（毫秒）", _animMsBox));
 
             sections.Add(new("组件设置", "组件设置", Page(stack)));
@@ -499,7 +528,6 @@ public sealed partial class SettingsWindow
 
         _cfg.Widget.Frame.BorderThickness = _borderThicknessBox.Value;
         _cfg.Widget.Frame.CornerRadius = (int)_cornerRadiusBox.Value;
-        _cfg.Widget.Hover.Scale = _hoverScaleBox.Value;
         _cfg.Widget.Frame.GlowThickness = _glowThicknessBox.Value;
         _cfg.Widget.Layout.BoxMargin = _boxMarginBox.Value;
         _cfg.Widget.Layout.BoxPadding = _boxPaddingBox.Value;
@@ -518,4 +546,78 @@ public sealed partial class SettingsWindow
     }
 
     private string _HotkeyText() => _hotkeyBox.Text;
+
+    /// <summary>「立即检查更新」：弹结果对话框；自动模式下确认后直接下载并重启。</summary>
+    private async Task CheckUpdateNowAsync()
+    {
+        try
+        {
+            SetStatus("正在检查更新…");
+            var info = await UpdateService.FetchLatestAsync();
+            var current = Version.TryParse(AppInfo.Version, out var cv) ? cv : new Version(0, 0, 0);
+
+            if (info == null || !UpdateCheck.IsNewer(info, current))
+            {
+                SetStatus($"已是最新版本（v{AppInfo.Version}）");
+                return;
+            }
+
+            SetStatus($"发现新版本 {info.Tag}（当前 v{AppInfo.Version}）");
+            Log.Info($"update check (manual): {info.Tag} available");
+
+            if (_cfg.Window.Update.Mode == "auto")
+            {
+                var confirm = new ContentDialog
+                {
+                    XamlRoot = Content.XamlRoot,
+                    Title = "发现新版本 " + info.Tag,
+                    Content = $"当前版本 v{AppInfo.Version}。将下载最新版并自动重启。",
+                    PrimaryButtonText = "立即更新",
+                    CloseButtonText = "取消",
+                    DefaultButton = ContentDialogButton.Primary,
+                };
+                if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+
+                SetStatus("正在下载更新…");
+                var tmp = Path.Combine(Path.GetTempPath(), "ToolPie-update");
+                var newExe = await UpdateService.DownloadAssetAsync(info, tmp);
+                if (newExe == null)
+                {
+                    SetStatus("更新下载失败，请到 GitHub 发布页手动下载");
+                    Log.Error("manual update download failed");
+                    return;
+                }
+                UpdateService.LaunchUpdater(newExe, StartupService.StartupTargetPath());
+                Log.Info("manual update: updater launched, exiting");
+                Environment.Exit(0);
+                return;
+            }
+
+            var ask = new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot,
+                Title = "发现新版本 " + info.Tag,
+                Content = $"当前版本 v{AppInfo.Version}。点击「前往发布页」在浏览器中查看并下载更新。",
+                PrimaryButtonText = "前往发布页",
+                CloseButtonText = "忽略",
+                DefaultButton = ContentDialogButton.Primary,
+            };
+            if (await ask.ShowAsync() != ContentDialogResult.Primary) return;
+
+            try
+            {
+                Process.Start(new ProcessStartInfo(info.ReleaseUrl) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                Log.Error("open release page failed: " + ex.Message);
+                SetStatus("打开发布页失败：" + ex.Message);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("update check (manual) failed: " + ex.Message);
+            SetStatus("检查更新失败：" + ex.Message);
+        }
+    }
 }

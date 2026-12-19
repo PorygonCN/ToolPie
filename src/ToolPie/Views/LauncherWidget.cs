@@ -19,6 +19,7 @@ namespace ToolPie.Views;
 public sealed class LauncherWidget : UserControl, IWidgetView
 {
     private const double DragThreshold = 10; // 进入拖拽/排序的最小位移：小于它的松手视为单击
+    private const double SortFloatScale = 1.05; // 长按进入排序时源格浮起的固定缩放（悬停放大配置已取消，排序浮起保留）
 
     private readonly WidgetStyleConfig _s;
     private readonly string _theme;
@@ -473,7 +474,7 @@ public sealed class LauncherWidget : UserControl, IWidgetView
             // 源格压平回底色：拖拽期间描边只属于跟手的幽灵，避免"源格 + 幽灵"两层框打架
             _sortSource.Background = _cellFlat;
             _sortSource.BorderBrush = _cellFlatBorder;
-            AnimateScale(_sortSource, _s.Hover.Scale);
+            AnimateScale(_sortSource, SortFloatScale);
             PositionGhost(e);
             return;
         }

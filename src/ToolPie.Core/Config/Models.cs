@@ -153,7 +153,6 @@ public sealed class WidgetHeaderStyle
 public sealed class WidgetHoverStyle
 {
     public bool Animation { get; set; } = true;
-    public double Scale { get; set; } = 1.05;
     public string BorderColor { get; set; } = "#5B9CFF";  // 精炼强调蓝：悬停只亮一圈描边，不炸色
     public double BorderOpacity { get; set; } = 0.70;
     public string Background { get; set; } = "#FFFFFF";   // 悬停瓷片更亮一层：聚光灯效果
@@ -219,12 +218,28 @@ public sealed class BehaviorConfig
 
     /// <summary>托盘左键是否跟随 ToggleOnHotkey（仅当 TrayClickAction=toggle 时有效）。</summary>
     public bool TrayToggleFollowsHotkeySetting { get; set; } = true;
+
+    /// <summary>
+    /// 开机自启（默认关闭）。写 HKCU\...\CurrentVersion\Run 的「ToolPie」值，
+    /// 由启动 / 设置保存 / 配置热加载时同步到注册表；设置页与托盘右键菜单改的是同一状态。
+    /// </summary>
+    public bool AutoStart { get; set; } = false;
 }
 
 public sealed class ConfigSection
 {
     public bool HotReload { get; set; } = true;
     public int HotReloadDebounceMs { get; set; } = 300;
+}
+
+/// <summary>自动检查更新设置（程序设置 → 更新）。</summary>
+public sealed class UpdateConfig
+{
+    /// <summary>启动时是否静默检查 GitHub 上是否有新版本（默认开；无更新不打扰）。</summary>
+    public bool CheckOnStartup { get; set; } = true;
+
+    /// <summary>发现新版本后的处理方式：notify = 弹通知仅提醒（点击跳转 GitHub 发布页）；auto = 后台下载并自动更新。</summary>
+    public string Mode { get; set; } = "notify";
 }
 
 /// <summary>
@@ -254,6 +269,7 @@ public sealed class WindowConfig
     public OverlayConfig Overlay { get; set; } = new();
     public BehaviorConfig Behavior { get; set; } = new();
     public ConfigSection Config { get; set; } = new();
+    public UpdateConfig Update { get; set; } = new();
 
     /// <summary>overlay 呈现方式：fullscreen = 全屏覆盖；borderless = 无边框浮窗；windowed = 带标题栏常规窗口。</summary>
     public string WindowMode { get; set; } = "fullscreen";

@@ -4,6 +4,7 @@ obj/
 build/
 publish/
 artifacts/
+dist/
 
 # 打包中间产物
 src/Launcher/payload.zip

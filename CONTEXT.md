@@ -7,21 +7,33 @@ WinUI 3 桌面快捷启动器（托盘 + 全局热键唤出透明 Launcher 面�
 主线目标：**以最精简代码实现全部功能，样式/功能不缩水，产物体积尽量最小，性能尽力提升**。
 已开源：GitHub `PorygonCN/ToolPie`（MIT，见 README/README.zh-CN）。
 
-## 当前形态（v0.14.0）
+## 当前形态（dev，未发版）
 ```
-publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
-  Launcher（~0.3MB，单文件）内嵌 payload.zip
-  payload.zip = 37MB 框架依赖 ToolPie 目录压缩（10.3MB）
+绿色版：ToolPie-<rid>-portable.exe ≈ 10.5MB 单文件（框架依赖，编译期 PORTABLE）
+  数据全部落在 exe 所在文件夹（toolpie.json / logs\ / icons\ / app\<hash>\）
+安装版：ToolPie-<rid>.msi ≈ 7.7MB（WiX v4 打包框架依赖完整目录进 Program Files）
+  数据走用户目录 %APPDATA%/%LOCALAPPDATA%（即 %USERPROFILE% 下）
 ```
-- 运行链路：Launcher → 按 payload SHA256 前 12 位解压到
-  `%LOCALAPPDATA%\ToolPie\app\<hash>`（同产物只解压一次）→ 拉起内层 `ToolPie.exe`
-- 外部依赖：系统需装 .NET 9 桌面运行时 + Windows App SDK 1.8
-- 进程形态：双进程（Launcher + 内层），同名 `ToolPie`；单例 Mutex `Local\ToolPie.SingleInstance`
-- `publish/` 只有 1 个文件
+- 默认 build-single.ps1 产普通版（数据走用户目录，本地 dev/restart 用）；`-Portable` 才产绿色版
+- 运行链路（绿色版）：外层 Launcher → 按 payload SHA256 前 12 位解压到 `<exe目录>\app\<hash>` → 拉起内层 `ToolPie.exe`；内层经 `AppPaths` 上溯两级把数据写回 exe 所在文件夹
+- 运行链路（安装版）：MSI 直接装完整目录（非压缩）到 `%ProgramFiles%\ToolPie`，`ToolPie.exe` 即真身
+- 外部依赖：系统需装 .NET 9 桌面运行时 + Windows App SDK 1.8（两种形态相同）
+- 绿色版双进程（Launcher + 内层）、安装版单进程；单例 Mutex `Local\ToolPie.SingleInstance`
+- 自启目标路径：README 安装版 = 装目录 `ToolPie.exe`（无 launcher.path）；绿色版 = 外层 exe（launcher.path 标记）
 
 ## 版本历史
 | 版本 | 内容 | 提交 |
 |---|---|---|
+| 0.15.0 | 发布前准备：新增发版说明 `docs/release-notes/v0.15.0.md`（绿色便携+MSI 双形态、检查更新/开机自启、默认配置 JSONC、矩阵化 CI 等 20 个 dev 提交收编为 v0.15.0）；下方 dev 行正式归入 0.15.0（dev 工作树在发版后收起） | cb5ae35 |
+| 0.15.0 | 默认配置逐项注释 + JSONC 扩展名：`toolpie.default.jsonc` 每个配置项补齐用途/取值说明（数据不变，仅增注释）、内嵌文件名改 `.jsonc`（编辑器不因注释标红），README/CONTEXT/demo 参考件同步；新增「内嵌资源存在」测试防资源名失联（兜底数据与 JSONC 相同，内容测试察觉不到） | a92296f |
+| 0.15.0 | 默认配置改为「源码 JSONC 单文件事实源」：新增 `src/ToolPie.Core/Config/toolpie.default.jsonc`（JSONC 注释随文件保留，嵌入资源）——`ConfigService.DefaultRoot()` 反序列化它作为首次运行 / 「恢复默认」的默认值，fork 直接改该文件即可调默认（C# 仅保留资源缺失/损坏时的兜底副本）；旧 `DefaultAppsConfig/DefaultCanvasConfig` 并入兜底；`config/demo.toolpie.json` 改为参考件并注释互指；新增 3 条 `DefaultConfigTests`（demo 内容 / 校验通过 / 返回值独立实例不共享）；实测首次运行生成的 toolpie.json 数据来自内嵌 JSON | 99e59be |
+| 0.15.0 | MSI 安装包：新增 `scripts/build-msi.ps1`（WiX v4 = dotnet tool `wix 4.0.6`，MIT，已装入本机 build/wix），把框架依赖**完整目录**装进 Program Files（perMachine，x64/x86/arm64），带开始菜单快捷方式、ARP 卸载、MajorUpgrade 升级；组件 GUID 由 relPath 的 MD5(v3) 确定性生成（namespace `8E31B7A4…`），跨构建稳定；内嵌 cab 单文件、x64 实测 7.7MB；发行链路改写为**每架构双资产**：绿色版 `ToolPie-<rid>-portable.exe` + 安装版 `ToolPie-<rid>.msi`（CI matrix 已改，release 一并上传），MSI 版本号缺省读 ToolPie.csproj；实测经 msiexec 安装/卸载干净、启动后数据落 `%APPDATA%/%LOCALAPPDATA%`、Program Files 零回写 | eb48c08 |
+| 0.15.0 | 绿色便携版（编译期硬编码）：新增 `AppPaths`（核心路径总入口，`PORTABLE` 常量判定形态），ConfigService/Log/IconService/UiStateStore/设置页路径与 Launcher 解压目标全部改走 AppPaths；`build-single.ps1 -Portable` 注入 `-p:ToolPiePortable=true`，配置/日志/图标缓存/内层解压全部落在 **exe 所在文件夹**（内层程序从 `<根>\app\<hash>` 上溯两级拿根），MSI/常规形态不带常量 → 维持 `%APPDATA%`/`%LOCALAPPDATA%`（`%USERPROFILE%` 下）；三个 csproj 加条件编译开关；设置「关于」页路径提示改为显示实时路径；本地实测：便携版运行后 `toolpie.json`/`logs\`/`icons\`/`app\<hash>\` 全在 exe 同目录，安装版启动后用户目录写入、Program Files 哈希对比零变化 | eb48c08 |
+| 0.15.0 | 砍掉自包含变体：实测全自包含单文件需内嵌 .NET 运行时（≈80MB）+ Windows App SDK 原生运行时（≈100MB，含 App 用不到的 onnxruntime/DirectML 近 38MB），124–157MB 换「免装运行时」不划算；Release 回归框架依赖 3 件套 `ToolPie-win-x86/x64/arm64.exe`（各 ~10.5MB，需系统装 .NET 9 + WASDK 1.8）；`build-single.ps1` 移除 `-SelfContained`、保留 `-Rid` 与 payload 目录清理（该清理顺带修掉跨坐标残留文件混进 zip 撑体积的 bug），CI 矩阵由 6 格收为 3 格，README 去掉自包含说明 | `93f3522` |
+| 0.15.0 | 发布矩阵化：`build-single.ps1` 参数化 `-Rid` / `-SelfContained`（自包含内嵌 .NET 运行时 + 同步 `WindowsAppSDKSelfContained` 内嵌 WinAppSDK，否则只省 .NET 还得装运行时）；CI 拆成「质量门（单跑）+ 矩阵打包 (win-x86 / win-x64 / win-arm64)×(框架依赖 / 自包含) 共 6 变体，PR 只跑质量门」+ release 一次挂全部分支资产；交付件命名 `ToolPie-<rid>[-sc].exe` 放 `dist/`，`publish\ToolPie.exe` 仍是最近一次构建变体、`restart.ps1` 不受影响；README 下载说明改为按架构 / 依赖形态挑选 | `af0ec7b` |
+| 0.15.0 | 清理「悬停放大」残留配置：悬停放大渲染此前已取消（组件悬停现在只做高亮，缩放浮起只出现在长按进入排序时）；本次删除 `WidgetHoverStyle.Scale` 配置字段、设置面板「组件设置 → 悬停与动画」的「悬停放大倍数」项及其保存连线、旧版平铺迁移映射 `HoverScale→Hover.Scale`，同步清理 `config/demo.toolpie.json` 与 live toolpie.json；排序长按源格浮起改用固定缩放常量 1.05（`SortFloatScale`），行为与旧默认一致 | `0141d68` |
+| 0.15.0 | 新功能：自动检查更新——设置收进「程序设置 → 关于」页（启动时自动检查开关，默认开；发现新版本时「仅提醒 / 自动下载更新」二选一 + 「立即检查更新」按钮），托盘右键菜单新增「检查更新」快捷项（手动检查：有更新按模式处理、无更新也弹「已是最新」反馈）；启动时静默查 `api.github.com/repos/PorygonCN/ToolPie/releases/latest`，仅在发现新版本时打扰；提醒模式用托盘气泡（点击气泡跳转 GitHub 发布页，新增 NIN_BALLOONUSERCLICK=0x405 处理）；自动模式下载发布资产（校验 MZ 头）后用后台 PS 脚本替换启动器并重启；检查/解析逻辑放 `ToolPie.Core.Update.UpdateCheck`（含单测），网络编排在 `UpdateService` | `c403a58` |
+| 0.15.0 | 新功能：开机自启——设置面板「交互行为 → 启动」新增开关（默认关），托盘右键菜单新增「开机自启」项（勾选状态反映注册表实际状态，两处共用同一状态）；写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的「ToolPie」值，目标路径取外层启动器（Launcher 每次释放时写入 `launcher.path` 标记；不能指内层解压 exe，其目录随 payload 哈希变化、更新后失效）；配置键 `window.behavior.autoStart` 是唯一事实源，启动 / 设置保存 / 配置热加载 / 托盘切换四个入口统一同步到注册表（幂等） | `beeb861` |
 | 0.14.0 | 发布前准备：README/中文说明重排（首屏真实截图、默认热键改 `Win+Alt+Space`、测试条数改「全部通过」）；新增 `docs/screenshots/`（启动面板 × 设置窗口真实截图）与发版说明 `docs/release-notes/`；CI 发版步骤在有对应版本说明文件时优先 `--notes-file`，否则退回 `--generate-notes` | `0783bf5` |
 | 0.14.0 | 新功能：画布网格改为「格子边长」锚点——面板外观→画布新增**格子边长** NumberBox（40-400，默认 160），列数/行数由程序按画布尺寸反推（FHD≈12 列、4K≈24 列，任意分辨率格子视觉大小一致；组件尺寸、组内图标本就以格为单位）；`window.canvas.cellSize` 为真正可设项，`columns` 沦为渲染期回写的记录值（手工改会被下次渲染复核覆盖），移除旧 `cellMinSize`；网格变小导致 span 超界时只在渲染期局部压回、绝不写回配置（避免任意小窗口/副屏渲染把组件 span 永久改小落盘） | `8c716f2` |
 | 0.14.0 | 修复：网格线外框画在 Left(columns)/Top(rows) 会右、下多外飘 1 个 BoxMargin（组件相对网格整体偏左上）；改为与内容区共用 ContentRight/ContentBottom，四边边距完全一致（附 3 条不变量单测） | `2368e04` |
@@ -73,15 +85,19 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 | `src/ToolPie/Views/IWidgetView.cs` | 组件通用契约（MoveDrag/MoveEnd/菜单/缩放）：宿主用同一套逻辑处理分组与待办面板 |
 | `src/ToolPie/Views/TodoWidget.cs` | 待办面板：待办列表 + 底部输入条，新增/勾选经 `Changed` 落盘 |
 | `src/ToolPie.Core/` | 配置模型/读写（JSONC 三合一）、`HotkeyParser`、`ConfigValidator` |
-| `build-single.ps1` | [1/4]publish 目录→[2/4]zip→[3/4]launcher 单文件→[4/4]校验 |
+| `src/ToolPie.Core/AppPaths.cs` | 数据根目录总入口：编译期 `PORTABLE` 常量判定形态；便携=配置/日志/图标缓存/解压全部进外层 exe 所在文件夹，安装=配置走 `%APPDATA%`、日志/图标缓存走 `%LOCALAPPDATA%` |
+| `src/ToolPie.Core/Config/toolpie.default.jsonc` | 默认配置可信源（嵌入资源，JSONC）：首次运行 / 「恢复默认」以它为准；fork 改默认值只需编辑此文件（解析失败才退回 C# 兜底） |
+| `build-single.ps1` | [1/4]publish 目录→[2/4]zip→[3/4]launcher 单文件→[4/4]校验（`-Portable` 注入 `-p:ToolPiePortable=true` 全链路便携） |
+| `scripts/build-msi.ps1` | WiX v4（dotnet tool `wix`，MIT）生成 MSI：publish 完整目录 → 生成确定性 wxs（组件 GUID = relPath 的 MD5/v3，跨构建稳定）→ `wix build`；perMachine + 开始菜单快捷方式 + MajorUpgrade + 内嵌 cab；`-WixExe` 可指路径 |
 | `scripts/restart.ps1` | [1/4]kill→[2/4]build-single→[3/4]start→[4/4]done（`-Inner`/`-NoBuild`） |
 
 ## 质量关卡（每次改动必跑）
-1. `dotnet build src\ToolPie -c Release` → 0 警告 0 错误（Launcher 也 build）
+1. `dotnet build src\ToolPie -c Release` → 0 警告 0 错误（Launcher 也 build；便携改动还需 `-p:ToolPiePortable=true` 再 build 一次）
 2. `dotnet test tests\ToolPie.Tests -c Release` → 64/64
 3. `scripts\restart.ps1` 全链路；确认 `publish/ToolPie.exe` 可运行
-4. 版本号同步：ToolPie.csproj 与 Launcher.csproj 同版本（代码改动才 bump）
-5. 提交（长中文 `-m` 可能被命令扫描器拒 → 用简短 ASCII 信息）
+4. 改动路径时应以 `build-single.ps1 -Portable` + `build-msi.ps1` 双形态验证落盘位置（绿色版=exe 同目录，安装版=用户目录、不回写 Program Files）
+5. 版本号同步：ToolPie.csproj 与 Launcher.csproj 同版本（代码改动才 bump）
+6. 提交（长中文 `-m` 可能被命令扫描器拒 → 用简短 ASCII 信息）
 
 ## 版本管理（SemVer）与发布流程
 版本号永远**双 csproj 同值**（ToolPie + Launcher），且发布必须打 tag。

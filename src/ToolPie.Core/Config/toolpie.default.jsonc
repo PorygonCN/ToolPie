@@ -1,0 +1,276 @@
+// ============================================================
+// ToolPie 默认配置 —— 这是「首次运行生成 / 恢复默认」的唯一事实源。
+// fork / 二次开发想改默认值，直接改这个文件即可，不用动 C# 代码。
+//
+// 说明：
+//   - 文件为 JSONC：// 行注释与尾逗号都会被解析器跳过，不会写进用户的 toolpie.json。
+//   - 作为嵌入资源编译进 ToolPie.Core，启动时由 ConfigService.DefaultRoot() 反序列化；
+//     只有资源缺失/解析失败时才退回 C# 兜底默认（正常不会发生）。
+//   - 颜色一律 #RRGGBB；不透明度的取值 0~1。
+//   - 修改了应用库/画布演示布局后，请同步同内容的参考件 config/demo.toolpie.json。
+// ============================================================
+
+{
+  "Window": {
+    // ---- 全局热键：用 "+" 连接修饰键与键名，如 Win+Alt+Space / Ctrl+Shift+1 ----
+    "Hotkey": {
+      // 主热键：唤起/隐藏启动面板
+      "Primary": "Win+Alt+Space",
+      // 备用热键（可选，可留 null）：主键被占用时回退注册
+      "Backup": null
+    },
+
+    // ---- 画布网格：以「格子边长」为唯一锚点 ----
+    "Canvas": {
+      // 网格列数（记录值，别手改）：由程序按画布尺寸 + CellSize 反推（FHD ≈ 12 列 / 4K ≈ 24），
+      // 计算完回写到这里、每次渲染复核覆盖 —— 真正决定网格的是 CellSize。
+      "Columns": 12,
+      // 【核心】格子边长（像素）：列数/行数都由它反推，组件尺寸与组内图标都以格为单位，
+      // 任意屏幕分辨率下格子视觉大小一致。设置面板「面板外观 → 画布」同款。
+      "CellSize": 160,
+      // 可用区域来源：monitor = 整屏；workArea = 避开任务栏
+      "BoundsSource": "monitor",
+      // 铺不满画布时余量怎么分：center = 居中留白；top / left = 靠上/靠左
+      "PaddingMode": "center"
+    },
+
+    // ---- 面板外观（overlay 背景、网格线、晕影）----
+    "Overlay": {
+      // 毛玻璃开/关：true = 磨砂透出桌面（可调色调）；false = 关闭磨砂，改走锐利直透+纯色
+      "Acrylic": true,
+      // 毛玻璃色调（#RRGGBB）：冷蓝玻璃，避免纯黑显得"实"
+      "AcrylicTint": "#1C2635",
+      // 面板底色（#RRGGBB）：画在毛玻璃之上的播层底色
+      "Background": "#0C1320",
+      // 底色不透明度：0 = 完全透明（只剩磨砂），1 = 纯色不透明
+      "BackgroundOpacity": 0.2,
+      // 背景图路径（绝对象路径；留空 = 无背景图，只用底色）
+      "BackgroundImage": "",
+      // 背景图不透明度：0 = 完全透明，1 = 不透明（盖住底色）
+      "BackgroundImageOpacity": 0.35,
+      // 网格线颜色
+      "GridLineColor": "#88A7D6",
+      // 网格线不透明度（需 ShowGridLines 为 true）
+      "GridLineOpacity": 0.07,
+      // 边缘晕影：中心通透、四边渐深，避免整屏一块死板平色
+      "Vignette": true,
+      // 晕影强度：最边缘额外叠加深度的浓度（0~1）
+      "VignetteStrength": 0.35,
+      // 显示淡网格（内置默认：开，直观展示格子锚点网格）
+      "ShowGridLines": true,
+      // 右下角版本号角标（内置默认：关，让首次打开界面干净；可开来判断是否最新）
+      "ShowVersion": false,
+      // 面板显示/隐藏动效时长（毫秒）
+      "AnimationMs": 200
+    },
+
+    // ---- 交互行为 ----
+    "Behavior": {
+      // 点击画布空白处关闭面板
+      "CloseOnBlankClick": true,
+      // 按 Esc 关闭面板
+      "CloseOnEscape": true,
+      // 再次按主热键切换 显示/隐藏（false = 只显示不切换）
+      "ToggleOnHotkey": true,
+      // 失焦（点到面板外）自动关闭
+      "CloseOnFocusLost": true,
+      // 启动程序后自动收起面板
+      "CloseAfterLaunch": true,
+      // 启动程序后把焦点让给目标程序
+      "FocusTargetAfterLaunch": true,
+      // 启动目标后等待多久再让焦点（毫秒，配合上项）
+      "FocusWaitMs": 1500,
+      // 被全屏应用顶掉时反复补顶？会与任务栏抢 Z 序导致闪烁，默认关
+      "ResistFullscreenApps": false,
+      // 每次唤出时把 Z 序提到最前一次（只提一次、不动位置焦点，不会闪烁）
+      "TopmostOnShow": true,
+      // 铺满方式：exclusive = F11 式独占全屏（推荐，不抢任务栏）；topmost = 置顶覆盖（可能争 Z 序）
+      "FullscreenMode": "exclusive",
+      // 托盘左键默认行为：toggle = 切换面板；show = 只显示；none = 不响应
+      "TrayClickAction": "toggle",
+      // 托盘左键是否跟随主热键的 toggle 设置（仅 TrayClickAction=toggle 生效）
+      "TrayToggleFollowsHotkeySetting": true,
+      // 开机自启（写 HKCU\...\CurrentVersion\Run；默认关，设置页/托盘可开）
+      "AutoStart": false
+    },
+
+    // ---- 配置热加载（注意：本节只在启动时生效，保存后不会自刷新本节）----
+    "Config": {
+      // 配置文件变更时热重载（改 toolpie.json 保存即生效）
+      "HotReload": true,
+      // 文件变更防抖毫秒数：连写入只触发一次重载
+      "HotReloadDebounceMs": 300
+    },
+
+    // ---- 自动检查更新（设置页「关于」同款）----
+    "Update": {
+      // 启动时静默检查 GitHub 是否出新版（无更新不打扰）
+      "CheckOnStartup": true,
+      // 发现新版后的处理：notify = 托盘气泡仅提醒（点击跳发布页）；auto = 后台下载并自动更新
+      "Mode": "notify"
+    },
+
+    // overlay 呈现方式：fullscreen = 全屏覆盖；borderless = 无边框浮窗；windowed = 带标题栏常规窗口
+    "WindowMode": "fullscreen",
+    // 界面主题：dark = 深色 / light = 浅色 / system = 跟随系统（设置窗口本身固定深色）
+    "Theme": "dark"
+  },
+
+  // ============================================================
+  // 组件设置 · 分组样式：Frame（外观） / Layout（边距） / Cell（内部程序格） / Header（标题） / Hover（悬停）
+  // ============================================================
+  "Widget": {
+    // ---- 分组外观：边框、底色、柔光、圆角 ----
+    "Frame": {
+      // 显示发丝级描边
+      "ShowBorder": true,
+      "BorderColor": "#B7CBF0",
+      // 描边不透明度
+      "BorderOpacity": 0.16,
+      // 描边粗细（像素）
+      "BorderThickness": 1,
+      // 卡片底色（比页面底色更实的深海军底）
+      "Background": "#101A2C",
+      // 底色不透明度
+      "BackgroundOpacity": 0.62,
+      // 柔光外圈（套在实线外的淡粗边，把锐利硬线化软；投影失效时的兜底柔和边缘）
+      "Glow": true,
+      "GlowColor": "#5C7FB2",
+      "GlowOpacity": 0.06,
+      "GlowThickness": 3,
+      // 真实投影：ThemeShadow 把卡片"浮"起（卡片层级感主要来源，与柔光不同）
+      "Shadow": true,
+      // 圆角（分组与内部程序格共用）
+      "CornerRadius": 12
+    },
+
+    // ---- 布局边距：分组内外的空隙 ----
+    "Layout": {
+      // 分组外边距：相邻分组之间留出的空隙（每侧取一半）
+      "BoxMargin": 8,
+      // 分组内边距：边框到内部应用格的距离
+      "BoxPadding": 8,
+      // 内部应用格与格之间的间隔
+      "CellSpacing": 8
+    },
+
+    // ---- 内部程序格：框里每个应用的外观、名称、占格 ----
+    "Cell": {
+      // 程序瓷片带发丝边框
+      "ShowBorder": true,
+      "BorderColor": "#E8F0FF",
+      "BorderOpacity": 0.1,
+      // 浅色瓷片：比卡片底亮一线，浮在深底上
+      "Background": "#FFFFFF",
+      "BackgroundOpacity": 0.07,
+      // 图标下方显示应用名（false = 图标占满整格）
+      "ShowLabel": true,
+      // 名称区高度 = 组件高度 × 该比例（随组件等比缩放）
+      "LabelHeightRatio": 0.24,
+      // 名称字号 = 名称区高度 × 该比例（恒单行不溢出）
+      "LabelFontRatio": 0.62,
+      // 悬停时用浮层补全被省略的长名称
+      "HoverTooltip": true,
+      // 单个应用格横向占几格：1 = 与格子等大，2 = 横向占两格
+      "SpanX": 1,
+      // 单个应用格纵向占几格
+      "SpanY": 1
+    },
+
+    // ---- 分组 header（标题栏）----
+    "Header": {
+      // 显示分组 header（标题 + 设置按钮）
+      "Show": true,
+      // header 高度（像素）
+      "Height": 34,
+      // header 标题字号
+      "FontSize": 15
+    },
+
+    // ---- 悬停反馈 ----
+    "Hover": {
+      // 悬停动画
+      "Animation": true,
+      // 悬停仅亮一圈精炼描边（不炸色）
+      "BorderColor": "#5B9CFF",
+      "BorderOpacity": 0.7,
+      // 悬停瓷片更亮一层（聚光灯效果）
+      "Background": "#FFFFFF",
+      "BackgroundOpacity": 0.12
+    }
+  },
+
+  // ============================================================
+  // 组件设置 · 应用库：这里登记的程序可在画布分组里被引用。
+  // 单个应用支持字段：Id（引用用，须唯一）/ Name（显示名）/ Path（exe 或 .lnk 路径）/
+  //   Args（启动参数，可空）/ WorkingDirectory（工作目录，可空）/ RunAs（是否管理员运行）/
+  //   Icon（自定义图标路径，留空自动提取）。
+  // ============================================================
+  "Apps": {
+    "Apps": [
+      // Windows 全系默认存在的系统程序：装完即有点亮图标的完整分组可看，不依赖第三方软件
+      { "Id": "notepad", "Name": "记事本", "Path": "C:/Windows/notepad.exe" },
+      { "Id": "calc", "Name": "计算器", "Path": "C:/Windows/system32/calc.exe" },
+      { "Id": "mspaint", "Name": "画图", "Path": "C:/Windows/system32/mspaint.exe" },
+      { "Id": "explorer", "Name": "文件资源管理器", "Path": "C:/Windows/explorer.exe" },
+      { "Id": "taskmgr", "Name": "任务管理器", "Path": "C:/Windows/system32/Taskmgr.exe" },
+      { "Id": "control", "Name": "控制面板", "Path": "C:/Windows/system32/control.exe" },
+      { "Id": "winver", "Name": "系统信息", "Path": "C:/Windows/system32/winver.exe" },
+      { "Id": "charmap", "Name": "字符映射表", "Path": "C:/Windows/system32/charmap.exe" }
+    ]
+  },
+
+  // ============================================================
+  // 组件设置 · 画布布局：面板上放哪些组件、放在哪。
+  // 单个组件字段：Id（须唯一）/ Type（apps=应用分组，todo=待办面板）/
+  //   Title（标题，留空回退显示 Id）/ Col / Row（组件左上角所在的格）/
+  //   ColSpan / RowSpan（占据几列宽、几行高）/
+  //   IconSpan（组内图标尺寸：0=跟随全局 cell.SpanX/Y，1/2/3=小/中/大）/
+  //   Apps（apps 类型：引用的应用 Id 列表）/ Todos（todo 类型：待办条目）。
+  // ============================================================
+  "Canvas": {
+    "Widgets": [
+      {
+        "Id": "w1",
+        "Type": "apps",
+        "Todos": [],
+        "Title": "常用程序",
+        "IconSpan": 1,
+        "Col": 0,
+        "Row": 0,
+        "ColSpan": 4,
+        "RowSpan": 2,
+        "Apps": ["notepad", "calc", "mspaint", "explorer"]
+      },
+      {
+        "Id": "w2",
+        "Type": "apps",
+        "Todos": [],
+        "Title": "系统工具",
+        "IconSpan": 1,
+        "Col": 0,
+        "Row": 2,
+        "ColSpan": 4,
+        "RowSpan": 2,
+        "Apps": ["taskmgr", "control", "winver", "charmap"]
+      },
+      {
+        "Id": "w3",
+        "Type": "todo",
+        // 待办条目：Text = 文案；Done = true 即完成（勾选后隐藏，数据保留）
+        "Todos": [
+          { "Text": "拖动分组空白处移动，右下角手柄调整大小", "Done": false },
+          { "Text": "右键画布空白处，添加新的分组 / 待办", "Done": false },
+          { "Text": "勾选即完成（这是已完成的示例）", "Done": true }
+        ],
+        "Title": "待办清单",
+        "IconSpan": 0,
+        "Col": 4,
+        "Row": 0,
+        "ColSpan": 4,
+        "RowSpan": 4,
+        "Apps": []
+      }
+    ]
+  }
+}

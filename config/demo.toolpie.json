@@ -1,4 +1,5 @@
-// ToolPie Demo 配置 —— 与代码内置默认（ConfigService.DefaultRoot）完全一致。
+// ToolPie Demo 配置 —— 与源码内嵌默认（src/ToolPie.Core/Config/toolpie.default.jsonc，
+// ConfigService.DefaultRoot() 以它为准）完全一致，改时请同步该文件。
 // 用法：整份覆盖 %APPDATA%\ToolPie\toolpie.json（首次运行会自动生成此内容），保存即热生效。
 // 说明：应用库挑的是 Windows 全系默认存在的系统程序（图标由 Shell 提取）；布局 ≤8列×≤4行，任意屏幕放得下。
 {
@@ -38,6 +39,7 @@
       "FocusWaitMs": 1500,
       "ResistFullscreenApps": false,
       "TopmostOnShow": true,
+      "AutoStart": false,
       "FullscreenMode": "exclusive",
       "TrayClickAction": "toggle",
       "TrayToggleFollowsHotkeySetting": true
@@ -45,6 +47,10 @@
     "Config": {
       "HotReload": true,
       "HotReloadDebounceMs": 300
+    },
+    "Update": {
+      "CheckOnStartup": true,
+      "Mode": "notify"
     },
     "WindowMode": "fullscreen",
     "Theme": "dark"
@@ -89,7 +95,6 @@
     },
     "Hover": {
       "Animation": true,
-      "Scale": 1.05,
       "BorderColor": "#5B9CFF",
       "BorderOpacity": 0.7,
       "Background": "#FFFFFF",

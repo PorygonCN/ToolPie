@@ -11,8 +11,7 @@ namespace ToolPie.Services;
 /// </summary>
 public static class Log
 {
-    public static string LogDir { get; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ToolPie", "logs");
+    public static string LogDir => AppPaths.LogsDir;
 
     public static bool Enabled { get; set; } = true;
 

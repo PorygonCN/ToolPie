@@ -18,7 +18,7 @@ A minimal, fast Windows desktop launcher. It lives in the system tray, summons a
 - **High-res (256px) icon extraction**; `.lnk` resolved to the target program's real icon (no shortcut arrow)
 - **Hot-reload config**: edit `toolpie.json` and changes apply immediately — no restart needed
 - **Curated demo on first run** (8 system apps + sample todo panel); **restore defaults** button in settings
-- **Single-file release** (~10.5 MB, framework-dependent)
+- **Two delivery forms**: green portable single exe (~10.5 MB each — config/logs/icon cache all stay next to the exe, no install) or MSI installer (~7.7 MB — data under your user profile); framework-dependent, for every architecture
 
 ## Screenshots
 
@@ -28,26 +28,44 @@ A minimal, fast Windows desktop launcher. It lives in the system tray, summons a
 
 ## Requirements
 
-- Windows 10/11 x64
-- [.NET 9 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/9.0)
-- Windows App SDK 1.8 runtime
+- Windows 10/11, x64 / x86 / ARM64
+- [.NET 9 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/9.0) + Windows App SDK 1.8 runtime (not bundled; keeps the single exe at ~10.5 MB)
+
+## Downloads
+
+Each release ships **6 assets** — for every architecture (`x64` / `x86` / `ARM64`), a green portable exe and an MSI installer:
+
+| Architecture | Green / portable (no install) | Installer (MSI) |
+|---|---|---|
+| x64 (most common) | `ToolPie-win-x64-portable.exe` | `ToolPie-win-x64.msi` |
+| x86 (32-bit) | `ToolPie-win-x86-portable.exe` | `ToolPie-win-x86.msi` |
+| ARM64 | `ToolPie-win-arm64-portable.exe` | `ToolPie-win-arm64.msi` |
+
+- **Green / portable** — run straight from any folder: config, logs and icon cache are created next to the exe, so the whole tool is one movable folder. No install, no uninstall, nothing written to the registry.
+- **Installer (MSI)** — installs to Program Files, adds a Start-menu shortcut and uninstalls via Settings → Apps; data is stored under your user profile.
+- Both forms need .NET 9 Desktop Runtime + Windows App SDK 1.8 (see Requirements) and behave identically once running.
 
 ## Getting started
 
-1. Download `ToolPie.exe` from the **Releases** page.
+1. Pick your assets from the **Downloads** table above for your architecture — either the green portable exe or the MSI installer (both need .NET 9 + Windows App SDK 1.8, see Requirements).
 2. Run it — it stays in the system tray.
 3. Press `Win+Alt+Space` to toggle the launcher panel.
 4. Right-click the tray icon → **Settings** to configure.
 
 ## Configuration
 
-- `%APPDATA%\ToolPie\toolpie.json` — JSONC (comments & trailing commas allowed). Save and it hot-reloads; most settings apply immediately.
-- Logs: `%LOCALAPPDATA%\ToolPie\logs\toolpie-YYYYMMDD.log`
-- Icon cache: `%LOCALAPPDATA%\ToolPie\icons`
+Where data lives depends on the form:
+
+- **Green / portable**: `toolpie.json`, `logs\` and `icons\` are created next to the exe.
+- **Installed (MSI)**: data goes to your user profile — `%APPDATA%\ToolPie\toolpie.json` (JSONC; comments & trailing commas allowed, save to hot-reload), logs at `%LOCALAPPDATA%\ToolPie\logs\toolpie-YYYYMMDD.log`, icon cache at `%LOCALAPPDATA%\ToolPie\icons`.
+
+The Settings → **About** page shows the actual paths.
 
 ## Build from source
 
 Prerequisites: Visual Studio 2022 (or .NET 9 SDK + x64 toolchain), Windows App SDK 1.8 workload.
+
+The default startup config (app library, canvas demo, default styles) is a single source file — `src/ToolPie.Core/Config/toolpie.default.jsonc` (JSONC). Fork it and edit that file to change what a fresh install starts with; no C# changes needed.
 
 ```pwsh
 git clone https://github.com/PorygonCN/ToolPie.git
@@ -61,3 +79,7 @@ Version bumps follow SemVer (see `scripts/bump-version.ps1`); releases are tagge
 ## License
 
 [MIT](LICENSE). Copyright (c) 2026 PorygonCN.
+
+---
+
+*Powered by AI.*

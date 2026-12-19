@@ -7,6 +7,13 @@
     <RootNamespace>ToolPie.Core</RootNamespace>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
+    <!-- 绿色便携版由 build-single.ps1 -Portable（-p:ToolPiePortable=true）注入 PORTABLE 常量 -->
+    <DefineConstants Condition="'$(ToolPiePortable)' == 'true'">$(DefineConstants);PORTABLE</DefineConstants>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 默认配置事实源：JSONC 嵌入程序集，ConfigService.DefaultRoot() 反序列化（fork 改 JSONC 即改默认） -->
+    <EmbeddedResource Include="Config\toolpie.default.jsonc" />
+  </ItemGroup>
 
 </Project>

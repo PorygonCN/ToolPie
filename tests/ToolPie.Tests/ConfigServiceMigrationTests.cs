@@ -27,8 +27,7 @@ public class ConfigServiceMigrationTests
           "cellSpanY": 1,
           "showHeader": false,
           "headerHeight": 30,
-          "headerFontSize": 14,
-          "hoverScale": 1.1
+          "headerFontSize": 14
         }
       },
       "apps": { }
@@ -74,9 +73,6 @@ public class ConfigServiceMigrationTests
         Assert.False((bool)header["Show"]!);
         Assert.Equal(30, (int)header["Height"]!);
         Assert.Equal(14, (int)header["FontSize"]!);
-
-        var hover = widget["Hover"]!.AsObject();
-        Assert.Equal(1.1, (double)hover["Scale"]!);
     }
 
     [Fact]
@@ -107,6 +103,5 @@ public class ConfigServiceMigrationTests
         Assert.Equal(5.0, cfg.Widget.Layout.BoxMargin);
         Assert.False(cfg.Widget.Header.Show);
         Assert.Equal(30.0, cfg.Widget.Header.Height);
-        Assert.Equal(1.1, cfg.Widget.Hover.Scale);
     }
 }
