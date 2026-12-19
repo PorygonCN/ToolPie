@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Windows：质量门（Release 构建 0 警告 + 测试）→ build-single.ps1 打包唯一交付 publish/ToolPie.exe → 上传产物
-  build:
+  # 质量门：Release 构建 0 警告 + 全部测试（每个事件只跑一次，矩阵打包不再重复）
+  quality:
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -36,22 +36,58 @@ jobs:
           dotnet test tests/ToolPie.Tests -c Release --nologo
           if ($LASTEXITCODE -ne 0) { throw "tests failed" }
 
-      # 注意：不能在此步前单独 build src/Launcher —— payload.zip 被 .gitignore，新检出时不存在；
-      # Launcher 的构建/publish 由 build-single.ps1 内部完成（先 publish ToolPie→zip→publish Launcher）。
-      - name: Package single-file exe (build-single.ps1)
+  # 矩阵打包：(win-x86 / win-x64 / win-arm64) × (框架依赖 / 自包含)。PR 只跑质量门。
+  # 注意：不能在此步前单独 build src/Launcher —— payload.zip 被 .gitignore，新检出时不存在；
+  # Launcher 的构建/publish 由 build-single.ps1 内部完成（先 publish ToolPie→zip→publish Launcher）。
+  package:
+    needs: quality
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            sc: "false"
+            suffix: ""
+          - rid: win-x64
+            sc: "true"
+            suffix: "-sc"
+          - rid: win-x86
+            sc: "false"
+            suffix: ""
+          - rid: win-x86
+            sc: "true"
+            suffix: "-sc"
+          - rid: win-arm64
+            sc: "false"
+            suffix: ""
+          - rid: win-arm64
+            sc: "true"
+            suffix: "-sc"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Package ${{ matrix.rid }}${{ matrix.suffix }} (self-contained=${{ matrix.sc }})
         shell: pwsh
-        run: ./build-single.ps1
+        run: ./build-single.ps1 -Rid "${{ matrix.rid }}" -SelfContained:${{ matrix.sc }}
 
       - name: Upload exe artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ToolPie-exe
-          path: publish/ToolPie.exe
+          name: ToolPie-${{ matrix.rid }}${{ matrix.suffix }}
+          path: dist/ToolPie-${{ matrix.rid }}${{ matrix.suffix }}.exe
           if-no-files-found: error
 
-  # 打 v* tag 时：把 build 产出的 exe 挂到对应 GitHub Release（tag 由 bump-version.ps1 唐打）
+  # 打 v* tag 时：把全部变体挂到对应 GitHub Release（tag 由 bump-version.ps1 触发）
   release:
-    needs: build
+    needs: package
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -60,11 +96,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Download exe artifact
+      - name: Download all exe artifacts
         uses: actions/download-artifact@v4
         with:
-          name: ToolPie-exe
-          path: dist
+          path: dist   # 不带 name → 下载全部，各 artifact 落在 dist/<artifact名>/ 子目录
 
       - name: Publish GitHub Release
         env:
@@ -72,7 +107,7 @@ jobs:
         run: |
           NOTES="docs/release-notes/${{ github.ref_name }}.md"
           if [ -f "$NOTES" ]; then
-            gh release create "${{ github.ref_name }}" dist/ToolPie.exe --notes-file "$NOTES"
+            gh release create "${{ github.ref_name }}" dist/*/*.exe --notes-file "$NOTES"
           else
-            gh release create "${{ github.ref_name }}" dist/ToolPie.exe --generate-notes
+            gh release create "${{ github.ref_name }}" dist/*/*.exe --generate-notes
           fi

@@ -22,6 +22,7 @@ publish/ToolPie.exe = 10.5MB 单文件（框架依赖）
 ## 版本历史
 | 版本 | 内容 | 提交 |
 |---|---|---|
+| dev（未发版） | 发布矩阵化：`build-single.ps1` 参数化 `-Rid` / `-SelfContained`（自包含内嵌 .NET 运行时 + 同步 `WindowsAppSDKSelfContained` 内嵌 WinAppSDK，否则只省 .NET 还得装运行时）；CI 拆成「质量门（单跑）+ 矩阵打包 (win-x86 / win-x64 / win-arm64)×(框架依赖 / 自包含) 共 6 变体，PR 只跑质量门」+ release 一次挂全部分支资产；交付件命名 `ToolPie-<rid>[-sc].exe` 放 `dist/`，`publish\ToolPie.exe` 仍是最近一次构建变体、`restart.ps1` 不受影响；README 下载说明改为按架构 / 依赖形态挑选 | 待回填 |
 | dev（未发版） | 清理「悬停放大」残留配置：悬停放大渲染此前已取消（组件悬停现在只做高亮，缩放浮起只出现在长按进入排序时）；本次删除 `WidgetHoverStyle.Scale` 配置字段、设置面板「组件设置 → 悬停与动画」的「悬停放大倍数」项及其保存连线、旧版平铺迁移映射 `HoverScale→Hover.Scale`，同步清理 `config/demo.toolpie.json` 与 live toolpie.json；排序长按源格浮起改用固定缩放常量 1.05（`SortFloatScale`），行为与旧默认一致 | `0141d68` |
 | dev（未发版） | 新功能：自动检查更新——设置收进「程序设置 → 关于」页（启动时自动检查开关，默认开；发现新版本时「仅提醒 / 自动下载更新」二选一 + 「立即检查更新」按钮），托盘右键菜单新增「检查更新」快捷项（手动检查：有更新按模式处理、无更新也弹「已是最新」反馈）；启动时静默查 `api.github.com/repos/PorygonCN/ToolPie/releases/latest`，仅在发现新版本时打扰；提醒模式用托盘气泡（点击气泡跳转 GitHub 发布页，新增 NIN_BALLOONUSERCLICK=0x405 处理）；自动模式下载发布资产（校验 MZ 头）后用后台 PS 脚本替换启动器并重启；检查/解析逻辑放 `ToolPie.Core.Update.UpdateCheck`（含单测），网络编排在 `UpdateService` | `c403a58` |
 | dev（未发版） | 新功能：开机自启——设置面板「交互行为 → 启动」新增开关（默认关），托盘右键菜单新增「开机自启」项（勾选状态反映注册表实际状态，两处共用同一状态）；写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的「ToolPie」值，目标路径取外层启动器（Launcher 每次释放时写入 `launcher.path` 标记；不能指内层解压 exe，其目录随 payload 哈希变化、更新后失效）；配置键 `window.behavior.autoStart` 是唯一事实源，启动 / 设置保存 / 配置热加载 / 托盘切换四个入口统一同步到注册表（幂等） | `beeb861` |

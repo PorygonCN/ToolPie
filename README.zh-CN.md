@@ -28,13 +28,13 @@
 
 ## 运行环境
 
-- Windows 10/11 x64
-- [.NET 9 桌面运行时](https://dotnet.microsoft.com/download/dotnet/9.0)
-- Windows App SDK 1.8 运行时
+- Windows 10/11，支持 x64 / x86 / ARM64
+- 框架依赖版需 [.NET 9 桌面运行时](https://dotnet.microsoft.com/download/dotnet/9.0) + Windows App SDK 1.8 运行时；
+  自包含版（文件名带 `-sc`）已内嵌运行时与 WinAppSDK，免安装
 
 ## 使用方法
 
-1. 从 **Releases** 页面下载 `ToolPie.exe` 运行（放入自选目录，无需安装）。
+1. 从 **Releases** 页面按架构挑选版本：常规 64 位 Windows 选 `ToolPie-win-x64.exe`，系统未装 .NET 9 / WinAppSDK 或想免安装则选 `ToolPie-win-x64-sc.exe`；32 位 / ARM64 设备对应选 `win-x86` / `win-arm64`。下载后放入自选目录运行，无需安装。
 2. 运行后常驻托盘。
 3. 按 `Win+Alt+Space` 唤起/隐藏启动面板。
 4. 托盘右键 → **设置**进行配置。
