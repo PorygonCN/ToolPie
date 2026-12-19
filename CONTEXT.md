@@ -24,7 +24,7 @@ WinUI 3 桌面快捷启动器（托盘 + 全局热键唤出透明 Launcher 面�
 ## 版本历史
 | 版本 | 内容 | 提交 |
 |---|---|---|
-| 0.15.0 | 发布前准备：新增发版说明 `docs/release-notes/v0.15.0.md`（绿色便携+MSI 双形态、检查更新/开机自启、默认配置 JSONC、矩阵化 CI 等 20 个 dev 提交收编为 v0.15.0）；下方 dev 行正式归入 0.15.0（dev 工作树在发版后收起） | （见下条 docs 提交） |
+| 0.15.0 | 发布前准备：新增发版说明 `docs/release-notes/v0.15.0.md`（绿色便携+MSI 双形态、检查更新/开机自启、默认配置 JSONC、矩阵化 CI 等 20 个 dev 提交收编为 v0.15.0）；下方 dev 行正式归入 0.15.0（dev 工作树在发版后收起） | cb5ae35 |
 | 0.15.0 | 默认配置逐项注释 + JSONC 扩展名：`toolpie.default.jsonc` 每个配置项补齐用途/取值说明（数据不变，仅增注释）、内嵌文件名改 `.jsonc`（编辑器不因注释标红），README/CONTEXT/demo 参考件同步；新增「内嵌资源存在」测试防资源名失联（兜底数据与 JSONC 相同，内容测试察觉不到） | a92296f |
 | 0.15.0 | 默认配置改为「源码 JSONC 单文件事实源」：新增 `src/ToolPie.Core/Config/toolpie.default.jsonc`（JSONC 注释随文件保留，嵌入资源）——`ConfigService.DefaultRoot()` 反序列化它作为首次运行 / 「恢复默认」的默认值，fork 直接改该文件即可调默认（C# 仅保留资源缺失/损坏时的兜底副本）；旧 `DefaultAppsConfig/DefaultCanvasConfig` 并入兜底；`config/demo.toolpie.json` 改为参考件并注释互指；新增 3 条 `DefaultConfigTests`（demo 内容 / 校验通过 / 返回值独立实例不共享）；实测首次运行生成的 toolpie.json 数据来自内嵌 JSON | 99e59be |
 | 0.15.0 | MSI 安装包：新增 `scripts/build-msi.ps1`（WiX v4 = dotnet tool `wix 4.0.6`，MIT，已装入本机 build/wix），把框架依赖**完整目录**装进 Program Files（perMachine，x64/x86/arm64），带开始菜单快捷方式、ARP 卸载、MajorUpgrade 升级；组件 GUID 由 relPath 的 MD5(v3) 确定性生成（namespace `8E31B7A4…`），跨构建稳定；内嵌 cab 单文件、x64 实测 7.7MB；发行链路改写为**每架构双资产**：绿色版 `ToolPie-<rid>-portable.exe` + 安装版 `ToolPie-<rid>.msi`（CI matrix 已改，release 一并上传），MSI 版本号缺省读 ToolPie.csproj；实测经 msiexec 安装/卸载干净、启动后数据落 `%APPDATA%/%LOCALAPPDATA%`、Program Files 零回写 | eb48c08 |
