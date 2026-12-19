@@ -18,7 +18,8 @@
 - **高清图标提取**（256px）；`.lnk` 快捷方式会自动解析到目标程序的真实图标（不带小箭头）
 - **配置热加载**：改 `toolpie.json` 保存即生效，无需重启
 - **首次即开即用**：内置 8 个系统应用 + 示例待办面板；设置面板提供「恢复默认」一键还原
-- **单文件发布**（约 10.5 MB，框架依赖）
+- **双形态发布**：绿色便携版（单 exe，配置/日志/图标缓存全部落在 exe 所在文件夹）+ MSI 安装版（数据走用户目录）
+- **绿色版单 exe**（各 ~10.5 MB，框架依赖）
 
 ## 截图
 
@@ -33,17 +34,21 @@
 
 ## 使用方法
 
-1. 从 **Releases** 页面按架构挑选版本：常规 64 位 Windows 选 `ToolPie-win-x64.exe`，32 位 / ARM64 设备对应选 `win-x86` / `win-arm64`。下载后放入自选目录运行，无需安装。
+1. 从 **Releases** 页面按架构挑选形态（`win-x64` / `win-x86` / `win-arm64`）：
+   - **绿色便携版** — `ToolPie-win-x64-portable.exe`：下载后放入自选目录直接运行，无需安装；配置、日志、图标缓存等所有产出文件都落在 exe 所在文件夹，整个工具就是「一个文件夹」。
+   - **安装版** — `ToolPie-win-x64.msi`：安装到 Program Files 并创建开始菜单快捷方式，数据存在当前用户目录下（适合开机自启 / 多用户）。
 2. 运行后常驻托盘。
 3. 按 `Win+Alt+Space` 唤起/隐藏启动面板。
 4. 托盘右键 → **设置**进行配置。
 
 ## 配置
 
-- `%APPDATA%\ToolPie\toolpie.json` —— JSONC 格式（支持注释与尾逗号）。保存即热加载，绝大多数设置立即生效。
-- 日志：`%LOCALAPPDATA%\ToolPie\logs\toolpie-YYYYMMDD.log`
-- 图标缓存：`%LOCALAPPDATA%\ToolPie\icons`
-- 设置窗口内每页有「保存后即时生效」提示；分组、主题、窗口模式、行为开关等均实测热生效。
+数据位置随形态而定：
+
+- **绿色便携版**：`toolpie.json`、`logs\`、`icons\` 直接创建在 exe 同目录下。
+- **安装版（MSI）**：数据在用户目录 —— `%APPDATA%\ToolPie\toolpie.json`（JSONC，支持注释与尾逗号），保存即热加载；日志 `%LOCALAPPDATA%\ToolPie\logs\toolpie-YYYYMMDD.log`；图标缓存 `%LOCALAPPDATA%\ToolPie\icons`。
+
+设置窗口「程序设置 → 关于」页会显示当前实际路径。
 
 ## 从源码构建
 

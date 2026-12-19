@@ -15,6 +15,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
+    <!-- 绿色便携版由 build-single.ps1 -Portable（-p:ToolPiePortable=true）注入 PORTABLE 常量：解压缓存与数据都写到 exe 所在文件夹 -->
+    <DefineConstants Condition="'$(ToolPiePortable)' == 'true'">$(DefineConstants);PORTABLE</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

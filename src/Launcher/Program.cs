@@ -4,8 +4,9 @@ using System.Reflection;
 using System.Security.Cryptography;
 
 // ToolPie 单文件启动器：从自身内嵌的 payload（压缩的框架依赖 ToolPie 目录）释放完整程序，
-// 再拉起真正的 ToolPie.exe。对外只有一个 exe；解压缓存在 %LOCALAPPDATA%\ToolPie\app\，
-// 按 payload 哈希作废 —— 同一份产物只解压一次，之后直启（Launcher 为框架依赖，体积 ~0.3MB）。
+// 再拉起真正的 ToolPie.exe。对外只有一个 exe；常规版解压缓存在 %LOCALAPPDATA%\ToolPie\app\，
+// 便携版（构建期硬编码 PORTABLE）全部解压到外层 exe 所在文件夹（数据与程序同根，
+// 「所有产生的文件都放到当前所在文件夹」）。按 payload 哈希作废 —— 同一份产物只解压一次。
 internal static class Program
 {
     [STAThread]
@@ -15,9 +16,14 @@ internal static class Program
         {
             var payload = ReadPayload();
             var hash = Convert.ToHexString(SHA256.HashData(payload))[..12];
-            var appDir = Path.Combine(
+#if PORTABLE
+            var baseDir = Path.GetDirectoryName(Environment.ProcessPath) ?? ".";
+#else
+            var baseDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "ToolPie", "app", hash);
+                "ToolPie");
+#endif
+            var appDir = Path.Combine(baseDir, "app", hash);
 
             var marker = Path.Combine(appDir, ".ready");
             if (!File.Exists(marker))
@@ -53,7 +59,11 @@ internal static class Program
         }
         catch (Exception ex)
         {
+#if PORTABLE
+            var msg = Path.GetDirectoryName(Environment.ProcessPath) ?? ".";
+#else
             var msg = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ToolPie");
+#endif
             Directory.CreateDirectory(msg);
             File.AppendAllText(Path.Combine(msg, "launcher-error.log"),
                 $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {ex}\n");

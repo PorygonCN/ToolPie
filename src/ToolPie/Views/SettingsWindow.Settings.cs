@@ -156,7 +156,8 @@ public sealed partial class SettingsWindow
             stack.Children.Add(CardRow(checkRow));
 
             stack.Children.Add(Check("右下角显示版本号（判断是否最新发布用）", o.ShowVersion, v => o.ShowVersion = v));
-            stack.Children.Add(Hint("配置：%APPDATA%\\ToolPie\\toolpie.json（改完保存即热生效）\n日志：%LOCALAPPDATA%\\ToolPie\\logs\\toolpie-YYYYMMDD.log\n图标缓存：%LOCALAPPDATA%\\ToolPie\\icons"));
+            stack.Children.Add(Hint("配置：" + Path.Combine(AppPaths.ConfigDir, "toolpie.json") + "（改完保存即热生效）\n日志：" +
+                Path.Combine(AppPaths.LogsDir, "toolpie-YYYYMMDD.log") + "\n图标缓存：" + AppPaths.IconsDir));
 
             sections.Add(new("程序设置", "关于", Page(stack)));
         }

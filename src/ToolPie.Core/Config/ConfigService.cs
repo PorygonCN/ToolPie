@@ -13,8 +13,7 @@ namespace ToolPie.Config;
 /// </summary>
 public sealed class ConfigService
 {
-    public static string ConfigDir { get; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ToolPie");
+    public static string ConfigDir => AppPaths.ConfigDir;
 
     /// <summary>三合一配置单文件（窗口/样式/行为 + 应用库 + 画布布局）。</summary>
     public static string ConfigFile => Path.Combine(ConfigDir, "toolpie.json");

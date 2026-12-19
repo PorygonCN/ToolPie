@@ -18,7 +18,8 @@ A minimal, fast Windows desktop launcher. It lives in the system tray, summons a
 - **High-res (256px) icon extraction**; `.lnk` resolved to the target program's real icon (no shortcut arrow)
 - **Hot-reload config**: edit `toolpie.json` and changes apply immediately — no restart needed
 - **Curated demo on first run** (8 system apps + sample todo panel); **restore defaults** button in settings
-- **Single-file release** (~10.5 MB, framework-dependent)
+- **Two delivery forms**: a green portable single exe (config/logs/icon cache all stay next to the exe) or an MSI installer (data under your user profile)
+- **Single-file green exe** (~10.5 MB each, framework-dependent)
 
 ## Screenshots
 
@@ -33,16 +34,21 @@ A minimal, fast Windows desktop launcher. It lives in the system tray, summons a
 
 ## Getting started
 
-1. Pick the variant matching your architecture on the **Releases** page: `ToolPie-win-x64.exe` for typical 64-bit Windows, `win-x86` / `win-arm64` on 32-bit / ARM64 devices. Put it in any folder and run it — no install needed.
+1. On the **Releases** page pick a form for your architecture (`win-x64` / `win-x86` / `win-arm64`):
+   - **Green / portable** — `ToolPie-win-x64-portable.exe`: drop it into any folder and run, no install needed. Everything it writes (config, logs, icon cache) stays next to the exe, so the whole tool lives in one folder.
+   - **Installed** — `ToolPie-win-x64.msi`: installs to Program Files, adds a Start-menu shortcut, and keeps data under your user profile (handy for auto-start / multi-user).
 2. Run it — it stays in the system tray.
 3. Press `Win+Alt+Space` to toggle the launcher panel.
 4. Right-click the tray icon → **Settings** to configure.
 
 ## Configuration
 
-- `%APPDATA%\ToolPie\toolpie.json` — JSONC (comments & trailing commas allowed). Save and it hot-reloads; most settings apply immediately.
-- Logs: `%LOCALAPPDATA%\ToolPie\logs\toolpie-YYYYMMDD.log`
-- Icon cache: `%LOCALAPPDATA%\ToolPie\icons`
+Where data lives depends on the form:
+
+- **Green / portable**: `toolpie.json`, `logs\` and `icons\` are created next to the exe.
+- **Installed (MSI)**: data goes to your user profile — `%APPDATA%\ToolPie\toolpie.json` (JSONC; comments & trailing commas allowed, save to hot-reload), logs at `%LOCALAPPDATA%\ToolPie\logs\toolpie-YYYYMMDD.log`, icon cache at `%LOCALAPPDATA%\ToolPie\icons`.
+
+The Settings → **About** page shows the actual paths.
 
 ## Build from source
 

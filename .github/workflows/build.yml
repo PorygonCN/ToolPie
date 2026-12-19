@@ -36,7 +36,9 @@ jobs:
           dotnet test tests/ToolPie.Tests -c Release --nologo
           if ($LASTEXITCODE -ne 0) { throw "tests failed" }
 
-  # 矩阵打包：(win-x86 / win-x64 / win-arm64) 框架依赖三件套。PR 只跑质量门。
+  # 矩阵打包：(win-x86 / win-x64 / win-arm64) × 双形态 = 绿色版（portable 单 exe）+ 安装版（MSI，完整目录进 Program Files）。
+  # 绿色版：编译期注入 PORTABLE 常量，程序/配置/日志/图标缓存全部落在 exe 所在文件夹；
+  # 安装版：MSI 装完整目录到 Program Files + 开始菜单快捷方式，数据由应用自身写到 %APPDATA%/%LOCALAPPDATA%。
   # 自包含（内嵌 .NET + WinAppSDK，124–157MB）已砍：体积得不偿失，优先系统装运行时。
   # 注意：不能在此步前单独 build src/Launcher —— payload.zip 被 .gitignore，新检出时不存在；
   # Launcher 的构建/publish 由 build-single.ps1 内部完成（先 publish ToolPie→zip→publish Launcher）。
@@ -57,18 +59,24 @@ jobs:
         with:
           dotnet-version: "9.0.x"
 
-      - name: Package ${{ matrix.rid }}
+      - name: Package ${{ matrix.rid }} (green portable + MSI)
         shell: pwsh
-        run: ./build-single.ps1 -Rid "${{ matrix.rid }}"
+        run: |
+          $ErrorActionPreference = "Stop"
+          ./build-single.ps1 -Rid "${{ matrix.rid }}" -Portable
+          dotnet tool install --tool-path ./build/wix wix --version 4.0.6
+          ./scripts/build-msi.ps1 -Rid "${{ matrix.rid }}" -WixExe "$PWD/build/wix/wix.exe"
 
-      - name: Upload exe artifact
+      - name: Upload artifacts (${{ matrix.rid }})
         uses: actions/upload-artifact@v4
         with:
           name: ToolPie-${{ matrix.rid }}
-          path: dist/ToolPie-${{ matrix.rid }}.exe
+          path: |
+            dist/ToolPie-${{ matrix.rid }}-portable.exe
+            dist/ToolPie-${{ matrix.rid }}.msi
           if-no-files-found: error
 
-  # 打 v* tag 时：把三种架构的 exe 挂到对应 GitHub Release（tag 由 bump-version.ps1 触发）
+  # 打 v* tag 时：把各架构的绿色版 exe 与 MSI 挂到对应 GitHub Release（tag 由 bump-version.ps1 触发）
   release:
     needs: package
     if: startsWith(github.ref, 'refs/tags/v')
@@ -79,7 +87,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Download all exe artifacts
+      - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
           path: dist   # 不带 name → 下载全部，各 artifact 落在 dist/<artifact名>/ 子目录
@@ -90,7 +98,7 @@ jobs:
         run: |
           NOTES="docs/release-notes/${{ github.ref_name }}.md"
           if [ -f "$NOTES" ]; then
-            gh release create "${{ github.ref_name }}" dist/*/*.exe --notes-file "$NOTES"
+            gh release create "${{ github.ref_name }}" dist/*/*.exe dist/*/*.msi --notes-file "$NOTES"
           else
-            gh release create "${{ github.ref_name }}" dist/*/*.exe --generate-notes
+            gh release create "${{ github.ref_name }}" dist/*/*.exe dist/*/*.msi --generate-notes
           fi

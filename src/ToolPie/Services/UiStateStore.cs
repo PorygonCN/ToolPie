@@ -8,8 +8,7 @@ namespace ToolPie.Services;
 /// <summary>设置窗口的界面状态（分栏比例等），与业务配置分离，独立落在 appdata，拖拽即写。</summary>
 public static class UiStateStore
 {
-    private static readonly string Dir =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ToolPie");
+    private static string Dir => AppPaths.ConfigDir;
 
     public static string FilePath => Path.Combine(Dir, "ui-state.json");
 

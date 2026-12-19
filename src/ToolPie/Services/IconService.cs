@@ -18,8 +18,7 @@ namespace ToolPie.Services;
 /// </summary>
 public static class IconService
 {
-    public static string CacheDir { get; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ToolPie", "icons");
+    public static string CacheDir => AppPaths.IconsDir;
 
     /// <summary>缓存布局版本：图标提取源优先级变更（如 .lnk 改为优先自定义 IconLocation）时必须 +1，
     /// 让既有缓存文件的命名对不上 → 下次启动整批重提，避免旧图标残留（缓存键 = 源路径哈希，不含提取逻辑）。</summary>
