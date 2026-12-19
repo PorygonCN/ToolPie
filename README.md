@@ -77,3 +77,7 @@ Version bumps follow SemVer (see `scripts/bump-version.ps1`); releases are tagge
 ## License
 
 [MIT](LICENSE). Copyright (c) 2026 PorygonCN.
+
+---
+
+*Powered by AI.*

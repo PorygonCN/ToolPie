@@ -77,3 +77,7 @@ dotnet test tests\ToolPie.Tests -c Release   # 单元测试（全部通过）
 ## 开源许可
 
 [MIT](LICENSE)。Copyright (c) 2026 PorygonCN。
+
+---
+
+*Powered by AI.*
