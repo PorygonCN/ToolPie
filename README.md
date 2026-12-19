@@ -18,8 +18,7 @@ A minimal, fast Windows desktop launcher. It lives in the system tray, summons a
 - **High-res (256px) icon extraction**; `.lnk` resolved to the target program's real icon (no shortcut arrow)
 - **Hot-reload config**: edit `toolpie.json` and changes apply immediately — no restart needed
 - **Curated demo on first run** (8 system apps + sample todo panel); **restore defaults** button in settings
-- **Two delivery forms**: a green portable single exe (config/logs/icon cache all stay next to the exe) or an MSI installer (data under your user profile)
-- **Single-file green exe** (~10.5 MB each, framework-dependent)
+- **Two delivery forms**: green portable single exe (~10.5 MB each — config/logs/icon cache all stay next to the exe, no install) or MSI installer (~7.7 MB — data under your user profile); framework-dependent, for every architecture
 
 ## Screenshots
 
@@ -32,11 +31,23 @@ A minimal, fast Windows desktop launcher. It lives in the system tray, summons a
 - Windows 10/11, x64 / x86 / ARM64
 - [.NET 9 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/9.0) + Windows App SDK 1.8 runtime (not bundled; keeps the single exe at ~10.5 MB)
 
+## Downloads
+
+Each release ships **6 assets** — for every architecture (`x64` / `x86` / `ARM64`), a green portable exe and an MSI installer:
+
+| Architecture | Green / portable (no install) | Installer (MSI) |
+|---|---|---|
+| x64 (most common) | `ToolPie-win-x64-portable.exe` | `ToolPie-win-x64.msi` |
+| x86 (32-bit) | `ToolPie-win-x86-portable.exe` | `ToolPie-win-x86.msi` |
+| ARM64 | `ToolPie-win-arm64-portable.exe` | `ToolPie-win-arm64.msi` |
+
+- **Green / portable** — run straight from any folder: config, logs and icon cache are created next to the exe, so the whole tool is one movable folder. No install, no uninstall, nothing written to the registry.
+- **Installer (MSI)** — installs to Program Files, adds a Start-menu shortcut and uninstalls via Settings → Apps; data is stored under your user profile.
+- Both forms need .NET 9 Desktop Runtime + Windows App SDK 1.8 (see Requirements) and behave identically once running.
+
 ## Getting started
 
-1. On the **Releases** page pick a form for your architecture (`win-x64` / `win-x86` / `win-arm64`):
-   - **Green / portable** — `ToolPie-win-x64-portable.exe`: drop it into any folder and run, no install needed. Everything it writes (config, logs, icon cache) stays next to the exe, so the whole tool lives in one folder.
-   - **Installed** — `ToolPie-win-x64.msi`: installs to Program Files, adds a Start-menu shortcut, and keeps data under your user profile (handy for auto-start / multi-user).
+1. Pick your assets from the **Downloads** table above for your architecture — either the green portable exe or the MSI installer (both need .NET 9 + Windows App SDK 1.8, see Requirements).
 2. Run it — it stays in the system tray.
 3. Press `Win+Alt+Space` to toggle the launcher panel.
 4. Right-click the tray icon → **Settings** to configure.
