@@ -65,7 +65,7 @@ The Settings → **About** page shows the actual paths.
 
 Prerequisites: Visual Studio 2022 (or .NET 9 SDK + x64 toolchain), Windows App SDK 1.8 workload.
 
-The default startup config (app library, canvas demo, default styles) is a single source file — `src/ToolPie.Core/Config/toolpie.default.jsonc` (JSONC). Fork it and edit that file to change what a fresh install starts with; no C# changes needed.
+The default startup config is built from your own desktop icons on first run — every `.lnk`/`.url` on the desktop (user + public) is grouped into canvas widgets (≤8 per group), with a todo guide panel when few icons exist. Only when the desktop has no usable icons does it fall back to a built-in demo (system utilities + sample todos). To change that fallback, edit `src/ToolPie.Core/Config/toolpie.default.jsonc` (JSONC); no C# changes needed.
 
 ```pwsh
 git clone https://github.com/PorygonCN/ToolPie.git

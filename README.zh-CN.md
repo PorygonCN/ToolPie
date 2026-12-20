@@ -65,7 +65,7 @@
 
 环境要求：Visual Studio 2022（或 .NET 9 SDK + x64 工具链）、Windows App SDK 1.8 工作负载。
 
-首次运行的默认配置（应用库 / 画布演示 / 默认样式）集中在源码单文件 `src/ToolPie.Core/Config/toolpie.default.jsonc`（JSONC，允许注释）——fork 想改默认值直接编辑它即可，无需改 C#。
+首次运行的默认配置会自动收**桌面图标**：桌面（用户 + 公共）上的 `.lnk/.url` 全部进应用库并按 8 个一组分成多个「我的桌面」分组；图标少时右侧附带一块待办引导面板。仅当桌面没有可用图标时才回退内置 demo（系统程序 + 待办示例），其兜底内容集中在源码单文件 `src/ToolPie.Core/Config/toolpie.default.jsonc`（JSONC）——fork 想改兜底默认直接编辑它即可，无需改 C#。
 
 ```pwsh
 git clone https://github.com/PorygonCN/ToolPie.git

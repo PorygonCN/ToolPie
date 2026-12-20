@@ -24,6 +24,7 @@ WinUI 3 桌面快捷启动器（托盘 + 全局热键唤出透明 Launcher 面�
 ## 版本历史
 | 版本 | 内容 | 提交 |
 |---|---|---|
+| dev（未发版） | 首次运行默认布局改为「自动收桌面图标多分组」：新增 `DesktopScanner`（扫用户+公共桌面 `.lnk/.url`，非递归、噪音过滤、显示名去重用户优先、根目录可注入）+ `DesktopDefaultLayout`（纯函数：8 个图标一组、12 列画布每行 3 组、容量/引用/不重叠全过校验、≤16 个图标时右侧补待办引导面板，>16 全桌面分组）；`ConfigService.AutomaticDefaultRoot()` 组合两者，接入首次运行 `Load()` / 空文件自愈 / 「恢复默认」三处；内嵌 `toolpie.default.jsonc` 语义降为「桌面无图标时的兜底」，JSONC/demo 参考件/README(CONTEXT) 同步；新增 `DesktopScannerTests`（注入临时目录）+ `DesktopDefaultLayoutTests`（数量/容量/引用/不重叠/校验/slug 唯一化）；实测 40 图标 → 5 组「我的桌面」（Chrome/Steam 在列、demo notepad 消失） | （见下条 docs 提交） |
 | 0.15.0 | 发布前准备：新增发版说明 `docs/release-notes/v0.15.0.md`（绿色便携+MSI 双形态、检查更新/开机自启、默认配置 JSONC、矩阵化 CI 等 20 个 dev 提交收编为 v0.15.0）；下方 dev 行正式归入 0.15.0（dev 工作树在发版后收起） | cb5ae35 |
 | 0.15.0 | 默认配置逐项注释 + JSONC 扩展名：`toolpie.default.jsonc` 每个配置项补齐用途/取值说明（数据不变，仅增注释）、内嵌文件名改 `.jsonc`（编辑器不因注释标红），README/CONTEXT/demo 参考件同步；新增「内嵌资源存在」测试防资源名失联（兜底数据与 JSONC 相同，内容测试察觉不到） | a92296f |
 | 0.15.0 | 默认配置改为「源码 JSONC 单文件事实源」：新增 `src/ToolPie.Core/Config/toolpie.default.jsonc`（JSONC 注释随文件保留，嵌入资源）——`ConfigService.DefaultRoot()` 反序列化它作为首次运行 / 「恢复默认」的默认值，fork 直接改该文件即可调默认（C# 仅保留资源缺失/损坏时的兜底副本）；旧 `DefaultAppsConfig/DefaultCanvasConfig` 并入兜底；`config/demo.toolpie.json` 改为参考件并注释互指；新增 3 条 `DefaultConfigTests`（demo 内容 / 校验通过 / 返回值独立实例不共享）；实测首次运行生成的 toolpie.json 数据来自内嵌 JSON | 99e59be |
@@ -86,7 +87,9 @@ WinUI 3 桌面快捷启动器（托盘 + 全局热键唤出透明 Launcher 面�
 | `src/ToolPie/Views/TodoWidget.cs` | 待办面板：待办列表 + 底部输入条，新增/勾选经 `Changed` 落盘 |
 | `src/ToolPie.Core/` | 配置模型/读写（JSONC 三合一）、`HotkeyParser`、`ConfigValidator` |
 | `src/ToolPie.Core/AppPaths.cs` | 数据根目录总入口：编译期 `PORTABLE` 常量判定形态；便携=配置/日志/图标缓存/解压全部进外层 exe 所在文件夹，安装=配置走 `%APPDATA%`、日志/图标缓存走 `%LOCALAPPDATA%` |
-| `src/ToolPie.Core/Config/toolpie.default.jsonc` | 默认配置可信源（嵌入资源，JSONC）：首次运行 / 「恢复默认」以它为准；fork 改默认值只需编辑此文件（解析失败才退回 C# 兜底） |
+| `src/ToolPie.Core/Config/toolpie.default.jsonc` | 兜底默认配置（嵌入资源，JSONC）：仅当桌面无可用图标时作为首次运行 / 「恢复默认」的应用库+画布；fork 改兜底默认只需编辑此文件（解析失败才退回 C# 兜底） |
+| `src/ToolPie.Core/Apps/DesktopScanner.cs` | 首次运行默认的家：扫用户+公共桌面 `.lnk/.url`（显示名去重、噪音过滤、目录可注入） |
+| `src/ToolPie.Core/Apps/DesktopDefaultLayout.cs` | 纯函数布局构建：桌面图标 → 应用库 + 画布多分组（8/组、12 列内 3 组/行、容量与引用自洽、≤16 图标附待办引导） |
 | `build-single.ps1` | [1/4]publish 目录→[2/4]zip→[3/4]launcher 单文件→[4/4]校验（`-Portable` 注入 `-p:ToolPiePortable=true` 全链路便携） |
 | `scripts/build-msi.ps1` | WiX v4（dotnet tool `wix`，MIT）生成 MSI：publish 完整目录 → 生成确定性 wxs（组件 GUID = relPath 的 MD5/v3，跨构建稳定）→ `wix build`；perMachine + 开始菜单快捷方式 + MajorUpgrade + 内嵌 cab；`-WixExe` 可指路径 |
 | `scripts/restart.ps1` | [1/4]kill→[2/4]build-single→[3/4]start→[4/4]done（`-Inner`/`-NoBuild`） |

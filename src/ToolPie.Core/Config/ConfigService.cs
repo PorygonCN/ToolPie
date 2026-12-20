@@ -4,6 +4,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using ToolPie.Core.Apps;
 
 namespace ToolPie.Config;
 
@@ -48,8 +49,8 @@ public sealed class ConfigService
         var svc = new ConfigService();
         if (!File.Exists(ConfigFile))
         {
-            // 首次运行：优先迁并旧的三文件，否则用默认值
-            svc._root = TryMigrateLegacy() ?? DefaultRoot();
+            // 首次运行：优先迁并旧的三文件，否则生成默认值（自动收桌面图标，无图标才退回内嵌 demo）
+            svc._root = TryMigrateLegacy() ?? AutomaticDefaultRoot();
             WriteAtomic(ConfigFile, svc._root, Header);
         }
         else
@@ -71,8 +72,8 @@ public sealed class ConfigService
             var json = File.ReadAllText(file);
             if (string.IsNullOrWhiteSpace(json))
             {
-                // 文件被清空：自动恢复默认主题并写回（热加载时同样生效，用户看到的文件即为默认）
-                var restored = DefaultRoot();
+                // 文件被清空：自动恢复默认并写回（热加载时同样生效，用户看到的文件即为默认）
+                var restored = AutomaticDefaultRoot();
                 WriteAtomic(file, restored, Header);
                 return restored;
             }
@@ -279,10 +280,10 @@ public sealed class ConfigService
         => WriteAtomic(ConfigFile,
             new ToolPieConfig { Window = window, Widget = widget, Apps = apps, Canvas = canvas }, Header);
 
-    /// <summary>恢复内置 demo 默认配置并整体写盘（设置页「恢复默认」用）。
-    /// 旧配置自动备份到 toolpie.json.bak；运行中的 hot-reload 会随文件变化自动刷新 overlay。</summary>
+    /// <summary>恢复默认并整体写盘（设置页「恢复默认」用）：
+    /// 自动收桌面图标为分组；若桌面无图标则写回内嵌 demo。旧配置自动备份到 toolpie.json.bak。</summary>
     public static void ResetToDefault()
-        => WriteAtomic(ConfigFile, DefaultRoot(), Header);
+        => WriteAtomic(ConfigFile, AutomaticDefaultRoot(), Header);
 
     /// <summary>放弃内存改动：从盘上重读配置，替换到同一实例（引用不动，各持有方自然生效）。</summary>
     public void Reload()
@@ -366,6 +367,21 @@ public sealed class ConfigService
         Apps = FallbackAppsConfig(),
         Canvas = FallbackCanvasConfig(),
     };
+
+    /// <summary>
+    /// 自动默认配置（首次运行生成 / 文件被清空自愈 / 「恢复默认」共用）：先扫桌面图标，
+    /// 有可用图标 → 把它们分组进应用库与画布（Window/Widget 样式仍取内嵌 JSONC 的默认值）；
+    /// 桌面无图标或扫描异常 → 退回内嵌 demo（固定系统程序 + 待办示例）。
+    /// </summary>
+    public static ToolPieConfig AutomaticDefaultRoot()
+    {
+        var icons = DesktopScanner.Scan();
+        if (icons.Count == 0) return DefaultRoot();
+
+        var root = DefaultRoot();
+        (root.Apps, root.Canvas) = DesktopDefaultLayout.Build(icons);
+        return root;
+    }
 
     /// <summary>demo 应用库：挑 Windows 全系默认存在的系统程序（不依赖特定软件的安装路径），
     /// 装完即有点亮图标的完整分组可看；图标由 Shell 提取，无需额外配置。</summary>
