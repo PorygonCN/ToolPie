@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace ToolPie.Config;
 
 public sealed class HotkeyConfig
 {
-    public string Primary { get; set; } = "Win+Alt+Space";
+    public string Primary { get; set; } = "Alt+Space";
     public string? Backup { get; set; }
 }
 
@@ -13,7 +14,7 @@ public sealed class CanvasConfig
 {
     /// <summary>
     /// 网格列数（记录值，不在设置面板展示）：以「格子边长」(CellSize) 为锚点，由程序按画布
-    /// 尺寸反推（GridMetrics.ComputeFromCellSize，FHD≈12 列 / 4K≈24 列），算完回写到此字段
+    /// 尺寸反推（GridMetrics.ComputeFromCellSize，默认 64px 时 FHD≈30 列 / 4K≈60 列），算完回写到此字段
     /// 方便从配置文件看到当前生效的网格。手工改它只会被下次渲染复核覆盖——真正决定网格的是 CellSize。
     /// </summary>
     public int Columns { get; set; } = 12;
@@ -23,7 +24,7 @@ public sealed class CanvasConfig
     /// 列数/行数都由它反推（格子越大列数越少），整个 overlay（组件尺寸、组内图标）都以格为单位，
     /// 任何屏幕分辨率下格子视觉大小一致。
     /// </summary>
-    public int CellSize { get; set; } = 160;
+    public int CellSize { get; set; } = 64;
 
     /// <summary>可用区域来源：monitor（整屏）或 workArea（避开任务栏）。</summary>
     public string BoundsSource { get; set; } = "monitor";
@@ -118,7 +119,7 @@ public sealed class WidgetCellStyle
     public double BackgroundOpacity { get; set; } = 0.07;
 
     /// <summary>是否在图标下方显示应用名称；关闭则图标占满整格。</summary>
-    public bool ShowLabel { get; set; } = true;
+    public bool ShowLabel { get; set; } = false;
 
     /// <summary>名称区高度 = 组件高度 × 该比例（随组件高度等比缩放）。</summary>
     public double LabelHeightRatio { get; set; } = 0.24;
@@ -159,6 +160,60 @@ public sealed class WidgetHoverStyle
     public double BackgroundOpacity { get; set; } = 0.12;
 }
 
+/// <summary>
+/// 实例级样式覆盖（可选，canvas.widgets[].style）：只存「显式改过」的项，null = 跟随全局默认（Widget 节）。
+/// 全局默认修改时：未覆盖项自动跟随新默认；已覆盖项保持实例值（合并规则见 <see cref="WidgetStyleConfig.ForWidget"/>）。
+/// 字段命名 = 段落前缀（Frame/Layout/Cell/Header/Hover）+ 字段名，与全局默认一一对应；
+/// Cell.SpanX/SpanY 不在此列（实例的图标占格走 IconSpan，0=跟随全局）。
+/// </summary>
+public sealed class WidgetStyleOverride
+{
+    // 全部字段可为 null：null = 跟随全局默认（不参与序列化，配置里只出现显式改过的项）。
+    // 保存时逐项填值；设置页按字段做「跟随默认 / 自定义」切换。
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? FrameShowBorder { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FrameBorderColor { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? FrameBorderOpacity { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? FrameBorderThickness { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FrameBackground { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? FrameBackgroundOpacity { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? FrameGlow { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FrameGlowColor { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? FrameGlowOpacity { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? FrameGlowThickness { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? FrameShadow { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? FrameCornerRadius { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? LayoutBoxMargin { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? LayoutBoxPadding { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? LayoutCellSpacing { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? CellShowBorder { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CellBorderColor { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? CellBorderOpacity { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CellBackground { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? CellBackgroundOpacity { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? CellShowLabel { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? CellLabelHeightRatio { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? CellLabelFontRatio { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? CellHoverTooltip { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? HeaderShow { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? HeaderHeight { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? HeaderFontSize { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? HoverAnimation { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? HoverBorderColor { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? HoverBorderOpacity { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? HoverBackground { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? HoverBackgroundOpacity { get; set; }
+
+    /// <summary>已显式覆盖（非 null）的字段数，供设置页显示「外观自立 N 项」。排除自身计算属性。</summary>
+    [JsonIgnore]
+    public int OverriddenCount => GetType().GetProperties()
+        .Where(p => p.Name != nameof(OverriddenCount))
+        .Count(p => p.GetValue(this) != null);
+}
+
 /// <summary>分组组件样式：分组与设置窗口「分组样式」页的 Section 一一对应。</summary>
 public sealed class WidgetStyleConfig
 {
@@ -183,6 +238,68 @@ public sealed class WidgetStyleConfig
         var span = Math.Max(0, widget.IconSpan);
         if (span > 0) return (span, span);
         return (Math.Max(1, (int)Math.Round(Cell.SpanX)), Math.Max(1, (int)Math.Round(Cell.SpanY)));
+    }
+
+    /// <summary>
+    /// 计算某组件的生效样式：实例无覆盖（Style 为 null）→ 直接返回全局默认（不新建对象）；
+    /// 有覆盖 → 逐字段合并为「覆盖值 ?? 全局默认」。因此全局默认改动后，
+    /// 未覆盖的项自动跟随新默认，已覆盖的项保持实例值（即「默认值则跟随、不同则不理会」）。
+    /// </summary>
+    public WidgetStyleConfig ForWidget(WidgetInstance widget)
+    {
+        var ov = widget.Style;
+        if (ov == null) return this;
+
+        return new WidgetStyleConfig
+        {
+            Frame = new WidgetFrameStyle
+            {
+                ShowBorder = ov.FrameShowBorder ?? Frame.ShowBorder,
+                BorderColor = ov.FrameBorderColor ?? Frame.BorderColor,
+                BorderOpacity = ov.FrameBorderOpacity ?? Frame.BorderOpacity,
+                BorderThickness = ov.FrameBorderThickness ?? Frame.BorderThickness,
+                Background = ov.FrameBackground ?? Frame.Background,
+                BackgroundOpacity = ov.FrameBackgroundOpacity ?? Frame.BackgroundOpacity,
+                Glow = ov.FrameGlow ?? Frame.Glow,
+                GlowColor = ov.FrameGlowColor ?? Frame.GlowColor,
+                GlowOpacity = ov.FrameGlowOpacity ?? Frame.GlowOpacity,
+                GlowThickness = ov.FrameGlowThickness ?? Frame.GlowThickness,
+                Shadow = ov.FrameShadow ?? Frame.Shadow,
+                CornerRadius = ov.FrameCornerRadius ?? Frame.CornerRadius,
+            },
+            Layout = new WidgetLayoutStyle
+            {
+                BoxMargin = ov.LayoutBoxMargin ?? Layout.BoxMargin,
+                BoxPadding = ov.LayoutBoxPadding ?? Layout.BoxPadding,
+                CellSpacing = ov.LayoutCellSpacing ?? Layout.CellSpacing,
+            },
+            Cell = new WidgetCellStyle
+            {
+                ShowBorder = ov.CellShowBorder ?? Cell.ShowBorder,
+                BorderColor = ov.CellBorderColor ?? Cell.BorderColor,
+                BorderOpacity = ov.CellBorderOpacity ?? Cell.BorderOpacity,
+                Background = ov.CellBackground ?? Cell.Background,
+                BackgroundOpacity = ov.CellBackgroundOpacity ?? Cell.BackgroundOpacity,
+                ShowLabel = ov.CellShowLabel ?? Cell.ShowLabel,
+                LabelHeightRatio = ov.CellLabelHeightRatio ?? Cell.LabelHeightRatio,
+                LabelFontRatio = ov.CellLabelFontRatio ?? Cell.LabelFontRatio,
+                HoverTooltip = ov.CellHoverTooltip ?? Cell.HoverTooltip,
+            },
+            Header = new WidgetHeaderStyle
+            {
+                Show = ov.HeaderShow ?? Header.Show,
+                Height = ov.HeaderHeight ?? Header.Height,
+                FontSize = ov.HeaderFontSize ?? Header.FontSize,
+            },
+            Hover = new WidgetHoverStyle
+            {
+                Animation = ov.HoverAnimation ?? Hover.Animation,
+                BorderColor = ov.HoverBorderColor ?? Hover.BorderColor,
+                BorderOpacity = ov.HoverBorderOpacity ?? Hover.BorderOpacity,
+                Background = ov.HoverBackground ?? Hover.Background,
+                BackgroundOpacity = ov.HoverBackgroundOpacity ?? Hover.BackgroundOpacity,
+            },
+        };
     }
 
 
@@ -309,18 +426,32 @@ public sealed class TodoEntry
     public bool Done { get; set; }
 }
 
+/// <summary>文件窗条目：一个文件或文件夹（Type=file 的组件里的一项）。</summary>
+public sealed class FileEntry
+{
+    /// <summary>显示名称（留空自动取路径的文件名 / 文件夹名）。</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>文件 / 文件夹绝对路径。点按：文件用系统默认程序打开，文件夹直接用资源管理器打开该目录。</summary>
+    public string Path { get; set; } = "";
+}
+
 public sealed class WidgetInstance
 {
     public string Id { get; set; } = "";
 
     /// <summary>
-    /// 组件类型：apps = 应用分组（默认，渲染应用格）；todo = 待办面板（渲染待办列表）。
+    /// 组件类型：apps = 应用分组（默认，渲染应用格）；todo = 待办面板（渲染待办列表）；
+    /// file = 文件窗（渲染文件 / 文件夹瓷片）。
     /// 旧配置没有该字段，反序列化回退默认 "apps"，行为不变。
     /// </summary>
     public string Type { get; set; } = "apps";
 
     /// <summary>待办条目（Type=todo 时有效；已完成的条目勾选后不再显示）。</summary>
     public List<TodoEntry> Todos { get; set; } = new();
+
+    /// <summary>文件窗条目（Type=file 时有效）：文件 / 文件夹路径，点按直接打开。</summary>
+    public List<FileEntry> Files { get; set; } = new();
 
     /// <summary>分组标题（显示在 header 上；留空则回退显示 Id）。</summary>
     public string Title { get; set; } = "";
@@ -330,6 +461,11 @@ public sealed class WidgetInstance
     /// 值越大单个图标越大、同框能放下的图标越少。
     /// </summary>
     public int IconSpan { get; set; }
+
+    /// <summary>实例级样式覆盖（可选）：null = 完全跟随全局组件默认（Widget 节）；
+    /// 有值则逐字段合并（覆盖 ?? 全局默认），未覆盖项仍跟随全局默认并随其改动同步。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WidgetStyleOverride? Style { get; set; }
 
     public int Col { get; set; }
     public int Row { get; set; }

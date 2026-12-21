@@ -170,6 +170,42 @@ public class ConfigValidatorTests
     }
 
     [Fact]
+    public void FileWidget_WithValidEntries_NoErrors()
+    {
+        var cfg = ValidConfig();
+        cfg.Canvas.Widgets.Add(new WidgetInstance
+        {
+            Id = "file1",
+            Type = "file",
+            ColSpan = 4,
+            RowSpan = 4,
+            Files =
+            {
+                new FileEntry { Name = "项目文档", Path = @"C:\Users\me\Documents\report.docx" },
+                new FileEntry { Path = @"D:\Projects\ToolPie" },   // 文件夹
+            },
+        });
+        var errors = ConfigValidator.Validate(cfg);
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void FileWidget_EmptyPath_Rejected()
+    {
+        var cfg = ValidConfig();
+        cfg.Canvas.Widgets.Add(new WidgetInstance
+        {
+            Id = "file1",
+            Type = "file",
+            ColSpan = 4,
+            RowSpan = 4,
+            Files = { new FileEntry { Name = "空路径", Path = "   " } },
+        });
+        var errors = ConfigValidator.Validate(cfg);
+        Assert.Contains(errors, e => e.Contains("空路径"));
+    }
+
+    [Fact]
     public void UnknownWidgetType_Rejected()
     {
         var cfg = ValidConfig();

@@ -41,7 +41,7 @@ jobs:
   # 安装版：MSI 装完整目录到 Program Files + 开始菜单快捷方式，数据由应用自身写到 %APPDATA%/%LOCALAPPDATA%。
   # 自包含（内嵌 .NET + WinAppSDK，124–157MB）已砍：体积得不偿失，优先系统装运行时。
   # 注意：不能在此步前单独 build src/Launcher —— payload.zip 被 .gitignore，新检出时不存在；
-  # Launcher 的构建/publish 由 build-single.ps1 内部完成（先 publish ToolPie→zip→publish Launcher）。
+  # Launcher 的构建/单文件打包由 build-single.ps1 内部完成（先 publish ToolPie→zip→launcher 落 dist）。
   package:
     needs: quality
     if: github.event_name != 'pull_request'

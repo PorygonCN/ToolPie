@@ -24,6 +24,15 @@ WinUI 3 桌面快捷启动器（托盘 + 全局热键唤出透明 Launcher 面�
 ## 版本历史
 | 版本 | 内容 | 提交 |
 |---|---|---|
+| 0.16.0 | 发布前准备：新增发版说明 `docs/release-notes/v0.16.0.md`（亮点见文件：组件外观全局默认+实例覆盖、文件窗组件、首次默认收桌面图标、默认值调整、设置热载修复、格子边长 64）；下方 dev 行正式归入 0.16.0（版本号双 csproj 同步 0.16.0、tag v0.16.0、dev 合并 master，见 `release: v0.16.0（merge dev）`） | `b2fd774` |
+| 0.16.0 | 组件外观升级「全局默认 + 实例逐项覆盖」（分组 / 待办 / 文件窗三组件共用一份 `Widget` 外观默认）：`WidgetInstance` 新增可选 `Style`（`WidgetStyleOverride`：Frame/Layout/Cell/Header/Hover 共 32 个字段全可空，null=跟随全局、只落显式项，`[JsonIgnore(WhenWritingNull)]` 不写噪声）；`WidgetStyleConfig.ForWidget(instance)` 渲染期逐字段合并「覆盖 ?? 全局默认」——全局默认改动后未覆盖项自动同步、已覆盖项保持实例值；`CanvasHost` 每组件 `_style.ForWidget(w)` 解析生效样式。设置窗口导航重构：「组件设置」下先出「全局组件默认」页（内新增「标题栏」节，Header 此前无 UI 入口），再按组件类型分「分组 / 待办 / 文件窗 → 具体设置」实例入口，两处样式说明页 `BuildTodoStylePage`/`BuildFileStylePage` 并入后删除；`WidgetSettingsDialog` 重构为两节——① 外观区（逐项「跟随 / 自定义」开关 + bool/数值/颜色行，保存回调汇总写覆盖）+ ② 特殊设置项（标题、图标尺寸、应用/待办/文件列表）；实例卡片显示「外观自立 N 项 · 其余跟随默认」；新增 `WidgetStyleOverrideTests` 7 条（无覆盖返回同一实例 / 合并解析 / 不污染全局 / 全局改动跟随未覆盖项 / 覆盖计数不含计算属性 / 序列化省略 null / JSON RoundTrip），总量 117/117、Release 常规+便携+Launcher 0 警告。需求规格/README×2/CONTEXT 同步 | `0d6cbb2` |
+| 0.16.0 | 默认值两项调整：①全局热键 `Win+Alt+Space` → `Alt+Space`（`HotkeyConfig.Primary` / 内嵌 toolpie.default.jsonc / demo 参考件 / README×2 / 需求规格 / HotkeyParser 注释同步）；②组件格默认不显示应用名 `ShowLabel: true → false`（Models.cs C# 兜底 + JSONC + demo 三处事实源同步）。默认只对首次运行 / 恢复默认 / 空文件自愈生效，已有 toolpie.json 不受影响 | aa351f2 |
+| 0.16.0 | 修复：设置窗口不热加载、保存会覆盖 overlay 改动——配置热加载是整实例替换（`App._config = next`），overlay 重建到新对象图，而设置窗口一直持有旧 `ConfigService`，此后它任何保存都用旧 Canvas/Widgets 写盘，把 overlay 刚改的组件尺寸盖掉。改为设置窗口持有「指向 App 当前实例」的注入器（`_cfg` 变 getter 现取现用，保存/校验永远落最新 root）；App 热载后同时调 `SettingsWindow.RefreshFromConfig()` 用盘上最新配置重建各页面数据并恢复当前导航页（导航项带全局序号，重建统一恢复选中项，越界回退第一项） | 033525a |
+| 0.16.0 | 修复：文件窗点按文件/文件夹打不开——`AppLauncher.LaunchPath` 用 `Process.Start(ProcessStartInfo{UseShellExecute=true})` 打开目录/文档时由已运行的进程（常为 Explorer）消化、拿不到新进程句柄 → `Process.Start` 返回 null，旧代码把它当失败静默吞掉（成功/失败日志都不打）；改为只以「未抛异常」为成功判据：目录照常交给 Explorer、文件走默认关联程序，正常记日志与收尾（按配置关面板），不做焦点接管 | 7a9711c |
+| 0.16.0 | 构建产物去 `publish/` 化：`build-single.ps1` 不再发 Launcher 到 `publish/` 目录，改为先发中间目录再带坐标名直接落 `dist/ToolPie-<rid>[-portable].exe`（本就是 Release 唯一交付件，本机与 CI 复用同一路径）；`scripts/restart.ps1` 默认启动 `dist/ToolPie-win-x64.exe`、`-Portable` 启动便携版；删除 `publish/` 目录，.gitignore / README / CONTEXT / build.yml 注释 / MSI 脚本文案同步 | 7a9711c |
+| 0.16.0 | 默认「格子边长」160 → 64：面板外观→画布 NumberBox 的默认值（Models.cs C# 兜底 + 内嵌 toolpie.default.jsonc + demo 参考件三处同步），列数/行数仍由程序按画布尺寸反推（64px 时 FHD≈30 列）；同步 Models/ConfigService 注释、README/CONTEXT 的默认值说明；网格测试用的显式输入不动 | 7a9711c |
+| 0.16.0 | 新组件：文件窗（画布空白右键「添加组件 → 文件窗」创建；可放任意文件 / 文件夹）——数据模型 `WidgetInstance.Files`（`List<FileEntry>`，`FileEntry{Name,Path}`，校验空路径）；点按文件用系统默认程序打开、点按文件夹在资源管理器中打开该目录（`AppLauncher.LaunchPath`，`UseShellExecute` 交给 Shell，未做焦点接管）；新视图 `FileWidget.cs` 复用分组卡片/瓷片外观，图标走 `IconService` Shell 提取、失败用 SymbolIcon 占位（文件夹=Folder 青绿 / 文件=OpenFile 淡蓝，延迟加载同款链路）；overlay 右键「添加文件 / 文件夹…」进设置弹窗、`OnDragOver`/`OnDrop` 支持拖入文件与文件夹去重收编；`WidgetSettingsDialog` 文件模式（标题 + 图标尺寸 + 文件列表 + 添加文件多选 / 添加文件夹单选）；设置面板导航加「文件窗设置」区块（样式说明页 + 具体设置）、`BuildComponentsPage` 三态过滤改显式 `w.Type` 判断、新增 `BuildFileCard`；`ConfigValidator` 类型白名单 `apps|todo|file`、`LayoutValidator` 与 todo 同跳过容量校验；新增 `ConfigValidatorTests` 2 条 + `LayoutValidatorTests` 1 条（110/110 全绿）；默认配置/兜底/示例文件窗均不动 | 1f16826 |
+| 0.16.0 | 首次运行默认布局改为「自动收桌面图标多分组」：新增 `DesktopScanner`（扫用户+公共桌面 `.lnk/.url`，非递归、噪音过滤、显示名去重用户优先、根目录可注入）+ `DesktopDefaultLayout`（纯函数：8 个图标一组、12 列画布每行 3 组、容量/引用/不重叠全过校验、≤16 个图标时右侧补待办引导面板，>16 全桌面分组）；`ConfigService.AutomaticDefaultRoot()` 组合两者，接入首次运行 `Load()` / 空文件自愈 / 「恢复默认」三处；内嵌 `toolpie.default.jsonc` 语义降为「桌面无图标时的兜底」，JSONC/demo 参考件/README(CONTEXT) 同步；新增 `DesktopScannerTests`（注入临时目录）+ `DesktopDefaultLayoutTests`（数量/容量/引用/不重叠/校验/slug 唯一化）；实测 40 图标 → 5 组「我的桌面」（Chrome/Steam 在列、demo notepad 消失） | 39b3e93 |
 | 0.15.0 | 发布前准备：新增发版说明 `docs/release-notes/v0.15.0.md`（绿色便携+MSI 双形态、检查更新/开机自启、默认配置 JSONC、矩阵化 CI 等 20 个 dev 提交收编为 v0.15.0）；下方 dev 行正式归入 0.15.0（dev 工作树在发版后收起） | cb5ae35 |
 | 0.15.0 | 默认配置逐项注释 + JSONC 扩展名：`toolpie.default.jsonc` 每个配置项补齐用途/取值说明（数据不变，仅增注释）、内嵌文件名改 `.jsonc`（编辑器不因注释标红），README/CONTEXT/demo 参考件同步；新增「内嵌资源存在」测试防资源名失联（兜底数据与 JSONC 相同，内容测试察觉不到） | a92296f |
 | 0.15.0 | 默认配置改为「源码 JSONC 单文件事实源」：新增 `src/ToolPie.Core/Config/toolpie.default.jsonc`（JSONC 注释随文件保留，嵌入资源）——`ConfigService.DefaultRoot()` 反序列化它作为首次运行 / 「恢复默认」的默认值，fork 直接改该文件即可调默认（C# 仅保留资源缺失/损坏时的兜底副本）；旧 `DefaultAppsConfig/DefaultCanvasConfig` 并入兜底；`config/demo.toolpie.json` 改为参考件并注释互指；新增 3 条 `DefaultConfigTests`（demo 内容 / 校验通过 / 返回值独立实例不共享）；实测首次运行生成的 toolpie.json 数据来自内嵌 JSON | 99e59be |
@@ -86,15 +95,17 @@ WinUI 3 桌面快捷启动器（托盘 + 全局热键唤出透明 Launcher 面�
 | `src/ToolPie/Views/TodoWidget.cs` | 待办面板：待办列表 + 底部输入条，新增/勾选经 `Changed` 落盘 |
 | `src/ToolPie.Core/` | 配置模型/读写（JSONC 三合一）、`HotkeyParser`、`ConfigValidator` |
 | `src/ToolPie.Core/AppPaths.cs` | 数据根目录总入口：编译期 `PORTABLE` 常量判定形态；便携=配置/日志/图标缓存/解压全部进外层 exe 所在文件夹，安装=配置走 `%APPDATA%`、日志/图标缓存走 `%LOCALAPPDATA%` |
-| `src/ToolPie.Core/Config/toolpie.default.jsonc` | 默认配置可信源（嵌入资源，JSONC）：首次运行 / 「恢复默认」以它为准；fork 改默认值只需编辑此文件（解析失败才退回 C# 兜底） |
-| `build-single.ps1` | [1/4]publish 目录→[2/4]zip→[3/4]launcher 单文件→[4/4]校验（`-Portable` 注入 `-p:ToolPiePortable=true` 全链路便携） |
+| `src/ToolPie.Core/Config/toolpie.default.jsonc` | 兜底默认配置（嵌入资源，JSONC）：仅当桌面无可用图标时作为首次运行 / 「恢复默认」的应用库+画布；fork 改兜底默认只需编辑此文件（解析失败才退回 C# 兜底） |
+| `src/ToolPie.Core/Apps/DesktopScanner.cs` | 首次运行默认的家：扫用户+公共桌面 `.lnk/.url`（显示名去重、噪音过滤、目录可注入） |
+| `src/ToolPie.Core/Apps/DesktopDefaultLayout.cs` | 纯函数布局构建：桌面图标 → 应用库 + 画布多分组（8/组、12 列内 3 组/行、容量与引用自洽、≤16 图标附待办引导） |
+| `build-single.ps1` | [1/4]发布 ToolPie 目录→[2/4]zip→[3/4]Launcher 单文件→[4/4]落 `dist/<rid>[-portable].exe`（`-Portable` 注入 `-p:ToolPiePortable=true` 全链路便携） |
 | `scripts/build-msi.ps1` | WiX v4（dotnet tool `wix`，MIT）生成 MSI：publish 完整目录 → 生成确定性 wxs（组件 GUID = relPath 的 MD5/v3，跨构建稳定）→ `wix build`；perMachine + 开始菜单快捷方式 + MajorUpgrade + 内嵌 cab；`-WixExe` 可指路径 |
 | `scripts/restart.ps1` | [1/4]kill→[2/4]build-single→[3/4]start→[4/4]done（`-Inner`/`-NoBuild`） |
 
 ## 质量关卡（每次改动必跑）
 1. `dotnet build src\ToolPie -c Release` → 0 警告 0 错误（Launcher 也 build；便携改动还需 `-p:ToolPiePortable=true` 再 build 一次）
 2. `dotnet test tests\ToolPie.Tests -c Release` → 64/64
-3. `scripts\restart.ps1` 全链路；确认 `publish/ToolPie.exe` 可运行
+3. `scripts\restart.ps1` 全链路；确认 `dist\ToolPie-win-x64.exe`（`-Portable` 为便携版）可运行
 4. 改动路径时应以 `build-single.ps1 -Portable` + `build-msi.ps1` 双形态验证落盘位置（绿色版=exe 同目录，安装版=用户目录、不回写 Program Files）
 5. 版本号同步：ToolPie.csproj 与 Launcher.csproj 同版本（代码改动才 bump）
 6. 提交（长中文 `-m` 可能被命令扫描器拒 → 用简短 ASCII 信息）
@@ -144,17 +155,18 @@ Behavior 类（关闭行为/置顶/全屏模式等）在事件处理时读实时
 | 底色/透明/网格线/晕影/版本号 | 立即 | 画布重建生效（BuildBackground） |
 | 画布·格子边长 | 立即 | 重建画布按新边长反推列数（FHD≈12 / 4K≈24，格子视觉大小一致）；`window.canvas.columns` 是回写记录值，随画布尺寸变化，手工改它会被下次渲染复核覆盖 |
 | 设置面板视觉 | 立即 | 每个选项行整体垫低透明白卡片背景条（`CardRow`，Row/Check/ChoiceBlock 统一复用） |
-| 组件样式（边框/柔光/投影/圆角/边距/标签/悬停） | 立即 | 整棵画布重建（Reload→BuildCanvas） |
+| 组件样式（边框/柔光/投影/圆角/边距/标签/悬停） | 立即 | 整棵画布重建（Reload→BuildCanvas）；实例带 `style` 覆盖时按「覆盖 ?? 全局默认」逐项解析（未覆盖项随全局改动、覆盖项保持实例值） |
 | 交互开关（关闭/置顶/全屏/焦点） | 即时事件读取 | 事件处理读实时 `_config`，天然热生效 |
 
 被修掉的历史问题：毛玻璃「关」此前是零参量 acrylic——DWM 采样模糊仍在、开关形同虚设
 （v0.9.22 改为完全摘 backdrop + 画布不透明，但只能黑/实心二选一；v0.13.0 再进化为
 TranslucentTintBackdrop 锐利直透，「背景色不透明度」真正透出窗外内容）/ 图标缓存坏 PNG 静默空白（v0.9.22 自愈）。
 
-## 设置窗口结构（v0.9.22 重组为 6 页）
-- 程序设置：**热键与画布** / **面板外观** / **交互行为** / **关于**
-- 组件设置：**分组与布局**（分组外观 + 布局边距）/ **程序与悬停**（程序外观 + 悬停与动画）
-- 面板外观 → 画布节：**格子边长**（40-400，默认 160）是网格唯一锚点，列数/行数由程序反推；`window.canvas.columns` 为回写记录值（配置里可见、面板不展示）
+## 设置窗口结构（v0.9.22 重组为 6 页；本次升级为「全局默认 + 实例具体设置」）
+- 程序设置：**热键与网格** / **面板外观** / **交互行为** / **关于**
+- 组件设置：**全局组件默认**（三组件共用外观：分组外观 + 布局边距 + 标题栏 + 内部程序外观 + 悬停与动画五节）
+- 组件设置下按组件类型分栏：**分组设置 / 待办设置 / 文件窗设置 → 具体设置**（每个实例卡片：占格/图标/条目 + 「外观自立 N 项」状态 + 「编辑组件」入口）
+- 面板外观 → 画布节：**格子边长**（40-400，默认 64）是网格唯一锚点，列数/行数由程序反推；`window.canvas.columns` 为回写记录值（配置里可见、面板不展示）
 - 每页顶部固定一行「保存后即时生效，无需重启」提示；交互页底部提示保存时机。
 
 ## 性能特性
@@ -171,7 +183,7 @@ TranslucentTintBackdrop 锐利直透，「背景色不透明度」真正透出�
   `DOTNET_BUNDLE_EXTRACT_BASE_DIR` 重定向无效 → 压缩层是降到 ~11MB 的唯一路径
 - 37MB 是架构地板：SDK 投影 23.7 + WinUI 7 + 其他投影 ~6；WinUI3 不支持 Trim，不裁剪
 - 框架依赖 .NET 单文件不支持压缩（NETSDK1176）→ 压缩只能靠 Launcher
-- 配置热键当前为 `Alt+Space`（VK Space）；默认模型 `Win+Alt+Space`
+- 配置热键默认 `Alt+Space`（键名 Space 映射 VK Space；注意 Alt+Space 同时是 Windows 窗口系统菜单的快捷键，注册为全局热键后全局优先）
 - 透出桌面有两条路径：开毛玻璃=TunableAcrylicBackdrop（直透+磨砂）；关毛玻璃=TranslucentTintBackdrop（锐利直透+纯色），
    共用 `ICompositionSupportsSystemBackdrop` 合成管线。锐利直透的关键三点（缺一不可）：
   WUC 颜色画刷挂 backdrop 槽位（alpha=透出率）、DWM blurbehind 1×1 采样区让 DWM 真采样窗后、

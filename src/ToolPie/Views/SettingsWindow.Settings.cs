@@ -27,6 +27,8 @@ public sealed partial class SettingsWindow
     private NumberBox _labelFontRatioBox = null!;
     private NumberBox _cellSpanXBox = null!;
     private NumberBox _cellSpanYBox = null!;
+    private NumberBox _headerHeightBox = null!;
+    private NumberBox _headerFontBox = null!;
     private readonly List<(CheckBox Box, Action<bool> Setter)> _toggles = new();
 
     /// <summary>一个设置分组：所属大组（程序设置/组件设置）+ 左侧菜单标题 + 对应的设置内容页。</summary>
@@ -162,10 +164,10 @@ public sealed partial class SettingsWindow
             sections.Add(new("程序设置", "关于", Page(stack)));
         }
 
-        // ---- 组件：分组组件类型级设置（分组外观 / 布局边距 / 内部程序外观 / 悬停与动画）----
+        // ---- 组件：全局组件默认（三组件共用外观：分组 / 布局 / 内部程序 / 标题栏 / 悬停）----
         {
             var stack = NewStack();
-            stack.Children.Add(Hint("保存后即时生效（配置热加载），无需重启。"));
+            stack.Children.Add(Hint("全局组件默认：分组 / 待办 / 文件窗三组件未单独覆盖的项都跟随这份默认。改完保存即热生效；某组件想例外，到对应「具体设置 → 编辑组件」里逐项勾选「自定义」覆盖。"));
 
             stack.Children.Add(Section("分组外观"));
             stack.Children.Add(Check("分组显示边框", w.Frame.ShowBorder, v => w.Frame.ShowBorder = v));
@@ -190,6 +192,13 @@ public sealed partial class SettingsWindow
             stack.Children.Add(Row("分组外边距（框与框之间）", _boxMarginBox));
             stack.Children.Add(Row("分组内边距（边框到子格）", _boxPaddingBox));
             stack.Children.Add(Row("子组件间隔", _cellSpacingBox));
+
+            stack.Children.Add(Section("标题栏"));
+            stack.Children.Add(Check("显示标题栏（标题 + 设置按钮）", w.Header.Show, v => w.Header.Show = v));
+            _headerHeightBox = new NumberBox { Value = w.Header.Height, Minimum = 0, Maximum = 64, SmallChange = 1 };
+            _headerFontBox = new NumberBox { Value = w.Header.FontSize, Minimum = 8, Maximum = 40, SmallChange = 1 };
+            stack.Children.Add(Row("标题栏高度（像素）", _headerHeightBox));
+            stack.Children.Add(Row("标题字号", _headerFontBox));
 
             stack.Children.Add(Section("内部程序外观"));
             stack.Children.Add(Check("内部程序显示边框", w.Cell.ShowBorder, v => w.Cell.ShowBorder = v));
@@ -217,7 +226,7 @@ public sealed partial class SettingsWindow
             _animMsBox = new NumberBox { Value = o.AnimationMs, Minimum = 0, Maximum = 1000, SmallChange = 50 };
             stack.Children.Add(Row("面板动画时长（毫秒）", _animMsBox));
 
-            sections.Add(new("组件设置", "组件设置", Page(stack)));
+            sections.Add(new("组件设置", "全局组件默认", Page(stack)));
         }
 
         return sections;
@@ -532,6 +541,8 @@ public sealed partial class SettingsWindow
         _cfg.Widget.Layout.BoxMargin = _boxMarginBox.Value;
         _cfg.Widget.Layout.BoxPadding = _boxPaddingBox.Value;
         _cfg.Widget.Layout.CellSpacing = _cellSpacingBox.Value;
+        _cfg.Widget.Header.Height = _headerHeightBox.Value;
+        _cfg.Widget.Header.FontSize = _headerFontBox.Value;
         _cfg.Widget.Cell.LabelHeightRatio = _labelRatioBox.Value;
         _cfg.Widget.Cell.LabelFontRatio = _labelFontRatioBox.Value;
         _cfg.Widget.Cell.SpanX = _cellSpanXBox.Value;

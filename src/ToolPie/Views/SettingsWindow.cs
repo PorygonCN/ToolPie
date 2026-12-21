@@ -23,7 +23,11 @@ namespace ToolPie.Views;
 /// <summary>设置窗口：程序设置（通用参数）+ 组件设置（分组管理），内容切换走左侧导航。</summary>
 public sealed partial class SettingsWindow : Window
 {
-    private readonly ConfigService _cfg;
+    private readonly Func<ConfigService> _cfgProvider;
+
+    /// <summary>始终取 App 当前实例：配置热加载会整体替换实例（App._config = next），overlay 已重建到新对象图。
+    /// 这里现取现用，保证校验/保存永远落最新配置，不会拿旧对象图（缺失 overlay 刚改的组件尺寸）覆盖盘上数据。</summary>
+    private ConfigService _cfg => _cfgProvider();
     private readonly TextBlock _status = new() { Margin = new Thickness(12, 6, 12, 10) };
     private readonly IntPtr _hwnd;
     private readonly DispatcherQueue _uiQueue;
@@ -37,13 +41,16 @@ public sealed partial class SettingsWindow : Window
     private const double ContentMin = 340;
     /// <summary>左侧导航实际列宽：随内容自适应（下限 NavWidth，上限防内容区被挤没）。</summary>
     private double _navWidth = NavWidth;
+    /// <summary>当前选中的导航页序号（跨「程序设置 / 组件设置」两栏连续编号）。
+    /// 配置热加载重建导航后按此恢复选中页。</summary>
+    private int _selectedNav;
 
     public event Action? ConfigSaved;
     public event Action? ConfigDismissed;
 
-    public SettingsWindow(ConfigService cfg)
+    public SettingsWindow(Func<ConfigService> cfgProvider)
     {
-        _cfg = cfg;
+        _cfgProvider = cfgProvider;
         _uiQueue = DispatcherQueue.GetForCurrentThread();
         Title = "ToolPie 设置";
         var iconPath = Path.Combine(AppContext.BaseDirectory, "icons", "app.ico");
@@ -250,32 +257,65 @@ public sealed partial class SettingsWindow : Window
     {
         _navStack.Children.Clear();
 
+        // 收集全部导航项（跨两栏连续编号），最后统一恢复上次选中页
+        var items = new List<(int Index, RadioButton Rb)>();
+        void AddNav(string title, UIElement page, bool indent = false)
+        {
+            var rb = NavItem(title, page, items.Count, indent);
+            items.Add((items.Count, rb));
+            _navStack.Children.Add(rb);
+        }
+
         _navStack.Children.Add(NavGroup("程序设置"));
         for (var i = 0; i < _settingsSections.Count; i++)
         {
             var s = _settingsSections[i];
             if (s.Group == "组件设置") continue;   // 归到下方组件设置栏
-            var item = NavItem(s.Title, s.Page);
-            if (i == 0) { item.IsChecked = true; _contentHost.Content = s.Page; }
-            _navStack.Children.Add(item);
+            AddNav(s.Title, s.Page);
         }
 
-        // 组件设置：分组与待办面板是两个同级组件。每个组件就两个大设置——
+        // 组件设置：分组 / 待办面板 / 文件窗是三个同级组件。每个组件就两个大设置——
         // 「组件设置」（该组件类型级样式页）与「具体设置」（该组件每个实例的入口）。
         _navStack.Children.Add(NavGroup("组件设置"));
 
-        // ---- 分组设置：分组组件类型样式 + 每个分组实例的具体设置 ----
-        _navStack.Children.Add(NavSubHeader("分组设置"));
+        // 全局组件默认：三组件共用的外观默认（凡实例「未覆盖」的项都跟随它，改后未覆盖项自动同步）
         foreach (var s in _settingsSections.Where(s => s.Group == "组件设置"))
-            _navStack.Children.Add(NavItem(s.Title, s.Page, indent: true));   // 组件设置（分组样式页）
-        _navStack.Children.Add(NavItem("具体设置", BuildComponentsPage("apps"), indent: true));
+            AddNav(s.Title, s.Page);
 
-        // ---- 待办设置：待办组件类型样式说明 + 每个待办面板实例的具体设置 ----
+        // ---- 分组设置：每个分组实例的具体设置（跟全局默认的项可逐项覆盖 + 特殊项）----
+        _navStack.Children.Add(NavSubHeader("分组设置"));
+        AddNav("具体设置", BuildComponentsPage("apps"), indent: true);
+
+        // ---- 待办设置：每个待办面板实例的具体设置 ----
         _navStack.Children.Add(NavSubHeader("待办设置"));
-        _navStack.Children.Add(NavItem("组件设置", BuildTodoStylePage(), indent: true));
-        _navStack.Children.Add(NavItem("具体设置", BuildComponentsPage("todo"), indent: true));
+        AddNav("具体设置", BuildComponentsPage("todo"), indent: true);
+
+        // ---- 文件窗设置：每个文件窗实例的具体设置 ----
+        _navStack.Children.Add(NavSubHeader("文件窗设置"));
+        AddNav("具体设置", BuildComponentsPage("file"), indent: true);
+
+        // 恢复上次选中的导航页（序号越界时回退第一项）
+        var match = items.FirstOrDefault(x => x.Index == _selectedNav);
+        (match.Rb ?? items[0].Rb).IsChecked = true;
 
         MeasureNavWidth();
+    }
+
+    /// <summary>配置被热加载（overlay 写盘 / 外部编辑 toolpie.json）后同步设置窗口：
+    /// 用盘上最新配置重建各页面并恢复当前导航页。此后「保存」落在最新实例上，
+    /// 不会用旧对象图覆盖 overlay 刚改的组件尺寸。</summary>
+    public void RefreshFromConfig()
+    {
+        try
+        {
+            _settingsSections = BuildSettingsSections();
+            RebuildNav();
+            SetStatus("配置已同步（热加载），改动点右下角「保存」写入 toolpie.json");
+        }
+        catch (Exception ex)
+        {
+            Log.Error("settings refresh after config hot reload failed: " + ex.Message);
+        }
     }
 
     /// <summary>
@@ -316,7 +356,7 @@ public sealed partial class SettingsWindow : Window
             Margin = new Thickness(10, 10, 0, 4),
         };
 
-    private RadioButton NavItem(string title, UIElement page, bool indent = false)
+    private RadioButton NavItem(string title, UIElement page, int index, bool indent = false)
     {
         var rb = new RadioButton
         {
@@ -325,30 +365,45 @@ public sealed partial class SettingsWindow : Window
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Margin = indent ? new Thickness(22, 0, 4, 0) : new Thickness(4, 0, 4, 0),
         };
-        rb.Checked += (_, _) => _contentHost.Content = page;
+        rb.Checked += (_, _) =>
+        {
+            _selectedNav = index;
+            _contentHost.Content = page;
+        };
         return rb;
     }
 
-    /// <summary>具体组件设置：按组件类型列出该类型的实例。分组实例可编辑应用；待办面板暂为只读概览。</summary>
+    /// <summary>具体组件设置：按组件类型列出该类型的实例。分组实例可编辑应用；文件窗可编辑文件/文件夹；待办面板暂为只读概览。</summary>
     private UIElement BuildComponentsPage(string type)
     {
         var isTodo = type == "todo";
+        var isFile = type == "file";
         var widgets = _cfg.Canvas.Widgets
-            .Where(w => isTodo ? w.Type == "todo" : w.Type != "todo")
+            .Where(w => isTodo ? w.Type == "todo" : isFile ? w.Type == "file" : w.Type == "apps")
             .ToList();
+
+        var name = isTodo ? "待办面板实例" : isFile ? "文件窗实例" : "分组实例";
+        var desc = isTodo
+            ? "待办面板的条目在面板底部输入、勾选即完成，记录保留在配置里。此处为实例概览。"
+            : isFile
+                ? "文件窗把常用文件 / 文件夹钉在面板上：点按文件用系统默认程序打开，点按文件夹直接在资源管理器中打开该目录。在 overlay 中右键文件窗「添加文件 / 文件夹…」，或在下方编辑。"
+                : "分组的位置、尺寸、图标尺寸、标题与应用列表，可直接在 overlay 中右键分组编辑，或点下方「编辑应用」。";
+        var empty = isTodo
+            ? "暂无待办面板：在 overlay 中画布空白处右键「添加组件 → 待办面板」创建。"
+            : isFile
+                ? "暂无文件窗：在 overlay 中画布空白处右键「添加组件 → 文件窗」创建。"
+                : "暂无分组：在 overlay 中画布空白处右键「添加组件 → 分组」创建。";
 
         var sp = new StackPanel { Spacing = 12, Margin = new Thickness(12, 12, 12, 12) };
         sp.Children.Add(new TextBlock
         {
-            Text = isTodo ? "待办面板实例" : "分组实例",
+            Text = name,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             FontSize = 16,
         });
         sp.Children.Add(new TextBlock
         {
-            Text = isTodo
-                ? "待办面板的条目在面板底部输入、勾选即完成，记录保留在配置里。此处为实例概览。"
-                : "分组的位置、尺寸、图标尺寸、标题与应用列表，可直接在 overlay 中右键分组编辑，或点下方「编辑应用」。",
+            Text = desc,
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.75,
         });
@@ -356,15 +411,17 @@ public sealed partial class SettingsWindow : Window
         if (widgets.Count == 0)
             sp.Children.Add(new TextBlock
             {
-                Text = isTodo
-                    ? "暂无待办面板：在 overlay 中画布空白处右键「添加组件 → 待办面板」创建。"
-                    : "暂无分组：在 overlay 中画布空白处右键「添加组件 → 分组」创建。",
+                Text = empty,
                 TextWrapping = TextWrapping.Wrap,
                 Opacity = 0.65,
             });
 
         foreach (var w in widgets)
-            sp.Children.Add(isTodo ? BuildTodoCard(w) : BuildAppsCard(w));
+        {
+            if (isTodo) sp.Children.Add(BuildTodoCard(w));
+            else if (isFile) sp.Children.Add(BuildFileCard(w));
+            else sp.Children.Add(BuildAppsCard(w));
+        }
 
         sp.Children.Add(new TextBlock
         {
@@ -376,26 +433,7 @@ public sealed partial class SettingsWindow : Window
         return new ScrollViewer { Content = sp };
     }
 
-    /// <summary>待办组件样式：说明页（待办面板沿用分组组件样式，无独立样式配置）。</summary>
-    private UIElement BuildTodoStylePage()
-    {
-        var sp = new StackPanel { Spacing = 12, Margin = new Thickness(12, 12, 12, 12) };
-        sp.Children.Add(new TextBlock
-        {
-            Text = "待办面板样式",
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            FontSize = 16,
-        });
-        sp.Children.Add(new TextBlock
-        {
-            Text = "待办面板沿用了分组组件的整套外观样式（边框、底色、柔光、投影、圆角、Header 标题栏），相关设置在「分组设置」下调整，改动对两者同时生效。",
-            TextWrapping = TextWrapping.Wrap,
-            Opacity = 0.75,
-        });
-        return new ScrollViewer { Content = sp };
-    }
-
-    /// <summary>分组卡片：占格、图标尺寸、应用数/容量 + 「编辑应用」入口。</summary>
+    /// <summary>分组卡片：占格、图标尺寸、应用数/容量 + 外观覆盖状态 + 「编辑组件」入口。</summary>
     private UIElement BuildAppsCard(WidgetInstance w)
     {
         var capacity = LayoutValidator.Capacity(w, _cfg.Widget);
@@ -413,16 +451,18 @@ public sealed partial class SettingsWindow : Window
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
         });
         var spanText = w.IconSpan > 0 ? $"{w.IconSpan} 格" : "跟随全局";
+        var covered = w.Style?.OverriddenCount ?? 0;
+        var styleText = covered == 0 ? "外观跟随全局默认" : $"外观自立 {covered} 项 · 其余跟随默认";
         info.Children.Add(new TextBlock
         {
-            Text = $"{w.ColSpan}×{w.RowSpan} 格 · 图标 {spanText} · 应用 {w.Apps.Count}/{capacity}",
+            Text = $"{w.ColSpan}×{w.RowSpan} 格 · 图标 {spanText} · 应用 {w.Apps.Count}/{capacity} · {styleText}",
             Opacity = 0.8,
             FontSize = 12,
         });
         Grid.SetColumn(info, 0);
         row.Children.Add(info);
 
-        var edit = new Button { Content = "编辑应用" };
+        var edit = new Button { Content = "编辑组件" };
         edit.Click += (_, _) => OpenWidgetEditor(w);
         Grid.SetColumn(edit, 1);
         row.Children.Add(edit);
@@ -430,7 +470,8 @@ public sealed partial class SettingsWindow : Window
         return card;
     }
 
-    /// <summary>待办面板卡片：占格、条目总数与已完成数。条目编辑在面板本体（底部输入 / 勾选）。</summary>
+    /// <summary>待办面板卡片：占格、条目总数与已完成数 + 外观覆盖状态 + 编辑入口。
+    /// 条目本身在面板本体（底部输入 / 勾选），这里编辑外观/标题。</summary>
     private UIElement BuildTodoCard(WidgetInstance w)
     {
         var total = w.Todos?.Count ?? 0;
@@ -448,14 +489,58 @@ public sealed partial class SettingsWindow : Window
             Text = string.IsNullOrWhiteSpace(w.Title) ? w.Id : $"{w.Title} · {w.Id}",
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
         });
+        var covered = w.Style?.OverriddenCount ?? 0;
+        var styleText = covered == 0 ? "外观跟随全局默认" : $"外观自立 {covered} 项 · 其余跟随默认";
         info.Children.Add(new TextBlock
         {
-            Text = $"{w.ColSpan}×{w.RowSpan} 格 · 待办 {total} 项 · 已完成 {done} 项（完成项自动隐藏，记录保留）",
+            Text = $"{w.ColSpan}×{w.RowSpan} 格 · 待办 {total} 项 · 已完成 {done} 项 · {styleText}",
             Opacity = 0.8,
             FontSize = 12,
         });
         Grid.SetColumn(info, 0);
         row.Children.Add(info);
+
+        var edit = new Button { Content = "编辑组件" };
+        edit.Click += (_, _) => OpenWidgetEditor(w);
+        Grid.SetColumn(edit, 1);
+        row.Children.Add(edit);
+        card.Child = row;
+        return card;
+    }
+
+    /// <summary>文件窗卡片：占格、条目数 + 外观覆盖状态 + 「编辑组件」入口。</summary>
+    private UIElement BuildFileCard(WidgetInstance w)
+    {
+        var files = w.Files?.Count ?? 0;
+        var card = new Border
+        {
+            Background = UiColor.Brush("#1E1E1E", 1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12, 10, 12, 10),
+        };
+        var row = new Grid { ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }, new ColumnDefinition { Width = GridLength.Auto } } };
+        var info = new StackPanel { Spacing = 4 };
+        info.Children.Add(new TextBlock
+        {
+            Text = string.IsNullOrWhiteSpace(w.Title) ? w.Id : $"{w.Title} · {w.Id}",
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        });
+        var spanText = w.IconSpan > 0 ? $"{w.IconSpan} 格" : "跟随全局";
+        var covered = w.Style?.OverriddenCount ?? 0;
+        var styleText = covered == 0 ? "外观跟随全局默认" : $"外观自立 {covered} 项 · 其余跟随默认";
+        info.Children.Add(new TextBlock
+        {
+            Text = $"{w.ColSpan}×{w.RowSpan} 格 · 图标 {spanText} · {files} 个文件 / 文件夹 · {styleText}",
+            Opacity = 0.8,
+            FontSize = 12,
+        });
+        Grid.SetColumn(info, 0);
+        row.Children.Add(info);
+
+        var edit = new Button { Content = "编辑组件" };
+        edit.Click += (_, _) => OpenWidgetEditor(w);
+        Grid.SetColumn(edit, 1);
+        row.Children.Add(edit);
         card.Child = row;
         return card;
     }
@@ -502,7 +587,7 @@ public sealed partial class SettingsWindow : Window
             dlg.Saved += () =>
             {
                 RebuildNav();
-                SetStatus($"分组「{widget.Id}」已更新（点右下角保存写入 toolpie.json）");
+                SetStatus($"组件「{widget.Id}」已更新（点右下角保存写入 toolpie.json）");
             };
             _ = dlg.ShowAsync();
         }
