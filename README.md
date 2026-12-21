@@ -8,7 +8,7 @@ A minimal, fast Windows desktop launcher. It lives in the system tray, summons a
 
 ## Features
 
-- **Global hotkey** to summon/hide the panel (default `Win+Alt+Space`, reconfigurable & hot-reloaded)
+- **Global hotkey** to summon/hide the panel (default `Alt+Space`, reconfigurable & hot-reloaded)
 - **Tray resident + single instance**
 - Two panel modes: **frosted acrylic** (desktop see-through, tint adjustable) or **solid opaque panel**
 - **Dark / light / system** themes
@@ -50,7 +50,7 @@ Each release ships **6 assets** — for every architecture (`x64` / `x86` / `ARM
 
 1. Pick your assets from the **Downloads** table above for your architecture — either the green portable exe or the MSI installer (both need .NET 9 + Windows App SDK 1.8, see Requirements).
 2. Run it — it stays in the system tray.
-3. Press `Win+Alt+Space` to toggle the launcher panel.
+3. Press `Alt+Space` to toggle the launcher panel.
 4. Right-click the tray icon → **Settings** to configure.
 
 ## Configuration

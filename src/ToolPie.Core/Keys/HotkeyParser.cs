@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace ToolPie.Core.Keys;
 
-/// <summary>把 "Win+Alt+Space" 解析为 RegisterHotKey 需要的修饰键与虚拟键。</summary>
+/// <summary>把 "Alt+Space" 解析为 RegisterHotKey 需要的修饰键与虚拟键。</summary>
 public static class HotkeyParser
 {
     public const uint ModAlt = 0x0001;

@@ -5,7 +5,7 @@
 {
   "Window": {
     "Hotkey": {
-      "Primary": "Win+Alt+Space",
+      "Primary": "Alt+Space",
       "Backup": null
     },
     "Canvas": {
@@ -81,7 +81,7 @@
       "BorderOpacity": 0.1,
       "Background": "#FFFFFF",
       "BackgroundOpacity": 0.07,
-      "ShowLabel": true,
+      "ShowLabel": false,
       "LabelHeightRatio": 0.24,
       "LabelFontRatio": 0.62,
       "HoverTooltip": true,

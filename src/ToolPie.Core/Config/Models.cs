@@ -5,7 +5,7 @@ namespace ToolPie.Config;
 
 public sealed class HotkeyConfig
 {
-    public string Primary { get; set; } = "Win+Alt+Space";
+    public string Primary { get; set; } = "Alt+Space";
     public string? Backup { get; set; }
 }
 
@@ -118,7 +118,7 @@ public sealed class WidgetCellStyle
     public double BackgroundOpacity { get; set; } = 0.07;
 
     /// <summary>是否在图标下方显示应用名称；关闭则图标占满整格。</summary>
-    public bool ShowLabel { get; set; } = true;
+    public bool ShowLabel { get; set; } = false;
 
     /// <summary>名称区高度 = 组件高度 × 该比例（随组件高度等比缩放）。</summary>
     public double LabelHeightRatio { get; set; } = 0.24;

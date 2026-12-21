@@ -14,10 +14,10 @@
 
 {
   "Window": {
-    // ---- 全局热键：用 "+" 连接修饰键与键名，如 Win+Alt+Space / Ctrl+Shift+1 ----
+    // ---- 全局热键：用 "+" 连接修饰键与键名，如 Alt+Space / Ctrl+Shift+1 ----
     "Hotkey": {
       // 主热键：唤起/隐藏启动面板
-      "Primary": "Win+Alt+Space",
+      "Primary": "Alt+Space",
       // 备用热键（可选，可留 null）：主键被占用时回退注册
       "Backup": null
     },
@@ -165,8 +165,8 @@
       // 浅色瓷片：比卡片底亮一线，浮在深底上
       "Background": "#FFFFFF",
       "BackgroundOpacity": 0.07,
-      // 图标下方显示应用名（false = 图标占满整格）
-      "ShowLabel": true,
+      // 图标下方显示应用名（默认关闭 = 图标占满整格；开启后名称区高度随组件等比缩放）
+      "ShowLabel": false,
       // 名称区高度 = 组件高度 × 该比例（随组件等比缩放）
       "LabelHeightRatio": 0.24,
       // 名称字号 = 名称区高度 × 该比例（恒单行不溢出）
