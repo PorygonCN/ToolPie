@@ -1,4 +1,4 @@
-# 生成 MSI 安装包：把「完整目录」形态的 ToolPie（框架依赖 publish 目录）装进 Program Files，
+# 生成 MSI 安装包：把「完整目录」形态的 ToolPie（框架依赖完整目录）装进 Program Files，
 # 开始菜单建快捷方式，卸载走标准 ARP。数据目录不归 MSI 管 —— 安装版由应用自身写到 %APPDATA%/%LOCALAPPDATA%
 # （编译期不带 PORTABLE 常量的常规形态），即「MSI 安装版才走 %USERPROFILE%」。
 #

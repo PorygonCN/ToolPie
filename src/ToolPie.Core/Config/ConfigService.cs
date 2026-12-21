@@ -402,7 +402,7 @@ public sealed class ConfigService
 
     /// <summary>demo 画布：一键展示三种组件（两组应用分组 + 待办面板）。
     /// 布局自洽（不重叠、引用都在应用库、容量足够）且小屏也放得下（≤8 列 × ≤4 行），
-    /// 大屏（FHD 默认 cellSize=160 → 12×6）右侧与下方留白，提示用户自己加组件。</summary>
+    /// 大屏（FHD 默认 cellSize=64 → 30×17）右侧与下方留白，提示用户自己加组件。</summary>
     private static CanvasFile FallbackCanvasConfig() => new()
     {
         Widgets =

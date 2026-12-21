@@ -10,7 +10,7 @@
     },
     "Canvas": {
       "Columns": 12,
-      "CellSize": 160,
+      "CellSize": 64,
       "BoundsSource": "monitor",
       "PaddingMode": "center"
     },

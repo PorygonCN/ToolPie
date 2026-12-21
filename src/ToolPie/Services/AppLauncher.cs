@@ -47,11 +47,13 @@ public static class AppLauncher
 
         try
         {
-            // UseShellExecute 交给 Shell 决定处理程序：文件夹开 Explorer、文件开默认关联应用
-            var proc = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-            if (proc == null) return false;
+            // UseShellExecute 交给 Shell 决定处理程序：文件夹开 Explorer、文件开默认关联应用。
+            // 注意：ShellExecuteEx 打开文件/目录时通常由已运行的进程消化（如复用 Explorer），
+            // 拿不到新进程句柄，Process.Start 因此返回 null——只要没抛异常就是打开成功，
+            // 不能以返回的进程为判据（否则目录会被误判失败、静默吞掉）。
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
 
-            Log.Info($"launched path '{path}' pid={proc.Id}");
+            Log.Info($"launched path '{path}'");
             afterLaunch?.Invoke();
             return true;
         }

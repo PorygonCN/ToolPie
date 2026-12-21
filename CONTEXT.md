@@ -24,6 +24,9 @@ WinUI 3 桌面快捷启动器（托盘 + 全局热键唤出透明 Launcher 面�
 ## 版本历史
 | 版本 | 内容 | 提交 |
 |---|---|---|
+| dev（未发版） | 修复：文件窗点按文件/文件夹打不开——`AppLauncher.LaunchPath` 用 `Process.Start(ProcessStartInfo{UseShellExecute=true})` 打开目录/文档时由已运行的进程（常为 Explorer）消化、拿不到新进程句柄 → `Process.Start` 返回 null，旧代码把它当失败静默吞掉（成功/失败日志都不打）；改为只以「未抛异常」为成功判据：目录照常交给 Explorer、文件走默认关联程序，正常记日志与收尾（按配置关面板），不做焦点接管 | （见下条 docs 提交） |
+| dev（未发版） | 构建产物去 `publish/` 化：`build-single.ps1` 不再发 Launcher 到 `publish/` 目录，改为先发中间目录再带坐标名直接落 `dist/ToolPie-<rid>[-portable].exe`（本就是 Release 唯一交付件，本机与 CI 复用同一路径）；`scripts/restart.ps1` 默认启动 `dist/ToolPie-win-x64.exe`、`-Portable` 启动便携版；删除 `publish/` 目录，.gitignore / README / CONTEXT / build.yml 注释 / MSI 脚本文案同步 | （见下条 docs 提交） |
+| dev（未发版） | 默认「格子边长」160 → 64：面板外观→画布 NumberBox 的默认值（Models.cs C# 兜底 + 内嵌 toolpie.default.jsonc + demo 参考件三处同步），列数/行数仍由程序按画布尺寸反推（64px 时 FHD≈30 列）；同步 Models/ConfigService 注释、README/CONTEXT 的默认值说明；网格测试用的显式输入不动 | （见下条 docs 提交） |
 | dev（未发版） | 新组件：文件窗（画布空白右键「添加组件 → 文件窗」创建；可放任意文件 / 文件夹）——数据模型 `WidgetInstance.Files`（`List<FileEntry>`，`FileEntry{Name,Path}`，校验空路径）；点按文件用系统默认程序打开、点按文件夹在资源管理器中打开该目录（`AppLauncher.LaunchPath`，`UseShellExecute` 交给 Shell，未做焦点接管）；新视图 `FileWidget.cs` 复用分组卡片/瓷片外观，图标走 `IconService` Shell 提取、失败用 SymbolIcon 占位（文件夹=Folder 青绿 / 文件=OpenFile 淡蓝，延迟加载同款链路）；overlay 右键「添加文件 / 文件夹…」进设置弹窗、`OnDragOver`/`OnDrop` 支持拖入文件与文件夹去重收编；`WidgetSettingsDialog` 文件模式（标题 + 图标尺寸 + 文件列表 + 添加文件多选 / 添加文件夹单选）；设置面板导航加「文件窗设置」区块（样式说明页 + 具体设置）、`BuildComponentsPage` 三态过滤改显式 `w.Type` 判断、新增 `BuildFileCard`；`ConfigValidator` 类型白名单 `apps|todo|file`、`LayoutValidator` 与 todo 同跳过容量校验；新增 `ConfigValidatorTests` 2 条 + `LayoutValidatorTests` 1 条（110/110 全绿）；默认配置/兜底/示例文件窗均不动 | 1f16826 |
 | dev（未发版） | 首次运行默认布局改为「自动收桌面图标多分组」：新增 `DesktopScanner`（扫用户+公共桌面 `.lnk/.url`，非递归、噪音过滤、显示名去重用户优先、根目录可注入）+ `DesktopDefaultLayout`（纯函数：8 个图标一组、12 列画布每行 3 组、容量/引用/不重叠全过校验、≤16 个图标时右侧补待办引导面板，>16 全桌面分组）；`ConfigService.AutomaticDefaultRoot()` 组合两者，接入首次运行 `Load()` / 空文件自愈 / 「恢复默认」三处；内嵌 `toolpie.default.jsonc` 语义降为「桌面无图标时的兜底」，JSONC/demo 参考件/README(CONTEXT) 同步；新增 `DesktopScannerTests`（注入临时目录）+ `DesktopDefaultLayoutTests`（数量/容量/引用/不重叠/校验/slug 唯一化）；实测 40 图标 → 5 组「我的桌面」（Chrome/Steam 在列、demo notepad 消失） | 39b3e93 |
 | 0.15.0 | 发布前准备：新增发版说明 `docs/release-notes/v0.15.0.md`（绿色便携+MSI 双形态、检查更新/开机自启、默认配置 JSONC、矩阵化 CI 等 20 个 dev 提交收编为 v0.15.0）；下方 dev 行正式归入 0.15.0（dev 工作树在发版后收起） | cb5ae35 |
@@ -91,14 +94,14 @@ WinUI 3 桌面快捷启动器（托盘 + 全局热键唤出透明 Launcher 面�
 | `src/ToolPie.Core/Config/toolpie.default.jsonc` | 兜底默认配置（嵌入资源，JSONC）：仅当桌面无可用图标时作为首次运行 / 「恢复默认」的应用库+画布；fork 改兜底默认只需编辑此文件（解析失败才退回 C# 兜底） |
 | `src/ToolPie.Core/Apps/DesktopScanner.cs` | 首次运行默认的家：扫用户+公共桌面 `.lnk/.url`（显示名去重、噪音过滤、目录可注入） |
 | `src/ToolPie.Core/Apps/DesktopDefaultLayout.cs` | 纯函数布局构建：桌面图标 → 应用库 + 画布多分组（8/组、12 列内 3 组/行、容量与引用自洽、≤16 图标附待办引导） |
-| `build-single.ps1` | [1/4]publish 目录→[2/4]zip→[3/4]launcher 单文件→[4/4]校验（`-Portable` 注入 `-p:ToolPiePortable=true` 全链路便携） |
+| `build-single.ps1` | [1/4]发布 ToolPie 目录→[2/4]zip→[3/4]Launcher 单文件→[4/4]落 `dist/<rid>[-portable].exe`（`-Portable` 注入 `-p:ToolPiePortable=true` 全链路便携） |
 | `scripts/build-msi.ps1` | WiX v4（dotnet tool `wix`，MIT）生成 MSI：publish 完整目录 → 生成确定性 wxs（组件 GUID = relPath 的 MD5/v3，跨构建稳定）→ `wix build`；perMachine + 开始菜单快捷方式 + MajorUpgrade + 内嵌 cab；`-WixExe` 可指路径 |
 | `scripts/restart.ps1` | [1/4]kill→[2/4]build-single→[3/4]start→[4/4]done（`-Inner`/`-NoBuild`） |
 
 ## 质量关卡（每次改动必跑）
 1. `dotnet build src\ToolPie -c Release` → 0 警告 0 错误（Launcher 也 build；便携改动还需 `-p:ToolPiePortable=true` 再 build 一次）
 2. `dotnet test tests\ToolPie.Tests -c Release` → 64/64
-3. `scripts\restart.ps1` 全链路；确认 `publish/ToolPie.exe` 可运行
+3. `scripts\restart.ps1` 全链路；确认 `dist\ToolPie-win-x64.exe`（`-Portable` 为便携版）可运行
 4. 改动路径时应以 `build-single.ps1 -Portable` + `build-msi.ps1` 双形态验证落盘位置（绿色版=exe 同目录，安装版=用户目录、不回写 Program Files）
 5. 版本号同步：ToolPie.csproj 与 Launcher.csproj 同版本（代码改动才 bump）
 6. 提交（长中文 `-m` 可能被命令扫描器拒 → 用简短 ASCII 信息）
@@ -158,7 +161,7 @@ TranslucentTintBackdrop 锐利直透，「背景色不透明度」真正透出�
 ## 设置窗口结构（v0.9.22 重组为 6 页）
 - 程序设置：**热键与画布** / **面板外观** / **交互行为** / **关于**
 - 组件设置：**分组与布局**（分组外观 + 布局边距）/ **程序与悬停**（程序外观 + 悬停与动画）
-- 面板外观 → 画布节：**格子边长**（40-400，默认 160）是网格唯一锚点，列数/行数由程序反推；`window.canvas.columns` 为回写记录值（配置里可见、面板不展示）
+- 面板外观 → 画布节：**格子边长**（40-400，默认 64）是网格唯一锚点，列数/行数由程序反推；`window.canvas.columns` 为回写记录值（配置里可见、面板不展示）
 - 每页顶部固定一行「保存后即时生效，无需重启」提示；交互页底部提示保存时机。
 
 ## 性能特性
