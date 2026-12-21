@@ -63,7 +63,7 @@ public static class LayoutValidator
 
         foreach (var w in widgets)
         {
-            if (w.Type == "todo") continue;   // 待办面板没有应用格，不走应用容量校验
+            if (w.Type is "todo" or "file") continue;   // 待办面板 / 文件窗没有应用格，不走应用容量校验
 
             var (spanX, spanY) = style.IconSpanFor(w);
             if (w.ColSpan < spanX || w.RowSpan < spanY)

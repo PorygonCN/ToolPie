@@ -94,4 +94,20 @@ public class LayoutValidatorTests
         var issues = LayoutValidator.Validate(new List<WidgetInstance> { group }, new WidgetStyleConfig());
         Assert.Contains(issues, i => i.Contains("放不下一个"));
     }
+
+    [Fact]
+    public void FileWidget_SkipsAppCapacityCheck()
+    {
+        // 文件窗没有应用格：即使 1×1 格、App 字段塞了东西，也不该报应用容量问题
+        var file = new WidgetInstance
+        {
+            Id = "file1",
+            Type = "file",
+            ColSpan = 1,
+            RowSpan = 1,
+            Apps = { "x", "y", "z" },
+        };
+        var issues = LayoutValidator.Validate(new List<WidgetInstance> { file }, new WidgetStyleConfig());
+        Assert.Empty(issues);
+    }
 }

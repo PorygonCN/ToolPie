@@ -73,6 +73,13 @@ public sealed class WidgetSettingsDialog : ContentDialog
         _title.PlaceholderText = "分组标题（留空显示 ID）";
         _title.Width = 380;
 
+        // 文件窗：标题 + 图标尺寸 + 文件/文件夹列表（增删走专用拾取器），不走应用库
+        if (widget.Type == "file")
+        {
+            BuildFileMode();
+            return;
+        }
+
         RefreshList();
         _list.DisplayMemberPath = "Name";
         _list.Height = 200;
@@ -149,14 +156,7 @@ public sealed class WidgetSettingsDialog : ContentDialog
         libRow.Children.Add(libAddBtn);
 
         // 图标尺寸预设
-        foreach (var (label, span) in IconSizes)
-        {
-            var item = new ComboBoxItem { Content = label, Tag = span };
-            _iconSize.Items.Add(item);
-            if (span == widget.IconSpan) _iconSize.SelectedItem = item;
-        }
-        if (_iconSize.SelectedItem == null) _iconSize.SelectedIndex = 0;
-        _iconSize.Width = 380;
+        PopulateIconSizes();
 
         var panel = new StackPanel { Spacing = 10 };
         panel.Children.Add(new TextBlock { Text = "标题" });
@@ -170,15 +170,173 @@ public sealed class WidgetSettingsDialog : ContentDialog
         panel.Children.Add(_status);
         Content = new ScrollViewer { Content = panel, MaxHeight = 540 };
 
-        PrimaryButtonClick += (_, _) =>
-        {
-            _widget.Title = _title.Text.Trim();
-            _widget.IconSpan = (_iconSize.SelectedItem as ComboBoxItem)?.Tag is int span ? span : 0;
-            Saved?.Invoke();
-        };
+        PrimaryButtonClick += (_, _) => HandleSave();
 
         // 后台扫描本机已安装程序（开始菜单），完成后汇入「从应用库选择」下拉
         _ = LoadInstalledAsync();
+    }
+
+    /// <summary>保存：标题 + 图标尺寸写回内存条目，交给调用方决定落盘时机。</summary>
+    private void HandleSave()
+    {
+        _widget.Title = _title.Text.Trim();
+        _widget.IconSpan = (_iconSize.SelectedItem as ComboBoxItem)?.Tag is int span ? span : 0;
+        Saved?.Invoke();
+    }
+
+    /// <summary>图标尺寸预设下拉（两种组件模式共用）。</summary>
+    private void PopulateIconSizes()
+    {
+        foreach (var (label, span) in IconSizes)
+        {
+            var item = new ComboBoxItem { Content = label, Tag = span };
+            _iconSize.Items.Add(item);
+            if (span == _widget.IconSpan) _iconSize.SelectedItem = item;
+        }
+        if (_iconSize.SelectedItem == null) _iconSize.SelectedIndex = 0;
+        _iconSize.Width = 380;
+    }
+
+    // ==================== 文件窗模式 ====================
+
+    /// <summary>文件窗设置面板：标题、图标尺寸、文件/文件夹列表 + 添加文件 / 添加文件夹 / 移除。</summary>
+    private void BuildFileMode()
+    {
+        Title = $"文件窗设置 · {_widget.Id}";
+        RefreshFileList();
+        _list.DisplayMemberPath = "Path";
+        _list.Height = 200;
+        _list.Width = 380;
+        _list.SelectionMode = ListViewSelectionMode.Single;
+
+        var removeBtn = new Button { Content = "移除选中" };
+        removeBtn.Click += (_, _) =>
+        {
+            if (_list.SelectedItem is not FileItem item) return;
+            _widget.Files.RemoveAll(f => string.Equals(f.Path, item.Path, StringComparison.OrdinalIgnoreCase));
+            RefreshFileList();
+            _status.Text = $"已移除：{item.Name}";
+        };
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        actions.Children.Add(removeBtn);
+        if (_hwnd != IntPtr.Zero)
+        {
+            var addFiles = new Button { Content = "添加文件…" };
+            addFiles.Click += (_, _) => _ = PickFilesAsync();
+            actions.Children.Add(addFiles);
+
+            var addFolder = new Button { Content = "添加文件夹…" };
+            addFolder.Click += (_, _) => _ = PickFolderAsync();
+            actions.Children.Add(addFolder);
+        }
+
+        PopulateIconSizes();
+
+        var panel = new StackPanel { Spacing = 10 };
+        panel.Children.Add(new TextBlock { Text = "标题" });
+        panel.Children.Add(_title);
+        panel.Children.Add(new TextBlock { Text = "图标尺寸" });
+        panel.Children.Add(_iconSize);
+        panel.Children.Add(new TextBlock { Text = "文件 / 文件夹列表（点按：文件用默认程序打开，文件夹在资源管理器打开该目录）" });
+        panel.Children.Add(_list);
+        panel.Children.Add(actions);
+        panel.Children.Add(_status);
+        Content = new ScrollViewer { Content = panel, MaxHeight = 540 };
+
+        PrimaryButtonClick += (_, _) => HandleSave();
+    }
+
+    /// <summary>多选任意文件加入文件窗。</summary>
+    private async System.Threading.Tasks.Task PickFilesAsync()
+    {
+        try
+        {
+            var picker = new FileOpenPicker
+            {
+                ViewMode = PickerViewMode.List,
+                SuggestedStartLocation = PickerLocationId.ComputerFolder,
+            };
+            InitializeWithWindow.Initialize(picker, _hwnd);
+            picker.FileTypeFilter.Add("*");   // 任意文件类型
+
+            var files = await picker.PickMultipleFilesAsync();
+            if (files == null || files.Count == 0) return;
+
+            var added = AddFilePaths(files.Select(f => f.Path));
+            UiSafe(() =>
+            {
+                RefreshFileList();
+                _status.Text = added == 0 ? "未添加（重复或路径为空）" : $"已添加 {added} 个文件";
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Error("file widget picker failed: " + ex);
+            UiSafe(() => _status.Text = "选择文件失败：" + ex.Message);
+        }
+    }
+
+    /// <summary>选一个文件夹加入文件窗（FolderPicker 单选；FileTypeFilter 需至少一条，补 "*"）。</summary>
+    private async System.Threading.Tasks.Task PickFolderAsync()
+    {
+        try
+        {
+            var picker = new FolderPicker
+            {
+                SuggestedStartLocation = PickerLocationId.ComputerFolder,
+            };
+            InitializeWithWindow.Initialize(picker, _hwnd);
+            picker.FileTypeFilter.Add("*");
+
+            var folder = await picker.PickSingleFolderAsync();
+            if (folder == null) return;
+
+            var added = AddFilePaths(new[] { folder.Path });
+            UiSafe(() =>
+            {
+                RefreshFileList();
+                _status.Text = added > 0 ? $"已添加文件夹：{folder.Name}" : "未添加（重复）";
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Error("file widget folder picker failed: " + ex);
+            UiSafe(() => _status.Text = "选择文件夹失败：" + ex.Message);
+        }
+    }
+
+    /// <summary>把一批路径加入文件窗条目（规范化 + 去重），返回新增条数。</summary>
+    private int AddFilePaths(IEnumerable<string> paths)
+    {
+        var added = 0;
+        foreach (var path in paths)
+        {
+            if (string.IsNullOrWhiteSpace(path)) continue;
+            string full;
+            try { full = Path.GetFullPath(path); }
+            catch { continue; }
+            if (_widget.Files.Any(f => string.Equals(f.Path, full, StringComparison.OrdinalIgnoreCase))) continue;
+            _widget.Files.Add(new FileEntry { Name = "", Path = full });
+            added++;
+        }
+        return added;
+    }
+
+    private void RefreshFileList()
+    {
+        _list.ItemsSource = _widget.Files
+            .Select(f => new FileItem { Name = ListName(f), Path = f.Path })
+            .ToList();
+    }
+
+    /// <summary>列表显示名：自定义名优先，否则取路径的文件名 / 文件夹名（根路径显示路径本身）。</summary>
+    private static string ListName(FileEntry f)
+    {
+        if (!string.IsNullOrWhiteSpace(f.Name)) return f.Name;
+        var trimmed = (f.Path ?? "").TrimEnd('\\', '/');
+        var name = Path.GetFileName(trimmed);
+        return string.IsNullOrWhiteSpace(name) ? trimmed : name;
     }
 
     private async System.Threading.Tasks.Task PickAsync(FileOpenPicker picker)
@@ -299,6 +457,13 @@ public sealed class WidgetSettingsDialog : ContentDialog
     {
         public string Id { get; init; } = "";
         public string Name { get; init; } = "";
+    }
+
+    /// <summary>文件窗列表条目：Name 为显示名（列表展示用），Path 为完整路径。</summary>
+    private sealed class FileItem
+    {
+        public string Name { get; init; } = "";
+        public string Path { get; init; } = "";
     }
 
     /// <summary>「从应用库选择」下拉条目：Entry 来自配置库；Path 是扫描到的已安装程序（入库前暂存）。</summary>

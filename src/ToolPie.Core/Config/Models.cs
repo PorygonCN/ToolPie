@@ -309,18 +309,32 @@ public sealed class TodoEntry
     public bool Done { get; set; }
 }
 
+/// <summary>文件窗条目：一个文件或文件夹（Type=file 的组件里的一项）。</summary>
+public sealed class FileEntry
+{
+    /// <summary>显示名称（留空自动取路径的文件名 / 文件夹名）。</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>文件 / 文件夹绝对路径。点按：文件用系统默认程序打开，文件夹直接用资源管理器打开该目录。</summary>
+    public string Path { get; set; } = "";
+}
+
 public sealed class WidgetInstance
 {
     public string Id { get; set; } = "";
 
     /// <summary>
-    /// 组件类型：apps = 应用分组（默认，渲染应用格）；todo = 待办面板（渲染待办列表）。
+    /// 组件类型：apps = 应用分组（默认，渲染应用格）；todo = 待办面板（渲染待办列表）；
+    /// file = 文件窗（渲染文件 / 文件夹瓷片）。
     /// 旧配置没有该字段，反序列化回退默认 "apps"，行为不变。
     /// </summary>
     public string Type { get; set; } = "apps";
 
     /// <summary>待办条目（Type=todo 时有效；已完成的条目勾选后不再显示）。</summary>
     public List<TodoEntry> Todos { get; set; } = new();
+
+    /// <summary>文件窗条目（Type=file 时有效）：文件 / 文件夹路径，点按直接打开。</summary>
+    public List<FileEntry> Files { get; set; } = new();
 
     /// <summary>分组标题（显示在 header 上；留空则回退显示 Id）。</summary>
     public string Title { get; set; } = "";

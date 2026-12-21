@@ -281,6 +281,21 @@ public sealed class CanvasHost : UserControl
                 todo.Changed += SaveLayout;   // 待办新增/勾选即落盘
                 widget = todo;
             }
+            else if (w.Type == "file")
+            {
+                // 文件窗：文件/文件夹瓷片，点按打开。编辑走设置弹窗（宿主 OpenWidgetSettingsRequested）
+                var file = new FileWidget(w, _cfg, _style,
+                    () => CloseRequested?.Invoke(),
+                    _editMode ? () => _widgetClicked?.Invoke(w) : null);
+                file.MoveDrag += OnMoveDrag;
+                file.MoveEnd += OnMoveEnd;
+                file.WidgetMenuRequested += OnWidgetMenu;
+                file.HeaderSettingsClicked += _ => OpenWidgetSettingsRequested?.Invoke(w);
+                file.FileItemMenuRequested += OnFileMenu;
+                file.ResizeDrag += OnResizeDrag;
+                file.ResizeEnd += OnResizeEnd;
+                widget = file;
+            }
             else
             {
                 var apps = ResolveApps(w);
@@ -552,6 +567,29 @@ public sealed class CanvasHost : UserControl
             return;
         }
 
+        // 文件窗：添加文件/文件夹（进设置弹窗）或删除
+        if (w.Type == "file")
+        {
+            var fileMenu = new MenuFlyout();
+
+            var addFile = new MenuFlyoutItem { Text = "添加文件 / 文件夹…" };
+            addFile.Click += (_, _) => OpenWidgetSettingsRequested?.Invoke(w);
+            fileMenu.Items.Add(addFile);
+
+            var fileSettings = new MenuFlyoutItem { Text = "打开设置" };
+            fileSettings.Click += (_, _) => OpenWidgetSettingsRequested?.Invoke(w);
+            fileMenu.Items.Add(fileSettings);
+
+            fileMenu.Items.Add(new MenuFlyoutSeparator());
+
+            var deleteFile = new MenuFlyoutItem { Text = "删除文件窗", Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 220, 53, 69)) };
+            deleteFile.Click += (_, _) => RemoveWidget(w);
+            fileMenu.Items.Add(deleteFile);
+
+            fileMenu.ShowAt(el, pos);
+            return;
+        }
+
         var menu = new MenuFlyout();
 
         var addApp = new MenuFlyoutItem { Text = "添加程序" };
@@ -591,6 +629,42 @@ public sealed class CanvasHost : UserControl
             Render();
         };
         menu.Items.Add(delete);
+
+        menu.ShowAt(wig, pos);
+    }
+
+    /// <summary>文件窗条目右键：打开 / 打开所在文件夹 / 移除（红色）。</summary>
+    private void OnFileMenu(FileWidget wig, FileEntry entry, Point pos)
+    {
+        if (!_byUi.TryGetValue(wig, out var w)) return;
+        var menu = new MenuFlyout();
+
+        var isDir = Directory.Exists(entry.Path);
+        var open = new MenuFlyoutItem { Text = isDir ? "在资源管理器中打开" : "打开" };
+        open.Click += (_, _) => AppLauncher.LaunchPath(entry.Path, () => CloseRequested?.Invoke());
+        menu.Items.Add(open);
+
+        if (!isDir && !string.IsNullOrWhiteSpace(entry.Path))
+        {
+            var parent = Path.GetDirectoryName(entry.Path);
+            if (!string.IsNullOrWhiteSpace(parent))
+            {
+                var reveal = new MenuFlyoutItem { Text = "打开所在文件夹" };
+                reveal.Click += (_, _) => AppLauncher.LaunchPath(parent);
+                menu.Items.Add(reveal);
+            }
+        }
+
+        menu.Items.Add(new MenuFlyoutSeparator());
+
+        var remove = new MenuFlyoutItem { Text = "移除", Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 220, 53, 69)) };
+        remove.Click += (_, _) =>
+        {
+            w.Files.RemoveAll(f => string.Equals(f.Path, entry.Path, StringComparison.OrdinalIgnoreCase));
+            SaveLayout();
+            Render();
+        };
+        menu.Items.Add(remove);
 
         menu.ShowAt(wig, pos);
     }
@@ -914,12 +988,12 @@ public sealed class CanvasHost : UserControl
     /// 默认 6×6 格：当前组件规格下约能放 9 个应用，避免新框很快被塞满。</summary>
     public WidgetInstance AddWidget(string type = "apps", int cols = 6, int rows = 6)
     {
-        var id = (type == "todo" ? "todo" : "w") + Guid.NewGuid().ToString("N")[..6];
+        var id = (type == "todo" ? "todo" : type == "file" ? "file" : "w") + Guid.NewGuid().ToString("N")[..6];
         var candidate = new WidgetInstance
         {
             Id = id,
             Type = type,
-            Title = type == "todo" ? "待办" : "分组",
+            Title = type switch { "todo" => "待办", "file" => "文件窗", _ => "分组" },
             Col = 0,
             Row = 0,
             ColSpan = Math.Max(1, cols),
@@ -962,7 +1036,13 @@ public sealed class CanvasHost : UserControl
     {
         if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         var target = HitWidget(e.GetPosition(this));
-        if (e.DragUIOverride != null) e.DragUIOverride.Caption = target is LauncherWidget ? "放入此分组" : "拖到某个分组上";
+        var caption = target switch
+        {
+            LauncherWidget => "放入此分组",
+            FileWidget => "放入文件窗",
+            _ => "拖到分组或文件窗上",
+        };
+        if (e.DragUIOverride != null) e.DragUIOverride.Caption = caption;
         e.AcceptedOperation = DataPackageOperation.Copy;
         e.Handled = true;
     }
@@ -980,13 +1060,27 @@ public sealed class CanvasHost : UserControl
             var target = HitWidget(e.GetPosition(this));
             if (target == null || !_byUi.TryGetValue(target, out var widget))
             {
-                StatusNotified?.Invoke("请把 exe / 快捷方式拖到某个分组上");
+                StatusNotified?.Invoke("请把 exe / 快捷方式拖到某个分组上（文件窗可放任意文件 / 文件夹）");
                 return;
             }
 
             if (widget.Type == "todo")
             {
-                StatusNotified?.Invoke("待办面板不能放应用，请拖到分组上");
+                StatusNotified?.Invoke("待办面板不能放文件，请拖到分组或文件窗上");
+                return;
+            }
+
+            // 文件窗：文件 / 文件夹都收，直接进 Files 列表（去重）
+            if (widget.Type == "file")
+            {
+                var addedFiles = AddDroppedToFileWidget(widget, items);
+                if (addedFiles)
+                {
+                    Render();
+                    Edited?.Invoke();
+                    SaveLayout();
+                    StatusNotified?.Invoke("已放入文件窗（点按文件/文件夹即可打开）");
+                }
                 return;
             }
 
@@ -1052,6 +1146,29 @@ public sealed class CanvasHost : UserControl
             Log.Error("add dropped file failed: " + ex.Message);
             return false;
         }
+    }
+
+    /// <summary>把拖入的任意文件 / 文件夹加进文件窗（去重，返回是否新增了条目）。</summary>
+    private static bool AddDroppedToFileWidget(WidgetInstance w, IReadOnlyList<Windows.Storage.IStorageItem> items)
+    {
+        var added = false;
+        foreach (var item in items)
+        {
+            var path = item switch
+            {
+                Windows.Storage.StorageFile f => f.Path,
+                Windows.Storage.StorageFolder d => d.Path,
+                _ => null,
+            };
+            if (string.IsNullOrWhiteSpace(path)) continue;
+            string full;
+            try { full = Path.GetFullPath(path); }
+            catch { continue; }
+            if (w.Files.Any(x => string.Equals(x.Path, full, StringComparison.OrdinalIgnoreCase))) continue;
+            w.Files.Add(new FileEntry { Name = "", Path = full });
+            added = true;
+        }
+        return added;
     }
 
     /// <summary>按画布坐标命中最上层组件。</summary>

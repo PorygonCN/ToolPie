@@ -39,6 +39,29 @@ public static class AppLauncher
         }
     }
 
+    /// <summary>直接打开一个文件 / 文件夹：文件走系统默认程序，文件夹交给资源管理器打开该目录。
+    /// 不做焦点接管（文件/目录谈不上等输入就绪）；afterLaunch 用于「打开后关面板」等收尾。</summary>
+    public static bool LaunchPath(string path, Action? afterLaunch = null)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+
+        try
+        {
+            // UseShellExecute 交给 Shell 决定处理程序：文件夹开 Explorer、文件开默认关联应用
+            var proc = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            if (proc == null) return false;
+
+            Log.Info($"launched path '{path}' pid={proc.Id}");
+            afterLaunch?.Invoke();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("launch path failed: " + ex.Message);
+            return false;
+        }
+    }
+
     private static void FocusTarget(Process proc, int waitMs)
     {
         try

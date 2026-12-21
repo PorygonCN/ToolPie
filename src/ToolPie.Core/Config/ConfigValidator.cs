@@ -76,14 +76,20 @@ public static class ConfigValidator
         foreach (var w in canvas!.Widgets ?? new List<WidgetInstance>())
         {
             // 组件类型
-            if (w.Type is not ("apps" or "todo"))
-                errors.Add($"组件「{w.Id}」的类型无效：{w.Type}（仅支持 apps / todo）");
+            if (w.Type is not ("apps" or "todo" or "file"))
+                errors.Add($"组件「{w.Id}」的类型无效：{w.Type}（仅支持 apps / todo / file）");
 
             // 待办面板：条目文本不能为空（已完成标记随意）
             if (w.Type == "todo")
                 foreach (var t in w.Todos ?? new List<TodoEntry>())
                     if (string.IsNullOrWhiteSpace(t.Text))
                         errors.Add($"待办面板「{w.Id}」存在空文本的待办条目");
+
+            // 文件窗：条目路径不能为空
+            if (w.Type == "file")
+                foreach (var f in w.Files ?? new List<FileEntry>())
+                    if (string.IsNullOrWhiteSpace(f.Path))
+                        errors.Add($"文件窗「{w.Id}」存在空路径的条目");
 
             if (w.IconSpan < 0 || w.IconSpan > 3)
                 errors.Add($"分组「{w.Id}」的 iconSpan 超出范围（0-3）：{w.IconSpan}");
