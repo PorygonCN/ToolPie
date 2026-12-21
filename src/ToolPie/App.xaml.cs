@@ -131,6 +131,9 @@ public partial class App : Application
 
             _config = next;
             _overlay?.Reload(next.Window, next.Widget, next.Apps, next.Canvas);
+            // 设置窗口拿同一份热加载：重建页面数据（保留当前导航页）。
+            // 其 _cfg 是指向 App 当前实例的注入器，此后保存也会落在 next 上，不会覆盖 overlay 改动。
+            _settings?.RefreshFromConfig();
             // 热加载同样同步自启：手动改 toolpie.json 或设置页保存后配置即事实源
             StartupService.Sync(next.Window.Behavior.AutoStart);
             Log.Info("config reloaded from validated file");
@@ -149,7 +152,7 @@ public partial class App : Application
             return;
         }
 
-        _settings = new SettingsWindow(_config!);
+        _settings = new SettingsWindow(() => _config!);
         _settings.ConfigSaved += () =>
         {
             Log.Info("settings saved from UI");

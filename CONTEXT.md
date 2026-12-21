@@ -24,6 +24,7 @@ WinUI 3 桌面快捷启动器（托盘 + 全局热键唤出透明 Launcher 面�
 ## 版本历史
 | 版本 | 内容 | 提交 |
 |---|---|---|
+| dev（未发版） | 修复：设置窗口不热加载、保存会覆盖 overlay 改动——配置热加载是整实例替换（`App._config = next`），overlay 重建到新对象图，而设置窗口一直持有旧 `ConfigService`，此后它任何保存都用旧 Canvas/Widgets 写盘，把 overlay 刚改的组件尺寸盖掉。改为设置窗口持有「指向 App 当前实例」的注入器（`_cfg` 变 getter 现取现用，保存/校验永远落最新 root）；App 热载后同时调 `SettingsWindow.RefreshFromConfig()` 用盘上最新配置重建各页面数据并恢复当前导航页（导航项带全局序号，重建统一恢复选中项，越界回退第一项） | （见下条 docs 提交） |
 | dev（未发版） | 修复：文件窗点按文件/文件夹打不开——`AppLauncher.LaunchPath` 用 `Process.Start(ProcessStartInfo{UseShellExecute=true})` 打开目录/文档时由已运行的进程（常为 Explorer）消化、拿不到新进程句柄 → `Process.Start` 返回 null，旧代码把它当失败静默吞掉（成功/失败日志都不打）；改为只以「未抛异常」为成功判据：目录照常交给 Explorer、文件走默认关联程序，正常记日志与收尾（按配置关面板），不做焦点接管 | 7a9711c |
 | dev（未发版） | 构建产物去 `publish/` 化：`build-single.ps1` 不再发 Launcher 到 `publish/` 目录，改为先发中间目录再带坐标名直接落 `dist/ToolPie-<rid>[-portable].exe`（本就是 Release 唯一交付件，本机与 CI 复用同一路径）；`scripts/restart.ps1` 默认启动 `dist/ToolPie-win-x64.exe`、`-Portable` 启动便携版；删除 `publish/` 目录，.gitignore / README / CONTEXT / build.yml 注释 / MSI 脚本文案同步 | 7a9711c |
 | dev（未发版） | 默认「格子边长」160 → 64：面板外观→画布 NumberBox 的默认值（Models.cs C# 兜底 + 内嵌 toolpie.default.jsonc + demo 参考件三处同步），列数/行数仍由程序按画布尺寸反推（64px 时 FHD≈30 列）；同步 Models/ConfigService 注释、README/CONTEXT 的默认值说明；网格测试用的显式输入不动 | 7a9711c |

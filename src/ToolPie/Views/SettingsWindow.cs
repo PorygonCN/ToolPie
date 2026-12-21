@@ -23,7 +23,11 @@ namespace ToolPie.Views;
 /// <summary>设置窗口：程序设置（通用参数）+ 组件设置（分组管理），内容切换走左侧导航。</summary>
 public sealed partial class SettingsWindow : Window
 {
-    private readonly ConfigService _cfg;
+    private readonly Func<ConfigService> _cfgProvider;
+
+    /// <summary>始终取 App 当前实例：配置热加载会整体替换实例（App._config = next），overlay 已重建到新对象图。
+    /// 这里现取现用，保证校验/保存永远落最新配置，不会拿旧对象图（缺失 overlay 刚改的组件尺寸）覆盖盘上数据。</summary>
+    private ConfigService _cfg => _cfgProvider();
     private readonly TextBlock _status = new() { Margin = new Thickness(12, 6, 12, 10) };
     private readonly IntPtr _hwnd;
     private readonly DispatcherQueue _uiQueue;
@@ -37,13 +41,16 @@ public sealed partial class SettingsWindow : Window
     private const double ContentMin = 340;
     /// <summary>左侧导航实际列宽：随内容自适应（下限 NavWidth，上限防内容区被挤没）。</summary>
     private double _navWidth = NavWidth;
+    /// <summary>当前选中的导航页序号（跨「程序设置 / 组件设置」两栏连续编号）。
+    /// 配置热加载重建导航后按此恢复选中页。</summary>
+    private int _selectedNav;
 
     public event Action? ConfigSaved;
     public event Action? ConfigDismissed;
 
-    public SettingsWindow(ConfigService cfg)
+    public SettingsWindow(Func<ConfigService> cfgProvider)
     {
-        _cfg = cfg;
+        _cfgProvider = cfgProvider;
         _uiQueue = DispatcherQueue.GetForCurrentThread();
         Title = "ToolPie 设置";
         var iconPath = Path.Combine(AppContext.BaseDirectory, "icons", "app.ico");
@@ -250,14 +257,21 @@ public sealed partial class SettingsWindow : Window
     {
         _navStack.Children.Clear();
 
+        // 收集全部导航项（跨两栏连续编号），最后统一恢复上次选中页
+        var items = new List<(int Index, RadioButton Rb)>();
+        void AddNav(string title, UIElement page, bool indent = false)
+        {
+            var rb = NavItem(title, page, items.Count, indent);
+            items.Add((items.Count, rb));
+            _navStack.Children.Add(rb);
+        }
+
         _navStack.Children.Add(NavGroup("程序设置"));
         for (var i = 0; i < _settingsSections.Count; i++)
         {
             var s = _settingsSections[i];
             if (s.Group == "组件设置") continue;   // 归到下方组件设置栏
-            var item = NavItem(s.Title, s.Page);
-            if (i == 0) { item.IsChecked = true; _contentHost.Content = s.Page; }
-            _navStack.Children.Add(item);
+            AddNav(s.Title, s.Page);
         }
 
         // 组件设置：分组 / 待办面板 / 文件窗是三个同级组件。每个组件就两个大设置——
@@ -267,20 +281,41 @@ public sealed partial class SettingsWindow : Window
         // ---- 分组设置：分组组件类型样式 + 每个分组实例的具体设置 ----
         _navStack.Children.Add(NavSubHeader("分组设置"));
         foreach (var s in _settingsSections.Where(s => s.Group == "组件设置"))
-            _navStack.Children.Add(NavItem(s.Title, s.Page, indent: true));   // 组件设置（分组样式页）
-        _navStack.Children.Add(NavItem("具体设置", BuildComponentsPage("apps"), indent: true));
+            AddNav(s.Title, s.Page, indent: true);   // 组件设置（分组样式页）
+        AddNav("具体设置", BuildComponentsPage("apps"), indent: true);
 
         // ---- 待办设置：待办组件类型样式说明 + 每个待办面板实例的具体设置 ----
         _navStack.Children.Add(NavSubHeader("待办设置"));
-        _navStack.Children.Add(NavItem("组件设置", BuildTodoStylePage(), indent: true));
-        _navStack.Children.Add(NavItem("具体设置", BuildComponentsPage("todo"), indent: true));
+        AddNav("组件设置", BuildTodoStylePage(), indent: true);
+        AddNav("具体设置", BuildComponentsPage("todo"), indent: true);
 
         // ---- 文件窗设置：文件窗组件类型样式说明 + 每个文件窗实例的具体设置 ----
         _navStack.Children.Add(NavSubHeader("文件窗设置"));
-        _navStack.Children.Add(NavItem("组件设置", BuildFileStylePage(), indent: true));
-        _navStack.Children.Add(NavItem("具体设置", BuildComponentsPage("file"), indent: true));
+        AddNav("组件设置", BuildFileStylePage(), indent: true);
+        AddNav("具体设置", BuildComponentsPage("file"), indent: true);
+
+        // 恢复上次选中的导航页（序号越界时回退第一项）
+        var match = items.FirstOrDefault(x => x.Index == _selectedNav);
+        (match.Rb ?? items[0].Rb).IsChecked = true;
 
         MeasureNavWidth();
+    }
+
+    /// <summary>配置被热加载（overlay 写盘 / 外部编辑 toolpie.json）后同步设置窗口：
+    /// 用盘上最新配置重建各页面并恢复当前导航页。此后「保存」落在最新实例上，
+    /// 不会用旧对象图覆盖 overlay 刚改的组件尺寸。</summary>
+    public void RefreshFromConfig()
+    {
+        try
+        {
+            _settingsSections = BuildSettingsSections();
+            RebuildNav();
+            SetStatus("配置已同步（热加载），改动点右下角「保存」写入 toolpie.json");
+        }
+        catch (Exception ex)
+        {
+            Log.Error("settings refresh after config hot reload failed: " + ex.Message);
+        }
     }
 
     /// <summary>
@@ -321,7 +356,7 @@ public sealed partial class SettingsWindow : Window
             Margin = new Thickness(10, 10, 0, 4),
         };
 
-    private RadioButton NavItem(string title, UIElement page, bool indent = false)
+    private RadioButton NavItem(string title, UIElement page, int index, bool indent = false)
     {
         var rb = new RadioButton
         {
@@ -330,7 +365,11 @@ public sealed partial class SettingsWindow : Window
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Margin = indent ? new Thickness(22, 0, 4, 0) : new Thickness(4, 0, 4, 0),
         };
-        rb.Checked += (_, _) => _contentHost.Content = page;
+        rb.Checked += (_, _) =>
+        {
+            _selectedNav = index;
+            _contentHost.Content = page;
+        };
         return rb;
     }
 
