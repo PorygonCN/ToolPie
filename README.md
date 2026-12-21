@@ -16,6 +16,7 @@ A minimal, fast Windows desktop launcher. It lives in the system tray, summons a
 - **Icons stay pixel-stable** — tile art is pinned to `cellSize × span`, never stretched when you drag a group bigger
 - **Drag to re-order apps & groups**; overlapping tiles auto re-layout; drag-resize snaps to whole cells on release
 - **File box widget** — pin any files and folders on a panel: clicking a file opens it with its default app, clicking a folder opens that folder in Explorer; add entries from the widget menu, by drag-and-drop, or in settings
+- **Widget look: global defaults + per-widget overrides** — groups, todo and file boxes share one global default appearance (border, background, radius, header, hover…); any widget can flip individual items to custom, so untouched items keep following global defaults while overridden ones stay per-widget
 - **High-res (256px) icon extraction**; `.lnk` resolved to the target program's real icon (no shortcut arrow)
 - **Hot-reload config**: edit `toolpie.json` and changes apply immediately — no restart needed
 - **Curated demo on first run** (8 system apps + sample todo panel); **restore defaults** button in settings

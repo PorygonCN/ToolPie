@@ -24,6 +24,7 @@ WinUI 3 桌面快捷启动器（托盘 + 全局热键唤出透明 Launcher 面�
 ## 版本历史
 | 版本 | 内容 | 提交 |
 |---|---|---|
+| dev（未发版） | 组件外观升级「全局默认 + 实例逐项覆盖」（分组 / 待办 / 文件窗三组件共用一份 `Widget` 外观默认）：`WidgetInstance` 新增可选 `Style`（`WidgetStyleOverride`：Frame/Layout/Cell/Header/Hover 共 32 个字段全可空，null=跟随全局、只落显式项，`[JsonIgnore(WhenWritingNull)]` 不写噪声）；`WidgetStyleConfig.ForWidget(instance)` 渲染期逐字段合并「覆盖 ?? 全局默认」——全局默认改动后未覆盖项自动同步、已覆盖项保持实例值；`CanvasHost` 每组件 `_style.ForWidget(w)` 解析生效样式。设置窗口导航重构：「组件设置」下先出「全局组件默认」页（内新增「标题栏」节，Header 此前无 UI 入口），再按组件类型分「分组 / 待办 / 文件窗 → 具体设置」实例入口，两处样式说明页 `BuildTodoStylePage`/`BuildFileStylePage` 并入后删除；`WidgetSettingsDialog` 重构为两节——① 外观区（逐项「跟随 / 自定义」开关 + bool/数值/颜色行，保存回调汇总写覆盖）+ ② 特殊设置项（标题、图标尺寸、应用/待办/文件列表）；实例卡片显示「外观自立 N 项 · 其余跟随默认」；新增 `WidgetStyleOverrideTests` 7 条（无覆盖返回同一实例 / 合并解析 / 不污染全局 / 全局改动跟随未覆盖项 / 覆盖计数不含计算属性 / 序列化省略 null / JSON RoundTrip），总量 117/117、Release 常规+便携+Launcher 0 警告。需求规格/README×2/CONTEXT 同步 | `0d6cbb2` |
 | dev（未发版） | 默认值两项调整：①全局热键 `Win+Alt+Space` → `Alt+Space`（`HotkeyConfig.Primary` / 内嵌 toolpie.default.jsonc / demo 参考件 / README×2 / 需求规格 / HotkeyParser 注释同步）；②组件格默认不显示应用名 `ShowLabel: true → false`（Models.cs C# 兜底 + JSONC + demo 三处事实源同步）。默认只对首次运行 / 恢复默认 / 空文件自愈生效，已有 toolpie.json 不受影响 | aa351f2 |
 | dev（未发版） | 修复：设置窗口不热加载、保存会覆盖 overlay 改动——配置热加载是整实例替换（`App._config = next`），overlay 重建到新对象图，而设置窗口一直持有旧 `ConfigService`，此后它任何保存都用旧 Canvas/Widgets 写盘，把 overlay 刚改的组件尺寸盖掉。改为设置窗口持有「指向 App 当前实例」的注入器（`_cfg` 变 getter 现取现用，保存/校验永远落最新 root）；App 热载后同时调 `SettingsWindow.RefreshFromConfig()` 用盘上最新配置重建各页面数据并恢复当前导航页（导航项带全局序号，重建统一恢复选中项，越界回退第一项） | 033525a |
 | dev（未发版） | 修复：文件窗点按文件/文件夹打不开——`AppLauncher.LaunchPath` 用 `Process.Start(ProcessStartInfo{UseShellExecute=true})` 打开目录/文档时由已运行的进程（常为 Explorer）消化、拿不到新进程句柄 → `Process.Start` 返回 null，旧代码把它当失败静默吞掉（成功/失败日志都不打）；改为只以「未抛异常」为成功判据：目录照常交给 Explorer、文件走默认关联程序，正常记日志与收尾（按配置关面板），不做焦点接管 | 7a9711c |
@@ -153,16 +154,17 @@ Behavior 类（关闭行为/置顶/全屏模式等）在事件处理时读实时
 | 底色/透明/网格线/晕影/版本号 | 立即 | 画布重建生效（BuildBackground） |
 | 画布·格子边长 | 立即 | 重建画布按新边长反推列数（FHD≈12 / 4K≈24，格子视觉大小一致）；`window.canvas.columns` 是回写记录值，随画布尺寸变化，手工改它会被下次渲染复核覆盖 |
 | 设置面板视觉 | 立即 | 每个选项行整体垫低透明白卡片背景条（`CardRow`，Row/Check/ChoiceBlock 统一复用） |
-| 组件样式（边框/柔光/投影/圆角/边距/标签/悬停） | 立即 | 整棵画布重建（Reload→BuildCanvas） |
+| 组件样式（边框/柔光/投影/圆角/边距/标签/悬停） | 立即 | 整棵画布重建（Reload→BuildCanvas）；实例带 `style` 覆盖时按「覆盖 ?? 全局默认」逐项解析（未覆盖项随全局改动、覆盖项保持实例值） |
 | 交互开关（关闭/置顶/全屏/焦点） | 即时事件读取 | 事件处理读实时 `_config`，天然热生效 |
 
 被修掉的历史问题：毛玻璃「关」此前是零参量 acrylic——DWM 采样模糊仍在、开关形同虚设
 （v0.9.22 改为完全摘 backdrop + 画布不透明，但只能黑/实心二选一；v0.13.0 再进化为
 TranslucentTintBackdrop 锐利直透，「背景色不透明度」真正透出窗外内容）/ 图标缓存坏 PNG 静默空白（v0.9.22 自愈）。
 
-## 设置窗口结构（v0.9.22 重组为 6 页）
-- 程序设置：**热键与画布** / **面板外观** / **交互行为** / **关于**
-- 组件设置：**分组与布局**（分组外观 + 布局边距）/ **程序与悬停**（程序外观 + 悬停与动画）
+## 设置窗口结构（v0.9.22 重组为 6 页；本次升级为「全局默认 + 实例具体设置」）
+- 程序设置：**热键与网格** / **面板外观** / **交互行为** / **关于**
+- 组件设置：**全局组件默认**（三组件共用外观：分组外观 + 布局边距 + 标题栏 + 内部程序外观 + 悬停与动画五节）
+- 组件设置下按组件类型分栏：**分组设置 / 待办设置 / 文件窗设置 → 具体设置**（每个实例卡片：占格/图标/条目 + 「外观自立 N 项」状态 + 「编辑组件」入口）
 - 面板外观 → 画布节：**格子边长**（40-400，默认 64）是网格唯一锚点，列数/行数由程序反推；`window.canvas.columns` 为回写记录值（配置里可见、面板不展示）
 - 每页顶部固定一行「保存后即时生效，无需重启」提示；交互页底部提示保存时机。
 
