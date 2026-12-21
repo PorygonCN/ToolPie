@@ -278,20 +278,20 @@ public sealed partial class SettingsWindow : Window
         // 「组件设置」（该组件类型级样式页）与「具体设置」（该组件每个实例的入口）。
         _navStack.Children.Add(NavGroup("组件设置"));
 
-        // ---- 分组设置：分组组件类型样式 + 每个分组实例的具体设置 ----
-        _navStack.Children.Add(NavSubHeader("分组设置"));
+        // 全局组件默认：三组件共用的外观默认（凡实例「未覆盖」的项都跟随它，改后未覆盖项自动同步）
         foreach (var s in _settingsSections.Where(s => s.Group == "组件设置"))
-            AddNav(s.Title, s.Page, indent: true);   // 组件设置（分组样式页）
+            AddNav(s.Title, s.Page);
+
+        // ---- 分组设置：每个分组实例的具体设置（跟全局默认的项可逐项覆盖 + 特殊项）----
+        _navStack.Children.Add(NavSubHeader("分组设置"));
         AddNav("具体设置", BuildComponentsPage("apps"), indent: true);
 
-        // ---- 待办设置：待办组件类型样式说明 + 每个待办面板实例的具体设置 ----
+        // ---- 待办设置：每个待办面板实例的具体设置 ----
         _navStack.Children.Add(NavSubHeader("待办设置"));
-        AddNav("组件设置", BuildTodoStylePage(), indent: true);
         AddNav("具体设置", BuildComponentsPage("todo"), indent: true);
 
-        // ---- 文件窗设置：文件窗组件类型样式说明 + 每个文件窗实例的具体设置 ----
+        // ---- 文件窗设置：每个文件窗实例的具体设置 ----
         _navStack.Children.Add(NavSubHeader("文件窗设置"));
-        AddNav("组件设置", BuildFileStylePage(), indent: true);
         AddNav("具体设置", BuildComponentsPage("file"), indent: true);
 
         // 恢复上次选中的导航页（序号越界时回退第一项）
@@ -433,45 +433,7 @@ public sealed partial class SettingsWindow : Window
         return new ScrollViewer { Content = sp };
     }
 
-    /// <summary>待办组件样式：说明页（待办面板沿用分组组件样式，无独立样式配置）。</summary>
-    private UIElement BuildTodoStylePage()
-    {
-        var sp = new StackPanel { Spacing = 12, Margin = new Thickness(12, 12, 12, 12) };
-        sp.Children.Add(new TextBlock
-        {
-            Text = "待办面板样式",
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            FontSize = 16,
-        });
-        sp.Children.Add(new TextBlock
-        {
-            Text = "待办面板沿用了分组组件的整套外观样式（边框、底色、柔光、投影、圆角、Header 标题栏），相关设置在「分组设置」下调整，改动对两者同时生效。",
-            TextWrapping = TextWrapping.Wrap,
-            Opacity = 0.75,
-        });
-        return new ScrollViewer { Content = sp };
-    }
-
-    /// <summary>文件窗组件样式：说明页（文件窗沿用分组组件 + 内部瓷片样式，无独立样式配置）。</summary>
-    private UIElement BuildFileStylePage()
-    {
-        var sp = new StackPanel { Spacing = 12, Margin = new Thickness(12, 12, 12, 12) };
-        sp.Children.Add(new TextBlock
-        {
-            Text = "文件窗样式",
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            FontSize = 16,
-        });
-        sp.Children.Add(new TextBlock
-        {
-            Text = "文件窗沿用了分组组件 + 内部瓷片的整套外观样式（边框、底色、柔光、投影、圆角、Header 标题栏、图标尺寸、hover 高亮），相关设置在「分组设置」下调整，改动对两者同时生效。",
-            TextWrapping = TextWrapping.Wrap,
-            Opacity = 0.75,
-        });
-        return new ScrollViewer { Content = sp };
-    }
-
-    /// <summary>分组卡片：占格、图标尺寸、应用数/容量 + 「编辑应用」入口。</summary>
+    /// <summary>分组卡片：占格、图标尺寸、应用数/容量 + 外观覆盖状态 + 「编辑组件」入口。</summary>
     private UIElement BuildAppsCard(WidgetInstance w)
     {
         var capacity = LayoutValidator.Capacity(w, _cfg.Widget);
@@ -489,16 +451,18 @@ public sealed partial class SettingsWindow : Window
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
         });
         var spanText = w.IconSpan > 0 ? $"{w.IconSpan} 格" : "跟随全局";
+        var covered = w.Style?.OverriddenCount ?? 0;
+        var styleText = covered == 0 ? "外观跟随全局默认" : $"外观自立 {covered} 项 · 其余跟随默认";
         info.Children.Add(new TextBlock
         {
-            Text = $"{w.ColSpan}×{w.RowSpan} 格 · 图标 {spanText} · 应用 {w.Apps.Count}/{capacity}",
+            Text = $"{w.ColSpan}×{w.RowSpan} 格 · 图标 {spanText} · 应用 {w.Apps.Count}/{capacity} · {styleText}",
             Opacity = 0.8,
             FontSize = 12,
         });
         Grid.SetColumn(info, 0);
         row.Children.Add(info);
 
-        var edit = new Button { Content = "编辑应用" };
+        var edit = new Button { Content = "编辑组件" };
         edit.Click += (_, _) => OpenWidgetEditor(w);
         Grid.SetColumn(edit, 1);
         row.Children.Add(edit);
@@ -506,7 +470,8 @@ public sealed partial class SettingsWindow : Window
         return card;
     }
 
-    /// <summary>待办面板卡片：占格、条目总数与已完成数。条目编辑在面板本体（底部输入 / 勾选）。</summary>
+    /// <summary>待办面板卡片：占格、条目总数与已完成数 + 外观覆盖状态 + 编辑入口。
+    /// 条目本身在面板本体（底部输入 / 勾选），这里编辑外观/标题。</summary>
     private UIElement BuildTodoCard(WidgetInstance w)
     {
         var total = w.Todos?.Count ?? 0;
@@ -524,19 +489,26 @@ public sealed partial class SettingsWindow : Window
             Text = string.IsNullOrWhiteSpace(w.Title) ? w.Id : $"{w.Title} · {w.Id}",
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
         });
+        var covered = w.Style?.OverriddenCount ?? 0;
+        var styleText = covered == 0 ? "外观跟随全局默认" : $"外观自立 {covered} 项 · 其余跟随默认";
         info.Children.Add(new TextBlock
         {
-            Text = $"{w.ColSpan}×{w.RowSpan} 格 · 待办 {total} 项 · 已完成 {done} 项（完成项自动隐藏，记录保留）",
+            Text = $"{w.ColSpan}×{w.RowSpan} 格 · 待办 {total} 项 · 已完成 {done} 项 · {styleText}",
             Opacity = 0.8,
             FontSize = 12,
         });
         Grid.SetColumn(info, 0);
         row.Children.Add(info);
+
+        var edit = new Button { Content = "编辑组件" };
+        edit.Click += (_, _) => OpenWidgetEditor(w);
+        Grid.SetColumn(edit, 1);
+        row.Children.Add(edit);
         card.Child = row;
         return card;
     }
 
-    /// <summary>文件窗卡片：占格、条目数 + 「编辑文件 / 文件夹」入口。</summary>
+    /// <summary>文件窗卡片：占格、条目数 + 外观覆盖状态 + 「编辑组件」入口。</summary>
     private UIElement BuildFileCard(WidgetInstance w)
     {
         var files = w.Files?.Count ?? 0;
@@ -554,16 +526,18 @@ public sealed partial class SettingsWindow : Window
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
         });
         var spanText = w.IconSpan > 0 ? $"{w.IconSpan} 格" : "跟随全局";
+        var covered = w.Style?.OverriddenCount ?? 0;
+        var styleText = covered == 0 ? "外观跟随全局默认" : $"外观自立 {covered} 项 · 其余跟随默认";
         info.Children.Add(new TextBlock
         {
-            Text = $"{w.ColSpan}×{w.RowSpan} 格 · 图标 {spanText} · {files} 个文件 / 文件夹",
+            Text = $"{w.ColSpan}×{w.RowSpan} 格 · 图标 {spanText} · {files} 个文件 / 文件夹 · {styleText}",
             Opacity = 0.8,
             FontSize = 12,
         });
         Grid.SetColumn(info, 0);
         row.Children.Add(info);
 
-        var edit = new Button { Content = "编辑文件 / 文件夹" };
+        var edit = new Button { Content = "编辑组件" };
         edit.Click += (_, _) => OpenWidgetEditor(w);
         Grid.SetColumn(edit, 1);
         row.Children.Add(edit);

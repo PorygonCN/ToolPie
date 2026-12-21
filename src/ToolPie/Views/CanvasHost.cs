@@ -268,11 +268,14 @@ public sealed class CanvasHost : UserControl
                 continue;
             }
 
+            // 每个组件按实例覆盖解析生效样式（无覆盖 = 全局默认）；未覆盖项跟随全局默认改动
+            var eff = _style.ForWidget(w);
+
             IWidgetView widget;
             if (w.Type == "todo")
             {
                 // 待办面板：内容层是待办列表，不挂应用
-                var todo = new TodoWidget(w, _cfg, _style);
+                var todo = new TodoWidget(w, _cfg, eff);
                 todo.MoveDrag += OnMoveDrag;
                 todo.MoveEnd += OnMoveEnd;
                 todo.WidgetMenuRequested += OnWidgetMenu;
@@ -284,7 +287,7 @@ public sealed class CanvasHost : UserControl
             else if (w.Type == "file")
             {
                 // 文件窗：文件/文件夹瓷片，点按打开。编辑走设置弹窗（宿主 OpenWidgetSettingsRequested）
-                var file = new FileWidget(w, _cfg, _style,
+                var file = new FileWidget(w, _cfg, eff,
                     () => CloseRequested?.Invoke(),
                     _editMode ? () => _widgetClicked?.Invoke(w) : null);
                 file.MoveDrag += OnMoveDrag;
@@ -299,7 +302,7 @@ public sealed class CanvasHost : UserControl
             else
             {
                 var apps = ResolveApps(w);
-                var launcher = new LauncherWidget(w, apps, m.CellSize, _cfg, _style,
+                var launcher = new LauncherWidget(w, apps, m.CellSize, _cfg, eff,
                     () => CloseRequested?.Invoke(),
                     _editMode ? () => _widgetClicked?.Invoke(w) : null);
 
@@ -330,7 +333,7 @@ public sealed class CanvasHost : UserControl
 
             // 卡片层级感：让组件浮起投下柔和阴影（ThemeShadow 以画布表面作接收者）。
             // 编辑模式（设置窗口预览）不加：预览区要的是扁平的格子参照系。
-            if (!_editMode && _style.Frame.Shadow)
+            if (!_editMode && eff.Frame.Shadow)
             {
                 try
                 {
